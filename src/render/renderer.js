@@ -5,7 +5,7 @@ import {
   HALF_W, HALF_H, gridToIso, screenToTile, deltaToFacing,
 } from './isoMath.js';
 import { drawIsoDiamond } from './primitives.js';
-import { drawFloorTile, drawWallTile, drawPropOrBuilding, drawDungeonExit } from './tiles.js';
+import { drawFloorTile, drawWallTile, drawPropOrBuilding, drawDungeonExit } from './tiles/drawTile.js';
 import { drawHero } from './hero/drawHero.js';
 import { drawMonster } from './monsters/drawMonster.js';
 
@@ -541,8 +541,20 @@ export class IsoRenderer {
           });
         } else if (it !== 0 && it !== OBJ.OIVTRAPDOOR && it !== OBJ.OIVDARTRAP && it !== OBJ.OTRAPARROWIV && it !== OBJ.OIVTELETRAP) {
           // Slightly fade doors directly in front of the player so they don't hide the hero
-          const isFrontDoor = (it === OBJ.OCLOSEDDOOR || it === OBJ.OOPENDOOR) &&
+          const isDoor = it === OBJ.OCLOSEDDOOR || it === OBJ.OOPENDOOR;
+          const isFrontDoor = isDoor &&
             gx >= game.px && gy >= game.py && (gx - game.px + gy - game.py) <= 2 && (gx > game.px || gy > game.py);
+          let opts;
+          if (isDoor) {
+            const isWall = (x, y) => x >= 0 && x < MAXX && y >= 0 && y < MAXY && lv.item[x][y] === OBJ.OWALL;
+            const xWalls = (isWall(gx - 1, gy) ? 1 : 0) + (isWall(gx + 1, gy) ? 1 : 0);
+            const yWalls = (isWall(gx, gy - 1) ? 1 : 0) + (isWall(gx, gy + 1) ? 1 : 0);
+            let doorAxis;
+            if (xWalls > yWalls) doorAxis = 'x';
+            else if (yWalls > xWalls) doorAxis = 'y';
+            else doorAxis = Math.abs(game.px - gx) >= Math.abs(game.py - gy) ? 'y' : 'x';
+            opts = { doorAxis };
+          }
           drawables.push({
             depth: gx + gy,
             order: 1,
@@ -550,7 +562,7 @@ export class IsoRenderer {
               ctx.save();
               if (!lit) ctx.globalAlpha = 0.55;
               if (isFrontDoor) ctx.globalAlpha *= 0.45;
-              drawPropOrBuilding(ctx, iso.x, iso.y, it, lv.iarg[gx][gy], this.time, biome);
+              drawPropOrBuilding(ctx, iso.x, iso.y, it, lv.iarg[gx][gy], this.time, biome, opts);
               ctx.restore();
             },
           });

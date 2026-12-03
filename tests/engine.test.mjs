@@ -282,3 +282,35 @@ test('teleFlag hides floor names in enterLevel/loadGame logs and clears in Town 
   assert.equal(g.stats.teleFlag, false);
   assert.ok(g.log.some((entry) => entry.text === 'Entered Town (H).'));
 });
+
+test('closed doors cannot be picked up when standing on them or walking through with wtw', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'DoorTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  const lv = g.currentLevel;
+
+  // 1. Closing an open door while standing on its tile leaves a closed door with no Take prompt
+  lv.item[g.px][g.py] = OBJ.OOPENDOOR;
+  g.pendingPrompt = null;
+  const invBefore = g.iven.filter(Boolean).length;
+  g.closeDoor();
+  assert.equal(lv.item[g.px][g.py], OBJ.OCLOSEDDOOR);
+  assert.equal(g.pendingPrompt, null);
+  assert.equal(g.iven.filter(Boolean).length, invBefore);
+
+  // 2. Stepping onto a closed door with Walk Through Walls (wtw > 0) does not offer a Take prompt
+  const nx = g.px + 1;
+  const ny = g.py;
+  lv.item[nx][ny] = OBJ.OCLOSEDDOOR;
+  lv.mon[nx][ny] = 0;
+  g.timers.wtw = 10;
+  g.moveDir(2); // East onto closed door
+  assert.equal(g.px, nx);
+  assert.equal(g.py, ny);
+  assert.equal(g.pendingPrompt, null);
+  assert.ok(!g.iven.some((it) => it && it.obj === OBJ.OCLOSEDDOOR));
+
+  // 3. Direct lookForObject() on a closed door produces no Take prompt
+  g.lookForObject();
+  assert.equal(g.pendingPrompt, null);
+});

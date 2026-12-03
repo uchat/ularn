@@ -77,8 +77,15 @@ web/
     │   ├── isoMath.js         # 2:1 isometric projection & deltaToDirIndex helpers
     │   ├── primitives.js      # Low-level canvas drawing primitives
     │   ├── sprites.js         # Sprite/effect helpers
-    │   ├── tiles.js           # Floor, wall, prop, and town building rendering
     │   ├── renderer.js        # IsoRenderer: camera, cutaway walls, torchlight dimming, depth sorting
+    │   ├── tiles/
+    │   │   ├── drawTile.js    # Tile, building, fixture & item renderer dispatcher
+    │   │   ├── terrain.js     # Floor and wall tile rendering
+    │   │   ├── dungeonEntrance.js # Organic Dungeon entrance & exit portal
+    │   │   ├── doors.js       # Wall-aligned isometric closed/open doors
+    │   │   ├── buildings.js   # Town buildings & volcano entrances
+    │   │   ├── fixtures.js    # Stairs, altars, fountains, thrones, traps & chests
+    │   │   └── items.js       # Gold, potions, scrolls, books, Eye & loot items
     │   ├── hero/
     │   │   └── drawHero.js    # Animated isometric hero rendering
     │   └── monsters/

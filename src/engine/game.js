@@ -955,6 +955,7 @@ export class UlarnGame {
       case OBJ.OSTATUE:
       case OBJ.OMIRROR:
       case OBJ.OOPENDOOR:
+      case OBJ.OCLOSEDDOOR:
       case OBJ.OWALL:
         return;
 

@@ -62,3 +62,19 @@ export function drawBuildingSign(ctx, cx, cy, text, bg = 'rgba(15,23,42,0.82)', 
   ctx.fillText(text, cx, cy);
   ctx.restore();
 }
+
+export function drawPolygon(ctx, pts, fill, stroke = null, lineWidth = 0.8) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
+}
