@@ -408,7 +408,7 @@ export const MONSTERS = [
   { id: 24, name: 'yeti',                lv: 5,  ac: 8,    dam: 4,   att: 0,  int: 5,   gold: 50,   hp: 45,    exp: 90,      flags: 2, kind: 'brute', color: '#e2e8f0' },
   { id: 25, name: 'white dragon',        lv: 5,  ac: 4,    dam: 5,   att: 5,  int: 16,  gold: 500,  hp: 65,    exp: 1000,    flags: 2, kind: 'dragon', color: '#f1f5f9' },
   { id: 26, name: 'elf',                 lv: 5,  ac: 3,    dam: 3,   att: 0,  int: 15,  gold: 50,   hp: 25,    exp: 33,      flags: 2, kind: 'fey', color: '#34d399' },
-  { id: 27, name: 'gelatinous cube',     lv: 5,  ac: 9,    dam: 3,   att: 0,  int: 3,   gold: 0,    hp: 24,    exp: 43,      flags: 0, kind: 'ooze', color: '#2dd4bf' },
+  { id: 27, name: 'gelatinous cube',     lv: 5,  ac: 9,    dam: 3,   att: 0,  int: 3,   gold: 0,    hp: 24,    exp: 43,      flags: 0, kind: 'cube', color: '#2dd4bf' },
   { id: 28, name: 'metamorph',           lv: 6,  ac: 9,    dam: 3,   att: 0,  int: 3,   gold: 0,    hp: 32,    exp: 40,      flags: 0, kind: 'ooze', color: '#c084fc' },
   { id: 29, name: 'vortex',              lv: 6,  ac: 5,    dam: 4,   att: 0,  int: 3,   gold: 0,    hp: 33,    exp: 53,      flags: 0, kind: 'vortex', color: '#60a5fa' },
   { id: 30, name: 'ziller',              lv: 6,  ac: 15,   dam: 3,   att: 0,  int: 3,   gold: 0,    hp: 34,    exp: 33,      flags: 2, kind: 'imp', color: '#facc15' },

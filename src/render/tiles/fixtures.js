@@ -92,10 +92,73 @@ export function drawStairsDown(ctx, cx, cy) {
 }
 
 export function drawStairsUp(ctx, cx, cy) {
-  for (let i = 0; i < 4; i++) {
-    drawIsoBox(ctx, cx, cy - i * 4, 18 - i * 3, 9 - i * 1.5, 5, '#cbd5e1', '#94a3b8', '#64748b');
+  const isoPt = (u, v, z) => [cx + (u - v) * 21, cy + (u + v) * 10.5 - z];
+
+  ctx.save();
+
+  // Soft ground shadow & matching 24x12 stone base curb
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 25, 12.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawIsoDiamond(ctx, cx, cy, 24, 12, '#3b4759', '#1e293b', 1.1);
+
+  // Subtle low stone side curb along back-right (NE) edge
+  drawPolygon(
+    ctx,
+    [isoPt(-0.5, -0.55, 0), isoPt(0.5, -0.55, 0), isoPt(0.5, -0.5, 2.2), isoPt(-0.5, -0.5, 2.2)],
+    '#475569',
+    '#1e293b',
+    0.6
+  );
+
+  // 5 ascending isometric stone steps drawn back-to-front (i = 4 highest -> i = 0 lowest)
+  const treadColors = ['#5f6c80', '#78869a', '#94a3b8', '#b0bccb', '#cbd5e1'];
+  const riserColors = ['#293445', '#384457', '#475569', '#5a687c', '#6e7c91'];
+  const sideColors = ['#3b4759', '#435064', '#4b586e', '#536178', '#5c6a82'];
+
+  for (let i = 4; i >= 0; i--) {
+    const u0 = 0.3 - i * 0.2;
+    const u1 = u0 + 0.2;
+    const zTop = (i + 1) * 3.2;
+
+    // SW stepped side cheek (v = 0.5)
+    drawPolygon(
+      ctx,
+      [isoPt(u0, 0.5, 0), isoPt(u1, 0.5, 0), isoPt(u1, 0.5, zTop), isoPt(u0, 0.5, zTop)],
+      sideColors[i],
+      '#1e293b',
+      0.65
+    );
+    // Front riser (u = u1)
+    drawPolygon(
+      ctx,
+      [isoPt(u1, -0.5, 0), isoPt(u1, 0.5, 0), isoPt(u1, 0.5, zTop), isoPt(u1, -0.5, zTop)],
+      riserColors[i],
+      '#1e293b',
+      0.65
+    );
+    // Top tread (z = zTop), brightening toward the upper floor
+    drawPolygon(
+      ctx,
+      [isoPt(u0, -0.5, zTop), isoPt(u1, -0.5, zTop), isoPt(u1, 0.5, zTop), isoPt(u0, 0.5, zTop)],
+      treadColors[i],
+      '#1e293b',
+      0.65
+    );
   }
+
+  // Faint highlight along top landing edge connecting to upper floor
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(...isoPt(-0.5, -0.5, 16));
+  ctx.lineTo(...isoPt(-0.5, 0.5, 16));
+  ctx.stroke();
+
   drawBuildingSign(ctx, cx, cy - 28, 'UP ▲', 'rgba(15,23,42,0.75)', '#86efac');
+  ctx.restore();
 }
 
 export function drawElevator(ctx, cx, cy, obj) {
