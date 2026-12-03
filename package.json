@@ -1,0 +1,12 @@
+{
+  "name": "ularn-isometric-web",
+  "version": "1.0.0",
+  "description": "Web-based isometric remake of the classic roguelike Ularn with walking animations",
+  "type": "module",
+  "scripts": {
+    "generate-data": "node scripts/generate-data.mjs",
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "test": "node --test tests/engine.test.mjs"
+  }
+}

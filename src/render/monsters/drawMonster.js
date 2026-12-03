@@ -1,0 +1,55 @@
+import { drawRodent, drawBeast, drawInsect, drawSerpent } from './creatures.js';
+import { drawHumanoid } from './humanoids.js';
+import { drawOrbOrVortex, drawOoze, drawGhost } from './mystics.js';
+import { drawDragon, drawDemon } from './bosses.js';
+
+const KIND_RENDERERS = {
+  dragon: drawDragon,
+  demon: drawDemon,
+  demon_prince: drawDemon,
+  lucifer: drawDemon,
+  serpent: drawSerpent,
+  eye: drawOrbOrVortex,
+  vortex: drawOrbOrVortex,
+  ooze: drawOoze,
+  ghost: drawGhost,
+  rodent: drawRodent,
+  beast: drawBeast,
+  insect: drawInsect,
+};
+
+export function drawMonster(ctx, sx, sy, opts) {
+  const { mon, hp, maxHp, walkPhase = 0, walkAmt = 0, flipX = false, time = 0, hurtFlash = 0 } = opts;
+  ctx.save();
+  ctx.translate(sx, sy);
+
+  const bob = Math.abs(Math.sin(walkPhase)) * 3.5 * walkAmt + Math.sin(time * 3.5 + mon.id) * 1.1;
+  const stride = Math.sin(walkPhase) * 5 * walkAmt;
+
+  const isHuge = mon.kind === 'dragon' || mon.kind === 'demon' || mon.kind === 'demon_prince' || mon.kind === 'lucifer' || mon.kind === 'brute';
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, isHuge ? 17 : 12, isHuge ? 8 : 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  if (flipX) ctx.scale(-1, 1);
+
+  const col = hurtFlash > 0 ? '#ffffff' : mon.color;
+  const renderKind = KIND_RENDERERS[mon.kind] || drawHumanoid;
+  renderKind(ctx, { mon, col, bob, stride, walkPhase, walkAmt, time });
+
+  ctx.restore();
+
+  if (hp < maxHp && maxHp > 0) {
+    const bw = 26;
+    const pct = Math.max(0, Math.min(1, hp / maxHp));
+    const barY = isHuge ? -54 : -42;
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(-bw / 2 - 1, barY - 1, bw + 2, 6);
+    ctx.fillStyle = pct > 0.5 ? '#22c55e' : pct > 0.25 ? '#f59e0b' : '#ef4444';
+    ctx.fillRect(-bw / 2, barY, bw * pct, 4);
+  }
+
+  ctx.restore();
+}

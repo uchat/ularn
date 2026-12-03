@@ -1,0 +1,229 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { UlarnGame } from '../src/engine/game.js';
+import { findPath } from '../src/engine/pathfinding.js';
+import { CHARACTER_CLASSES, OBJ, MON_ID, DBOTTOM, VBOTTOM, MAXX, MAXY } from '../src/engine/constants.js';
+import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
+
+test('isometric projection round-trip accuracy', () => {
+  for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
+    const iso = gridToIso(gx, gy);
+    const back = isoToGrid(iso.x, iso.y);
+    assert.ok(Math.abs(back.x - gx) < 1e-6);
+    assert.ok(Math.abs(back.y - gy) < 1e-6);
+  }
+});
+
+test('all 8 Ularn character classes initialize authentically', () => {
+  for (const cls of CHARACTER_CLASSES) {
+    const g = new UlarnGame();
+    g.startNewGame(cls.id, 'Tester', 0);
+    assert.equal(g.state, 'playing');
+    assert.equal(g.classDef.name, cls.name);
+    assert.equal(g.stats.hpMax, cls.hp);
+    assert.equal(g.stats.str, cls.stats.str);
+    assert.equal(g.level, 0);
+  }
+});
+
+test('town level contains all 8 iconic landmarks and pathfinding reaches Dungeon Entrance', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'Explorer', 0);
+  const lv = g.currentLevel;
+  const found = new Set();
+  let entrance = null;
+  for (let y = 0; y < MAXY; y++) {
+    for (let x = 0; x < MAXX; x++) {
+      if (lv.item[x][y]) found.add(lv.item[x][y]);
+      if (lv.item[x][y] === OBJ.OENTRANCE) entrance = { x, y };
+    }
+  }
+  for (const obj of [OBJ.OHOME, OBJ.OENTRANCE, OBJ.OVOLDOWN, OBJ.ODNDSTORE, OBJ.OBANK, OBJ.OSCHOOL, OBJ.OTRADEPOST, OBJ.OLRS]) {
+    assert.ok(found.has(obj), `Town missing landmark ${obj}`);
+  }
+  assert.ok(entrance, 'Entrance found');
+  const path = findPath(lv, g.px, g.py, entrance.x, entrance.y);
+  assert.ok(path && path.length > 0, 'A* found path to Dungeon Entrance');
+});
+
+test('dungeon L15 has Eye of Larn and Volcano V5 has Cure Dianthroritis & Lucifer', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'Archmage', 0);
+
+  g.enterLevel(DBOTTOM);
+  let hasEye = false;
+  for (let y = 0; y < MAXY; y++) {
+    for (let x = 0; x < MAXX; x++) {
+      if (g.currentLevel.item[x][y] === OBJ.OLARNEYE) hasEye = true;
+    }
+  }
+  assert.ok(hasEye, 'Level 15 should contain The Eye of Larn');
+
+  g.enterLevel(VBOTTOM);
+  let hasCure = false;
+  let hasLucifer = false;
+  for (let y = 0; y < MAXY; y++) {
+    for (let x = 0; x < MAXX; x++) {
+      if (g.currentLevel.item[x][y] === OBJ.OPOTION && g.currentLevel.iarg[x][y] === 21) hasCure = true;
+      if (g.currentLevel.mon[x][y] === MON_ID.LUCIFER) hasLucifer = true;
+    }
+  }
+  assert.ok(hasCure, 'Volcano V5 should contain Potion of Cure Dianthroritis');
+  assert.ok(hasLucifer, 'Volcano V5 should contain God of Hellfire (Lucifer)');
+});
+
+test('movement emits playerMove event, combat deals damage, and Cure Dianthroritis wins at Home', () => {
+  const g = new UlarnGame();
+  g.startNewGame('h', 'Rambo', 0); // Starts with Lance of Death!
+  g.consumeEvents();
+
+  const startX = g.px;
+  const moved = g.moveDir(2); // East
+  assert.ok(moved);
+  assert.equal(g.px, startX + 1);
+  const evs = g.consumeEvents();
+  assert.ok(evs.some((e) => e.type === 'playerMove'));
+
+  // Place an orc adjacent and slay it with Lance of Death
+  g.stats.dex = 30;
+  const ox = g.px + 1, oy = g.py;
+  g.currentLevel.item[ox][oy] = 0;
+  g.currentLevel.mon[ox][oy] = MON_ID.ORC;
+  g.currentLevel.hitp[ox][oy] = 5;
+  g.moveDir(2); // bump east into orc
+  assert.equal(g.currentLevel.mon[ox][oy], 0, 'Orc should be slain by Lance of Death');
+
+  // Test Town services (DND Store, College, Bank)
+  g.stats.gold = 5000;
+  const buyMsg = g.buyDndItem(0);
+  assert.match(buyMsg, /Purchased/);
+  const courseMsg = g.takeCollegeCourse(0);
+  assert.match(courseMsg, /Completed/);
+  g.bankDeposit(500);
+  assert.equal(g.stats.bank, 500);
+
+  // Victory condition: carrying Cure Dianthroritis (potion 21) into Home
+  g.takeItem(OBJ.OPOTION, 21);
+  g.enterHome();
+  assert.equal(g.state, 'won');
+});
+
+test('timers initialize blind and confuse to 0 so hero is visible in dungeon', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'Explorer', 0);
+  assert.equal(g.timers.blind, 0);
+  assert.equal(g.timers.confuse, 0);
+  assert.equal(g.timers.timeStop, 0);
+  g.enterLevel(1, 33, 15, true);
+  assert.equal(g.timers.blind <= 0, true);
+});
+
+test('Casual balance improves hit floor, tames lemmings, speeds regen, avoids instant pit death, and saves/loads', () => {
+  // 1. Default Classic vs explicit Casual
+  const classic = new UlarnGame();
+  classic.startNewGame('d', 'DwarfClassic', 0);
+  assert.equal(classic.balanceMode, 'classic');
+
+  const casual = new UlarnGame();
+  casual.startNewGame('d', 'DwarfCasual', 0, 'casual');
+  assert.equal(casual.balanceMode, 'casual');
+
+  // 2. Hit rate comparison on Level 1 Dwarf (DEX 4, WC 10) vs Orc (AC 16 -> hard in classic? Let's use Lemming AC 0 where classic toHit = -5)
+  const countHits = (g, trials) => {
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    const tx = g.px + 1;
+    const ty = g.py;
+    lv.item[tx][ty] = 0;
+    let hits = 0;
+    for (let i = 0; i < trials; i++) {
+      lv.mon[tx][ty] = MON_ID.LEMMING;
+      lv.hitp[tx][ty] = 100;
+      g.stats.hp = g.stats.hpMax;
+      g.hitMonster(tx, ty);
+      if (lv.hitp[tx][ty] < 100 || lv.mon[tx][ty] === 0) hits++;
+      // Clear any spawned lemmings around hero
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (lv.mon[g.px + dx]?.[g.py + dy]) lv.mon[g.px + dx][g.py + dy] = 0;
+        }
+      }
+    }
+    return hits;
+  };
+  const classicHits = countHits(classic, 300);
+  const casualHits = countHits(casual, 300);
+  assert.ok(classicHits < 45, `Classic Dwarf vs Lemming should stay low (~5.6%), got ${classicHits}/300`);
+  assert.ok(casualHits >= 75, `Casual Dwarf vs Lemming should reflect >=35% floor, got ${casualHits}/300`);
+
+  // 3. Faster HP and Spell regeneration in Casual
+  classic.stats.hp = 1;
+  classic.stats.hpMax = 20;
+  classic.stats.regenCounter = 1;
+  classic.stats.spells = 0;
+  classic.stats.spellMax = 5;
+  classic.stats.eCounter = 1;
+  classic.regen();
+
+  casual.stats.hp = 1;
+  casual.stats.hpMax = 20;
+  casual.stats.regenCounter = 1;
+  casual.stats.spells = 0;
+  casual.stats.spellMax = 5;
+  casual.stats.eCounter = 1;
+  casual.regen();
+
+  assert.ok(casual.stats.regenCounter < classic.stats.regenCounter, 'Casual HP regen counter should be shorter');
+  assert.ok(casual.stats.eCounter < classic.stats.eCounter, 'Casual SP regen counter should be shorter');
+
+  // 4. Bottomless trapdoor on DBOTTOM is lethal in Classic, heavy non-lethal damage in Casual
+  classic.enterLevel(DBOTTOM, 20, 8, true);
+  classic.currentLevel.item[classic.px][classic.py] = OBJ.OTRAPDOOR;
+  classic.lookForObject();
+  assert.equal(classic.state, 'dead');
+
+  casual.enterLevel(DBOTTOM, 20, 8, true);
+  casual.stats.hp = casual.stats.hpMax;
+  const hpBeforePit = casual.stats.hp;
+  casual.currentLevel.item[casual.px][casual.py] = OBJ.OTRAPDOOR;
+  casual.lookForObject();
+  assert.equal(casual.state, 'playing');
+  assert.ok(casual.stats.hp >= 1 && casual.stats.hp < hpBeforePit, 'Casual should survive bottomless hazard with heavy damage');
+
+  // 5. Casual revealAround uses radius 2 (5x5) vs Classic radius 1 (3x3)
+  classic.enterLevel(1, 30, 8, true);
+  classic.currentLevel.know.forEach((col) => col.fill(0));
+  classic.revealAround(30, 8);
+  assert.equal(classic.currentLevel.know[31][8], 1, 'Classic reveals radius 1');
+  assert.equal(classic.currentLevel.know[32][8], 0, 'Classic does not reveal radius 2');
+
+  casual.enterLevel(1, 30, 8, true);
+  casual.currentLevel.know.forEach((col) => col.fill(0));
+  casual.revealAround(30, 8);
+  assert.equal(casual.currentLevel.know[32][10], 1, 'Casual reveals radius 2 (5x5)');
+  assert.equal(casual.currentLevel.know[33][8], 0, 'Casual does not reveal radius 3 without awareness/orb');
+
+  // 6. saveGame / loadGame preserves balanceMode and diagnosticStats
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    casual.clearDiagnosticStats();
+    assert.equal(casual.getDiagnosticStats().walkingSteps, 0);
+    casual.enterLevel(0, 33, 8, true);
+    casual.moveDir(2); // step east on open cobblestone
+    assert.equal(casual.getDiagnosticStats().walkingSteps, 1);
+
+    assert.equal(casual.saveGame(), true);
+    const reloaded = new UlarnGame();
+    assert.equal(reloaded.loadGame(), true);
+    assert.equal(reloaded.balanceMode, 'casual');
+    assert.equal(reloaded.getDiagnosticStats().walkingSteps, 1);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});

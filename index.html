@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Ularn Isometric — The Caverns of Ularn</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Full-viewport Isometric Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Title & Character Creation Screen -->
+  <div id="title-overlay" class="overlay-screen">
+    <div class="title-card">
+      <div class="title-header">
+        <div class="title-crest">⚔️</div>
+        <div>
+          <h1>THE CAVERNS OF ULARN</h1>
+          <p class="subtitle">Classic 1987 Roguelike Reimagined in Animated Isometric 2.5D</p>
+        </div>
+      </div>
+
+      <p class="quest-blurb">
+        Your daughter has contracted <b>dianthroritis</b> and has only <b>400 mobuls</b> to live.
+        Descend through 15 dungeon levels and 5 volcanic depths to recover the <b>Potion of Cure Dianthroritis</b> and bring it home!
+      </p>
+
+      <div class="setup-row">
+        <label class="field">
+          <span>Hero Name</span>
+          <input id="hero-name-input" type="text" value="Adventurer" maxlength="24" />
+        </label>
+        <label class="field">
+          <span>Difficulty</span>
+          <select id="difficulty-select">
+            <option value="0">0 — Classic Normal</option>
+            <option value="1">1 — Hard</option>
+            <option value="2">2 — Brutal</option>
+            <option value="3">3 — Nightmare</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Balance Mode</span>
+          <select id="balance-mode-select">
+            <option value="classic">Classic (1987 Authentic)</option>
+            <option value="casual">Casual (Balanced)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="section-label">Choose Your Character Class</div>
+      <div id="class-grid" class="class-grid"></div>
+
+      <div class="title-actions">
+        <button id="start-game-btn" class="primary-btn">Enter the Caverns of Ularn</button>
+        <button id="continue-game-btn" class="secondary-btn" style="display:none;">Continue Saved Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live In-Game HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top-Left Hero Status -->
+    <div class="hud-panel top-left">
+      <div class="hero-top-row">
+        <span id="hero-class-badge" class="class-pill">Geek</span>
+        <strong id="hero-name-hud">Adventurer</strong>
+        <span id="floor-badge" class="floor-badge town">Town (H)</span>
+      </div>
+      <div id="hero-level-rank" class="rank-line">Lv 1 · Novice Explorer</div>
+
+      <div class="bar-row">
+        <span class="bar-label">HP</span>
+        <div class="bar-track"><div id="hp-bar-fill" class="bar-fill hp"></div></div>
+        <span id="hp-text" class="bar-val">10 / 10</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">SP</span>
+        <div class="bar-track"><div id="sp-bar-fill" class="bar-fill sp"></div></div>
+        <span id="sp-text" class="bar-val">1 / 1</span>
+      </div>
+
+      <div class="resource-row">
+        <span id="gold-text" class="gold-val">0 gp</span>
+        <span id="mobul-text" class="mobul-val">0 / 400 mobuls</span>
+      </div>
+      <div id="buff-strip" class="buff-strip"></div>
+    </div>
+
+    <!-- Top-Right Minimap & Controls -->
+    <div class="hud-panel top-right">
+      <button id="btn-mobile-map" class="icon-btn mobile-only-btn" title="Map & Controls" aria-label="Toggle Map & Controls">🗺️</button>
+      <div id="map-popover" class="map-popover">
+        <canvas id="minimap-canvas" width="201" height="51"></canvas>
+        <div class="map-toolbar">
+          <button id="btn-walls" class="icon-btn wall-mode-btn" title="Cycle Wall View: Cutaway / X-Ray / Low (V)">🧱 Cutaway</button>
+          <button id="btn-zoom-in" class="icon-btn" title="Zoom In">+</button>
+          <button id="btn-zoom-out" class="icon-btn" title="Zoom Out">−</button>
+          <button id="btn-center" class="icon-btn" title="Center Camera">⌖</button>
+          <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+          <button id="btn-save" class="icon-btn" title="Save Game (S)">💾</button>
+          <button id="btn-scores" class="icon-btn" title="Hall of Fame">🏆</button>
+          <button id="btn-help" class="icon-btn" title="Help (?)">?</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Spell Aiming Banner -->
+    <div id="aim-banner" class="aim-banner hidden">
+      <span>Aiming spell...</span>
+      <button id="btn-cancel-aim" class="mini-btn danger">Cancel (Esc)</button>
+    </div>
+
+    <!-- Context Interaction Prompt -->
+    <div id="prompt-card" class="prompt-card hidden"></div>
+
+    <!-- Bottom-Left Adventure Log -->
+    <div class="hud-panel bottom-left">
+      <div id="log-list" class="log-list"></div>
+    </div>
+
+    <!-- Bottom-Right Action Bar & Attribute Strip -->
+    <div class="hud-panel bottom-right">
+      <div class="action-bar">
+        <button id="btn-inventory" class="action-btn"><kbd>I</kbd> Pack</button>
+        <button id="btn-spells" class="action-btn"><kbd>C</kbd> Spells</button>
+        <button id="btn-wait" class="action-btn"><kbd>.</kbd> Wait</button>
+        <button id="btn-search" class="action-btn"><kbd>^</kbd> Traps</button>
+        <button id="btn-door" class="action-btn"><kbd>⇧C</kbd> Door</button>
+        <button id="btn-teleport" class="action-btn"><kbd>Z</kbd> Warp</button>
+        <button id="btn-mobile-log" class="action-btn mobile-only-btn" title="Adventure Log" aria-label="Adventure Log">📜<span class="mobile-btn-text"> Log</span></button>
+        <button id="btn-mobile-stats" class="action-btn mobile-only-btn" title="Attributes" aria-label="Attributes">📊<span class="mobile-btn-text"> Stats</span></button>
+      </div>
+      <div id="stats-strip" class="stats-strip"></div>
+    </div>
+
+    <!-- Collapsible Side Drawer (Inventory / Spells / Help / Scores) -->
+    <div id="drawer-panel" class="drawer-panel hidden"></div>
+
+    <!-- Service Modals (Store / Bank / College / Home / Trading / LRS / Pad) -->
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+      <div id="modal-content" class="modal-card"></div>
+    </div>
+  </div>
+
+  <!-- Victory / Death Overlay -->
+  <div id="endgame-overlay" class="overlay-screen hidden">
+    <div id="endgame-content" class="endgame-card"></div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

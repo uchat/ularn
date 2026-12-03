@@ -1,0 +1,3234 @@
+import {
+  MAXX, MAXY, DBOTTOM, VBOTTOM, NLEVELS, MAXPLEVEL, IVENSIZE, TIMELIMIT,
+  OBJ, OBJECT_NAMES, ARMOR_AC, WEAPON_WC, ARMOR_IDS, WEAPON_IDS, GEM_IDS,
+  SCROLLS, POTIONS, SPELLS, SPLEV, MONSTERS, MON_ID, FL_HEAD, FL_NOBEHEAD,
+  CHARACTER_CLASSES, SKILL_XP, getRankTitle, createDndStoreInventory,
+  ITEM_BASE_PRICES, COLLEGE_COURSES, MCDOPE_ITEMS, DIR_OFF, LEVEL_NAMES,
+} from './constants.js';
+import { FORTUNES } from './ularnData.js';
+import {
+  rnd, rund, generateLevel, fillMonst, makeMonst, newObject,
+} from './levelgen.js';
+
+const SAVE_KEY = 'ularn_iso_save_v1';
+const SCORES_KEY = 'ularn_iso_scores_v1';
+
+const RUST_ARMOR = {
+  [OBJ.OSTUDLEATHER]: -2,
+  [OBJ.ORING]: -4,
+  [OBJ.OCHAIN]: -5,
+  [OBJ.OSPLINT]: -6,
+  [OBJ.OPLATE]: -8,
+  [OBJ.OPLATEARMOR]: -9,
+};
+
+const CURSE_KEYS = [
+  'blind', 'confuse', 'aggravate', 'hasteMonst', 'itching', 'clumsiness', 'halfDam',
+];
+
+const EXTEND_KEYS = [
+  'protection', 'dexCount', 'strCount', 'charm', 'invis', 'cancellation',
+  'hasteSelf', 'globe', 'scareMonst', 'holdMonst', 'timeStop',
+];
+
+const TIMED_KEYS = [
+  'blind', 'confuse',
+  'hasteSelf', 'hero', 'altPro', 'protection', 'dexCount', 'strCount', 'giantStr',
+  'charm', 'invis', 'cancellation', 'aggravate', 'scareMonst', 'stealth', 'awareness',
+  'holdMonst', 'hasteMonst', 'fireResist', 'globe', 'spiritPro', 'undeadPro',
+  'halfDam', 'seeInvis', 'itching', 'clumsiness', 'wtw', 'coked',
+];
+
+export class UlarnGame {
+  constructor() {
+    this.events = [];
+    this.log = [];
+    this.state = 'title'; // 'title' | 'playing' | 'dead' | 'won'
+    this.pendingPrompt = null; // Interactive context prompt when standing on object/building
+    this.pendingModal = null;  // 'dnd' | 'bank' | 'college' | 'home' | 'trading' | 'lrs' | 'pad' | 'genie' | 'genocide'
+    this.pendingDirection = null; // { spellIdx, code, name } when awaiting a spell aim direction
+    this.resetInternal('f', 'Adventurer', 0);
+  }
+
+  resetInternal(classId, playerName = 'Adventurer', difficulty = 0, balanceMode = 'classic') {
+    const cls = CHARACTER_CLASSES.find((c) => c.id === classId) || CHARACTER_CLASSES[5];
+    this.playerName = (playerName || 'Adventurer').trim().slice(0, 28) || 'Adventurer';
+    this.classDef = cls;
+    this.classId = cls.id;
+    this.rambo = Boolean(cls.rambo);
+    this.difficulty = Math.max(0, Math.min(20, difficulty));
+    this.balanceMode = balanceMode === 'casual' ? 'casual' : 'classic';
+    this.wizard = false;
+    this.gtime = 0;
+    this.lastBankTime = 0;
+    this.rmst = 80;
+    this.dropFlag = false;
+    this.hitFlag = false;
+    this.lastHitX = 0;
+    this.lastHitY = 0;
+    this.lastNum = '';
+    this.deathReason = '';
+    this.outstandingTaxes = 0;
+    this.diagnosticStats = {
+      walkingSteps: 0,
+    };
+
+    // Player stats & counters
+    this.stats = {
+      str: cls.stats.str,
+      int: cls.stats.int,
+      wis: cls.stats.wis,
+      con: cls.stats.con,
+      dex: cls.stats.dex,
+      cha: cls.stats.cha,
+      strExtra: 0,
+      hp: cls.hp,
+      hpMax: cls.hp,
+      spells: cls.spells,
+      spellMax: cls.spellMax,
+      level: 1,
+      xp: 0,
+      gold: 0,
+      bank: 0,
+      ac: 0,
+      wc: 0,
+      regen: 1,
+      energy: 0,
+      regenCounter: 16,
+      eCounter: 96,
+      moreDefenses: 0,
+      moreDam: 0,
+      lifeProt: 0,
+      teleFlag: false,
+    };
+
+    // Status effect timers
+    this.timers = {};
+    for (const k of TIMED_KEYS) this.timers[k] = 0;
+    this.timers.timeStop = 0;
+
+    // Artifact/passive flags
+    this.passives = {
+      eyeOfLarn: false,
+      lanceDeath: Boolean(cls.rambo),
+      orb: false,
+      slaying: 0,
+      negateSpirit: 0,
+      cubeUndead: 0,
+      noTheft: 0,
+      hammerOrigInt: null,
+    };
+
+    // World unique creation flags
+    this.worldFlags = {};
+    this.genocided = new Set();
+
+    // Inventory (26 slots)
+    this.iven = new Array(IVENSIZE).fill(null);
+    const startItems = cls.startItems();
+    startItems.forEach((it, idx) => {
+      this.iven[idx] = { obj: it.id, arg: it.arg };
+    });
+    this.wear = cls.wear;
+    this.wield = cls.wield;
+    this.shield = -1;
+
+    // Knowledge
+    this.spellKnown = new Array(SPELLS.length).fill(false);
+    for (const sp of cls.knownSpells) this.spellKnown[sp] = true;
+    this.scrollKnown = new Array(SCROLLS.length).fill(false);
+    this.potionKnown = new Array(POTIONS.length).fill(false);
+    this.potionKnown[21] = true; // Cure Dianthroritis is always recognized!
+
+    // Town services state
+    this.dndStore = createDndStoreInventory();
+    this.coursesTaken = new Array(COLLEGE_COURSES.length).fill(false);
+    this.drugsBought = new Array(MCDOPE_ITEMS.length).fill(false);
+
+    // Levels storage (0..20)
+    this.levels = new Array(NLEVELS).fill(null);
+    this.level = 0;
+    this.px = 20;
+    this.py = 7; // Right outside Your Home in Town!
+    this.facing = 1; // 1..8
+
+    this.log = [];
+    this.events = [];
+    this.pendingPrompt = null;
+    this.pendingModal = null;
+    this.pendingDirection = null;
+
+    this.recalc();
+    this.enterLevel(0, 20, 7, false);
+  }
+
+  get isCasualBalance() {
+    return this.balanceMode === 'casual';
+  }
+
+  /** Return a snapshot of diagnostic counters. */
+  getDiagnosticStats() {
+    return { ...this.diagnosticStats };
+  }
+
+  /** Reset all diagnostic counters to zero. */
+  clearDiagnosticStats() {
+    this.diagnosticStats = {
+      walkingSteps: 0,
+    };
+  }
+
+  startNewGame(classId, playerName = 'Adventurer', difficulty = 0, balanceMode = 'classic') {
+    this.resetInternal(classId, playerName, difficulty, balanceMode);
+    this.state = 'playing';
+    const modeNote = this.isCasualBalance ? ' [Casual Balance]' : '';
+    this.addLog(
+      `Welcome to Ularn, ${this.playerName} the ${this.classDef.name}!${modeNote} Your daughter has contracted dianthroritis. Find the Potion of Cure Dianthroritis within 400 mobuls and bring it home!`,
+      'important'
+    );
+    this.addLog('Explore Town or head south-east to the Dungeon Entrance (E). Click any tile or use WASD / Arrows / hjklyubn to walk.', 'info');
+  }
+
+  get currentLevel() {
+    return this.levels[this.level];
+  }
+
+  get mobulsElapsed() {
+    return Math.floor(this.gtime / 100);
+  }
+
+  get mobulsLeft() {
+    return Math.max(0, Math.ceil((TIMELIMIT - this.gtime) / 100));
+  }
+
+  get rankTitle() {
+    return getRankTitle(this.stats.level);
+  }
+
+  get inventoryLimit() {
+    return Math.min(IVENSIZE, 15 + (this.stats.level >> 1));
+  }
+
+  emit(type, payload = {}) {
+    this.events.push({ type, ...payload });
+  }
+
+  consumeEvents() {
+    const out = this.events;
+    this.events = [];
+    return out;
+  }
+
+  addLog(text, kind = 'normal') {
+    this.log.push({ text, kind, turn: this.gtime });
+    if (this.log.length > 140) this.log.shift();
+  }
+
+  itemLabel(obj, arg = 0) {
+    if (!obj) return '';
+    if (obj === OBJ.OPOTION) {
+      return this.potionKnown[arg] ? `potion of ${POTIONS[arg]}` : 'an unidentified magic potion';
+    }
+    if (obj === OBJ.OSCROLL) {
+      return this.scrollKnown[arg] ? `scroll of ${SCROLLS[arg]}` : 'an unidentified magic scroll';
+    }
+    const base = OBJECT_NAMES[obj] || 'mysterious object';
+    if (GEM_IDS.has(obj) || obj === OBJ.OBOOK || obj === OBJ.OCOOKIE || obj === OBJ.OCHEST || obj === OBJ.OORB || obj === OBJ.OLARNEYE || obj === OBJ.OORBOFDRAGON || obj === OBJ.OSPIRITSCARAB || obj === OBJ.OCUBEofUNDEAD || obj === OBJ.ONOTHEFT || obj === OBJ.OHANDofFEAR || obj === OBJ.OWWAND || obj === OBJ.OSPHTALISMAN || obj === OBJ.OBRASSLAMP) {
+      return base;
+    }
+    if (arg > 0) return `${base} +${arg}`;
+    if (arg < 0) return `${base} ${arg}`;
+    return base;
+  }
+
+  recalc() {
+    const s = this.stats;
+    s.ac = s.moreDefenses;
+    if (this.wear >= 0 && this.iven[this.wear]) {
+      const it = this.iven[this.wear];
+      s.ac += (ARMOR_AC[it.obj] || 0) + it.arg;
+    }
+    if (this.shield >= 0 && this.iven[this.shield] && this.iven[this.shield].obj === OBJ.OSHIELD) {
+      s.ac += 2 + this.iven[this.shield].arg;
+    }
+
+    if (this.wield < 0 || !this.iven[this.wield]) {
+      s.wc = 0;
+      this.passives.lanceDeath = false;
+    } else {
+      const it = this.iven[this.wield];
+      s.wc = (WEAPON_WC[it.obj] || 0) + it.arg;
+      this.passives.lanceDeath = it.obj === OBJ.OLANCE;
+    }
+    s.wc += s.moreDam;
+
+    s.regen = 1;
+    s.energy = 0;
+    for (let i = 0; i < IVENSIZE; i++) {
+      const it = this.iven[i];
+      if (!it) continue;
+      switch (it.obj) {
+        case OBJ.OPROTRING: s.ac += it.arg + 1; break;
+        case OBJ.ODAMRING: s.wc += it.arg + 1; break;
+        case OBJ.OBELT: s.wc += (it.arg << 1) + 2; break;
+        case OBJ.OREGENRING: s.regen += it.arg + 1; break;
+        case OBJ.ORINGOFEXTRA: s.regen += 5 * (it.arg + 1); break;
+        case OBJ.OENERGYRING: s.energy += it.arg + 1; break;
+      }
+    }
+  }
+
+  packWeight() {
+    let k = Math.floor(this.stats.gold / 1000);
+    for (const it of this.iven) {
+      if (!it) continue;
+      switch (it.obj) {
+        case OBJ.OSSPLATE: case OBJ.OPLATEARMOR: k += 40; break;
+        case OBJ.OPLATE: k += 35; break;
+        case OBJ.OHAMMER: k += 30; break;
+        case OBJ.OSPLINT: k += 26; break;
+        case OBJ.OCHAIN: case OBJ.OBATTLEAXE: case OBJ.O2SWORD: k += 23; break;
+        case OBJ.OLONGSWORD: case OBJ.OPSTAFF: case OBJ.OSWORD: case OBJ.ORING: case OBJ.OFLAIL: k += 20; break;
+        case OBJ.OELVENCHAIN: case OBJ.OSWORDofSLASHING: case OBJ.OLANCE: case OBJ.OSLAYER: case OBJ.OSTUDLEATHER: k += 15; break;
+        case OBJ.OLEATHER: case OBJ.OSPEAR: k += 8; break;
+        case OBJ.OORBOFDRAGON: case OBJ.OORB: case OBJ.OBELT: k += 4; break;
+        case OBJ.OSHIELD: k += 7; break;
+        case OBJ.OCHEST: k += 30 + it.arg; break;
+        default: k += 1;
+      }
+    }
+    return k;
+  }
+
+  hasItem(objId) {
+    return this.iven.some((it) => it && it.obj === objId);
+  }
+
+  pocketFull() {
+    const lim = this.inventoryLimit;
+    for (let i = 0; i < lim; i++) {
+      if (!this.iven[i]) return false;
+    }
+    return true;
+  }
+
+  takeItem(obj, arg = 0) {
+    const lim = this.inventoryLimit;
+    for (let i = 0; i < lim; i++) {
+      if (!this.iven[i]) {
+        this.iven[i] = { obj, arg };
+        this.applyPickupEffects(obj, arg);
+        this.recalc();
+        this.addLog(`You pick up ${this.itemLabel(obj, arg)}.`, 'loot');
+        this.emit('sfx', { name: 'pickup' });
+        this.emit('floatingText', { x: this.px, y: this.py, text: `+ ${this.itemLabel(obj, arg)}`, color: '#fbbf24' });
+        return true;
+      }
+    }
+    this.addLog("You can't carry anything else.", 'warn');
+    return false;
+  }
+
+  applyPickupEffects(obj, arg) {
+    const s = this.stats;
+    switch (obj) {
+      case OBJ.ODEXRING: s.dex += arg + 1; break;
+      case OBJ.OSTRRING: s.strExtra += arg + 1; break;
+      case OBJ.OCLEVERRING: s.int += arg + 1; break;
+      case OBJ.OHAMMER:
+        s.dex += 10;
+        s.strExtra += 10;
+        this.passives.hammerOrigInt = s.int;
+        s.int = Math.max(1, s.int - 10);
+        break;
+      case OBJ.OORB: this.passives.orb = true; this.timers.awareness = Math.max(this.timers.awareness, 1); break;
+      case OBJ.OORBOFDRAGON: this.passives.slaying++; break;
+      case OBJ.OSPIRITSCARAB: this.passives.negateSpirit++; break;
+      case OBJ.OCUBEofUNDEAD: this.passives.cubeUndead++; break;
+      case OBJ.ONOTHEFT: this.passives.noTheft++; break;
+      case OBJ.OSWORDofSLASHING: s.dex += 5; break;
+      case OBJ.OSLAYER: s.int += 10; break;
+      case OBJ.OPSTAFF: s.wis += 10; break;
+      case OBJ.OLARNEYE:
+        this.passives.eyeOfLarn = true;
+        this.addLog('Your sight clears — everything looks crystal-clear! Demons can no longer hide from you!', 'magic');
+        break;
+    }
+  }
+
+  removeItemEffects(obj, arg) {
+    const s = this.stats;
+    switch (obj) {
+      case OBJ.ODEXRING: s.dex -= arg + 1; break;
+      case OBJ.OSTRRING: s.strExtra -= arg + 1; break;
+      case OBJ.OCLEVERRING: s.int -= arg + 1; break;
+      case OBJ.OHAMMER:
+        s.dex -= 10;
+        s.strExtra -= 10;
+        if (this.passives.hammerOrigInt !== null) s.int = this.passives.hammerOrigInt;
+        break;
+      case OBJ.OORB: this.passives.orb = false; break;
+      case OBJ.OORBOFDRAGON: this.passives.slaying = Math.max(0, this.passives.slaying - 1); break;
+      case OBJ.OSPIRITSCARAB: this.passives.negateSpirit = Math.max(0, this.passives.negateSpirit - 1); break;
+      case OBJ.OCUBEofUNDEAD: this.passives.cubeUndead = Math.max(0, this.passives.cubeUndead - 1); break;
+      case OBJ.ONOTHEFT: this.passives.noTheft = Math.max(0, this.passives.noTheft - 1); break;
+      case OBJ.OSWORDofSLASHING: s.dex -= 5; break;
+      case OBJ.OSLAYER: s.int -= 10; break;
+      case OBJ.OPSTAFF: s.wis -= 10; break;
+      case OBJ.OLARNEYE: this.passives.eyeOfLarn = false; break;
+    }
+    s.str = Math.max(3, s.str);
+    s.int = Math.max(3, s.int);
+    s.wis = Math.max(3, s.wis);
+    s.con = Math.max(3, s.con);
+    s.dex = Math.max(3, s.dex);
+    s.cha = Math.max(3, s.cha);
+  }
+
+  enterLevel(lev, targetX = null, targetY = null, emitChange = true) {
+    const prevLev = this.level;
+    this.level = lev;
+    if (!this.levels[lev]) {
+      this.levels[lev] = generateLevel(lev, this.worldFlags, this.difficulty, this.genocided, this.wizard);
+    } else if (lev > 0) {
+      // Returning to a visited level spawns a few extra monsters, matching sethp(0)
+      const extra = (lev >> 1) + 1;
+      for (let i = 0; i < extra; i++) {
+        fillMonst(this.levels[lev], makeMonst(lev, this.genocided), this.px, this.py);
+      }
+      this.checkGenocide();
+    }
+
+    if (lev === 0) this.stats.teleFlag = false;
+
+    if (targetX !== null && targetY !== null) {
+      this.px = targetX;
+      this.py = targetY;
+    } else {
+      this.px = rnd(MAXX - 2);
+      this.py = rnd(MAXY - 2);
+      this.positionPlayer();
+    }
+
+    this.pendingPrompt = null;
+    this.pendingDirection = null;
+    this.revealAround(this.px, this.py);
+    if (emitChange) {
+      this.emit('levelChange', { fromLevel: prevLev, toLevel: lev });
+      this.emit('sfx', { name: 'stairs' });
+      this.addLog(`Entered ${LEVEL_NAMES[lev]}.`, 'info');
+    }
+  }
+
+  positionPlayer() {
+    const lv = this.currentLevel;
+    let tries = 2;
+    while ((lv.item[this.px][this.py] !== 0 || lv.mon[this.px][this.py] !== 0) && tries > 0) {
+      if (++this.px >= MAXX - 1) {
+        this.px = 1;
+        if (++this.py >= MAXY - 1) {
+          this.py = 1;
+          tries--;
+        }
+      }
+    }
+  }
+
+  checkGenocide() {
+    const lv = this.currentLevel;
+    for (let y = 0; y < MAXY; y++) {
+      for (let x = 0; x < MAXX; x++) {
+        if (this.genocided.has(lv.mon[x][y])) {
+          lv.mon[x][y] = 0;
+          lv.hitp[x][y] = 0;
+        }
+      }
+    }
+  }
+
+  revealAround(cx, cy) {
+    if (this.timers.blind > 0) return;
+    const lv = this.currentLevel;
+    const baseRadius = this.isCasualBalance ? 2 : 1;
+    const radius = (this.timers.awareness > 0 || this.passives.orb) ? 3 : baseRadius;
+    const x0 = Math.max(0, cx - radius);
+    const x1 = Math.min(MAXX - 1, cx + radius);
+    const y0 = Math.max(0, cy - radius);
+    const y1 = Math.min(MAXY - 1, cy + radius);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        lv.know[x][y] = 1;
+      }
+    }
+  }
+
+  nearByMonst() {
+    const lv = this.currentLevel;
+    for (let x = Math.max(0, this.px - 1); x <= Math.min(MAXX - 1, this.px + 1); x++) {
+      for (let y = Math.max(0, this.py - 1); y <= Math.min(MAXY - 1, this.py + 1); y++) {
+        if (lv.mon[x][y]) return true;
+      }
+    }
+    return false;
+  }
+
+  // ==================== MOVEMENT & TURN FLOW ====================
+
+  moveDir(dir) {
+    if (this.state !== 'playing') return false;
+    if (this.pendingModal) return false;
+
+    // If awaiting spell target direction, cast in that direction instead of walking!
+    if (this.pendingDirection) {
+      this.castSpellInDirection(dir);
+      return true;
+    }
+
+    this.pendingPrompt = null;
+    if (this.timers.confuse > 0 && rnd(100) < 75) {
+      dir = rnd(8);
+    }
+    this.facing = dir;
+
+    const [dx, dy] = DIR_OFF[dir];
+    const nx = this.px + dx;
+    const ny = this.py + dy;
+
+    // Level 1 dungeon exit back to Town!
+    if (this.level === 1 && nx === 33 && ny === MAXY - 1) {
+      const town = this.levels[0];
+      let ex = 33, ey = 11;
+      if (town) {
+        for (let y = 0; y < MAXY; y++) {
+          for (let x = 0; x < MAXX; x++) {
+            if (town.item[x][y] === OBJ.OENTRANCE) { ex = x; ey = Math.max(1, y - 1); }
+          }
+        }
+      }
+      this.diagnosticStats.walkingSteps++;
+      this.enterLevel(0, ex, ey, true);
+      return true;
+    }
+
+    if (nx < 0 || nx >= MAXX || ny < 0 || ny >= MAXY) return false;
+    const lv = this.currentLevel;
+
+    // Attack monster if present
+    if (lv.mon[nx][ny]) {
+      this.hitMonster(nx, ny);
+      this.finishTurn();
+      return true;
+    }
+
+    const tileObj = lv.item[nx][ny];
+    if (tileObj === OBJ.OWALL && this.timers.wtw <= 0) {
+      this.addLog('You bump into a stone wall.', 'muted');
+      return false;
+    }
+
+    // Closed door: bump to attempt opening
+    if (tileObj === OBJ.OCLOSEDDOOR && this.timers.wtw <= 0) {
+      this.tryOpenDoor(nx, ny);
+      this.finishTurn();
+      return true;
+    }
+
+    const oldX = this.px;
+    const oldY = this.py;
+    this.px = nx;
+    this.py = ny;
+    this.diagnosticStats.walkingSteps++;
+    this.emit('playerMove', { fromX: oldX, fromY: oldY, toX: nx, toY: ny, dir });
+    this.emit('sfx', { name: 'step' });
+    this.revealAround(nx, ny);
+
+    if (!this.dropFlag) {
+      this.lookForObject();
+    } else {
+      this.dropFlag = false;
+    }
+
+    if (this.state === 'playing') {
+      this.finishTurn();
+    }
+    return true;
+  }
+
+  waitTurn() {
+    if (this.state !== 'playing' || this.pendingModal) return;
+    this.pendingPrompt = null;
+    this.finishTurn();
+  }
+
+  finishTurn() {
+    if (this.state !== 'playing') return;
+    if (!this.hitFlag) {
+      if (this.timers.hasteMonst > 0) this.moveMonsters();
+      this.moveMonsters();
+    }
+    this.hitFlag = false;
+    this.revealAround(this.px, this.py);
+    this.regen();
+
+    if (this.timers.timeStop <= 0 && this.level > 0) {
+      if (--this.rmst <= 0) {
+        this.rmst = Math.max(20, 120 - (this.level << 2));
+        fillMonst(this.currentLevel, makeMonst(this.level, this.genocided), this.px, this.py);
+      }
+    }
+  }
+
+  tryOpenDoor(x, y) {
+    const lv = this.currentLevel;
+    const trap = lv.iarg[x][y];
+    if (rnd(11) < 7) {
+      if (trap === 6) {
+        this.timers.aggravate += rnd(400);
+        this.addLog('An alarm shrieks from the door!', 'danger');
+      } else if (trap === 7 || trap === 8) {
+        const dmg = rnd(20);
+        this.addLog(`You are jolted by an electric shock for ${dmg} damage!`, 'danger');
+        this.lastNum = 'an electric shock';
+        this.loseHp(dmg);
+      } else if (trap === 9) {
+        this.addLog('A trap door latch drains your strength!', 'danger');
+        if (this.stats.str > 3) this.stats.str--;
+      } else {
+        this.addLog('The door resists your push.', 'muted');
+      }
+      this.emit('sfx', { name: 'bump' });
+    } else {
+      lv.item[x][y] = OBJ.OOPENDOOR;
+      lv.iarg[x][y] = 0;
+      this.addLog('The door swings open.', 'info');
+      this.emit('sfx', { name: 'door' });
+    }
+  }
+
+  closeDoor() {
+    if (this.state !== 'playing') return;
+    const lv = this.currentLevel;
+    // Check standing tile or adjacent tiles
+    if (lv.item[this.px][this.py] === OBJ.OOPENDOOR) {
+      lv.item[this.px][this.py] = OBJ.OCLOSEDDOOR;
+      lv.iarg[this.px][this.py] = 0;
+      this.dropFlag = true;
+      this.addLog('You close the door.', 'info');
+      this.emit('sfx', { name: 'door' });
+      this.finishTurn();
+      return;
+    }
+    for (let k = 1; k <= 8; k++) {
+      const nx = this.px + DIR_OFF[k][0];
+      const ny = this.py + DIR_OFF[k][1];
+      if (nx >= 0 && nx < MAXX && ny >= 0 && ny < MAXY && lv.item[nx][ny] === OBJ.OOPENDOOR && !lv.mon[nx][ny]) {
+        lv.item[nx][ny] = OBJ.OCLOSEDDOOR;
+        lv.iarg[nx][ny] = 0;
+        this.addLog('You close the adjacent door.', 'info');
+        this.emit('sfx', { name: 'door' });
+        this.finishTurn();
+        return;
+      }
+    }
+    this.addLog('There is no open door nearby.', 'muted');
+  }
+
+  identifyTraps() {
+    const lv = this.currentLevel;
+    let found = 0;
+    for (let y = Math.max(0, this.py - 2); y <= Math.min(MAXY - 1, this.py + 2); y++) {
+      for (let x = Math.max(0, this.px - 2); x <= Math.min(MAXX - 1, this.px + 2); x++) {
+        const it = lv.item[x][y];
+        if (it === OBJ.OIVTRAPDOOR) { lv.item[x][y] = OBJ.OTRAPDOOR; found++; }
+        else if (it === OBJ.OIVDARTRAP) { lv.item[x][y] = OBJ.ODARTRAP; found++; }
+        else if (it === OBJ.OTRAPARROWIV) { lv.item[x][y] = OBJ.OTRAPARROW; found++; }
+        else if (it === OBJ.OIVTELETRAP) { lv.item[x][y] = OBJ.OTELEPORTER; found++; }
+        else if (it === OBJ.OTRAPDOOR || it === OBJ.ODARTRAP || it === OBJ.OTRAPARROW || it === OBJ.OTELEPORTER || it === OBJ.OPIT) {
+          found++;
+        }
+      }
+    }
+    this.addLog(found > 0 ? `You spot ${found} trap(s) nearby!` : 'No traps detected nearby.', found > 0 ? 'warn' : 'muted');
+    this.finishTurn();
+  }
+
+  // ==================== OBJECT INTERACTIONS ====================
+
+  lookForObject() {
+    if (this.timers.timeStop > 0) return;
+    const lv = this.currentLevel;
+    const it = lv.item[this.px][this.py];
+    const arg = lv.iarg[this.px][this.py];
+    if (!it) return;
+
+    switch (it) {
+      case OBJ.OGOLDPILE:
+      case OBJ.ODGOLD:
+      case OBJ.OMAXGOLD:
+      case OBJ.OKGOLD: {
+        let amt = arg;
+        if (it === OBJ.ODGOLD) amt *= 10;
+        else if (it === OBJ.OMAXGOLD) amt *= 100;
+        else if (it === OBJ.OKGOLD) amt *= 1000;
+        this.stats.gold += amt;
+        lv.item[this.px][this.py] = 0;
+        lv.iarg[this.px][this.py] = 0;
+        this.addLog(`You find ${amt} gold piece${amt === 1 ? '' : 's'}.`, 'loot');
+        this.emit('sfx', { name: 'gold' });
+        this.emit('floatingText', { x: this.px, y: this.py, text: `+${amt} gp`, color: '#facc15' });
+        return;
+      }
+
+      case OBJ.OIVTELETRAP:
+        if (rnd(11) < 6) return;
+        lv.item[this.px][this.py] = OBJ.OTELEPORTER;
+      case OBJ.OTELEPORTER:
+        this.addLog('Zaaaappp! You step on a teleport trap!', 'magic');
+        this.emit('sfx', { name: 'teleport' });
+        this.teleportPlayer(false);
+        return;
+
+      case OBJ.OTRAPARROWIV:
+        if (rnd(17) < 13) return;
+        lv.item[this.px][this.py] = OBJ.OTRAPARROW;
+      case OBJ.OTRAPARROW: {
+        const dmg = rnd(10) + this.level;
+        this.addLog(`You are hit by an arrow trap for ${dmg} damage!`, 'danger');
+        this.lastNum = 'an arrow trap';
+        this.loseHp(dmg);
+        return;
+      }
+
+      case OBJ.OIVDARTRAP:
+        if (rnd(17) < 13) return;
+        lv.item[this.px][this.py] = OBJ.ODARTRAP;
+      case OBJ.ODARTRAP: {
+        const dmg = rnd(5);
+        this.addLog(`You are hit by a poison dart for ${dmg} damage!`, 'danger');
+        this.lastNum = 'a dart trap';
+        this.loseHp(dmg);
+        if (this.stats.str > 3) this.stats.str--;
+        return;
+      }
+
+      case OBJ.OIVTRAPDOOR:
+        if (rnd(17) < 13) return;
+        lv.item[this.px][this.py] = OBJ.OTRAPDOOR;
+      case OBJ.OTRAPDOOR:
+        if (this.hasItem(OBJ.OWWAND)) {
+          this.addLog('Your Wand of Wonder lets you float safely over the trapdoor!', 'magic');
+          return;
+        }
+        if (this.level === DBOTTOM || this.level === VBOTTOM) {
+          this.handleBottomlessHazard('trapdoor', 'fell through a bottomless trapdoor straight to Hell');
+          return;
+        }
+        this.addLog('You fall through a trapdoor to the level below!', 'danger');
+        this.lastNum = 'a trapdoor';
+        this.loseHp(rnd(5 + this.level));
+        if (this.state === 'playing') this.enterLevel(this.level + 1);
+        return;
+
+      case OBJ.OPIT:
+        this.handlePit();
+        return;
+
+      case OBJ.OELEVATORUP:
+        if (this.level === 0) {
+          this.addLog('The elevator is out of order.', 'muted');
+          return;
+        }
+        this.addLog('An express elevator rockets you upward!', 'magic');
+        this.enterLevel(rund(this.level));
+        return;
+
+      case OBJ.OELEVATORDOWN:
+        if (this.level === DBOTTOM || this.level === VBOTTOM) {
+          this.die('rode a bottomless express elevator straight to Hell');
+          return;
+        }
+        this.addLog('An express elevator plunges you deeper into the caverns!', 'magic');
+        this.enterLevel(this.level + rnd(Math.max(1, DBOTTOM - this.level)));
+        return;
+
+      case OBJ.OANNIHILATION:
+        if (this.hasItem(OBJ.OSPHTALISMAN)) {
+          this.addLog('The Talisman of the Sphere shields you from annihilation!', 'magic');
+          return;
+        }
+        this.die('annihilated by a Sphere of Annihilation');
+        return;
+
+      // Interactive Prompts
+      case OBJ.OENTRANCE:
+        this.setPrompt('The Dungeon Entrance', 'Descend into the Caverns of Ularn (Level 1)?', [
+          { key: 'g', label: 'Enter Dungeon', action: () => this.enterLevel(1, 33, MAXY - 2, true) },
+          { key: 'i', label: 'Stay Outside', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OVOLDOWN:
+        this.setPrompt('Volcanic Shaft', 'A smoking shaft descends into the Volcano (V1). Climb down?', [
+          { key: 'c', label: 'Climb Down', action: () => this.climbVolcanoDown() },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OVOLUP:
+        this.setPrompt('Base of Volcanic Shaft', 'Climb back up to Town?', [
+          { key: 'c', label: 'Climb Up', action: () => this.climbVolcanoUp() },
+          { key: 'i', label: 'Stay', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OSTAIRSDOWN:
+        this.setPrompt('Staircase Down', 'A spiral stone staircase descends deeper.', [
+          { key: 'd', label: 'Go Down', action: () => this.useStairs(-1) },
+          { key: 's', label: 'Stay Here', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OSTAIRSUP:
+        this.setPrompt('Staircase Up', 'A spiral stone staircase ascends upward.', [
+          { key: 'u', label: 'Go Up', action: () => this.useStairs(1) },
+          { key: 's', label: 'Stay Here', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OHOME:
+        if (this.nearByMonst()) return;
+        this.setPrompt('Your Home', 'Your family awaits inside.', [
+          { key: 'g', label: 'Go Inside', action: () => this.enterHome() },
+          { key: 'i', label: 'Stay Outside', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.ODNDSTORE:
+        if (this.nearByMonst()) return;
+        this.setPrompt('Ularn Thrift Shoppe (DND Store)', 'Weapons, armor, rings, potions & scrolls for sale.', [
+          { key: 'g', label: 'Go Inside', action: () => { this.pendingModal = 'dnd'; } },
+          { key: 'i', label: 'Leave', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OBANK:
+      case OBJ.OBANK2:
+        if (this.nearByMonst()) return;
+        this.setPrompt(it === OBJ.OBANK ? 'First National Bank of Ularn' : '8th-Level Bank Branch', 'Deposit gold, earn interest, and appraise gemstones.', [
+          { key: 'g', label: 'Go Inside', action: () => { this.accrueBankInterest(); this.pendingModal = 'bank'; } },
+          { key: 'i', label: 'Leave', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OSCHOOL:
+        if (this.nearByMonst()) return;
+        this.setPrompt('College of Ularn', 'Take courses to permanently raise your attributes.', [
+          { key: 'g', label: 'Go Inside', action: () => { this.pendingModal = 'college'; } },
+          { key: 'i', label: 'Leave', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OTRADEPOST:
+        if (this.nearByMonst()) return;
+        this.setPrompt('Ularn Trading Post', 'Sell spare equipment, scrolls, potions & treasures.', [
+          { key: 'g', label: 'Go Inside', action: () => { this.pendingModal = 'trading'; } },
+          { key: 'i', label: 'Leave', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OLRS:
+        if (this.nearByMonst()) return;
+        this.setPrompt('Ularn Revenue Service (LRS)', 'Pay outstanding tax assessments.', [
+          { key: 'g', label: 'Go Inside', action: () => { this.pendingModal = 'lrs'; } },
+          { key: 'i', label: 'Leave', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OPAD:
+        if (this.nearByMonst()) return;
+        this.setPrompt("Dealer McDope's Pad", 'Shady subterranean hideout with exotic wares.', [
+          { key: 'c', label: 'Check It Out', action: () => { this.pendingModal = 'pad'; } },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OALTAR:
+        if (this.nearByMonst()) return;
+        this.setPrompt('Holy Altar', 'A glowing stone altar hums with divine power.', [
+          { key: 'p', label: 'Just Pray', action: () => this.altarPray(false) },
+          { key: 'm', label: 'Donate 15% Gold', action: () => this.altarPray(true) },
+          { key: 'd', label: 'Desecrate', action: () => this.altarDesecrate() },
+          { key: 'i', label: 'Ignore', action: () => this.altarIgnore() },
+        ]);
+        return;
+
+      case OBJ.OTHRONE:
+      case OBJ.OTHRONE2:
+        if (this.nearByMonst()) return;
+        this.setPrompt('Jeweled Throne', 'A gleaming throne encrusted with gemstones.', [
+          { key: 'p', label: 'Pry Jewels', action: () => this.thronePry(it === OBJ.OTHRONE2) },
+          { key: 's', label: 'Sit Down', action: () => this.throneSit(it === OBJ.OTHRONE2) },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.ODEADTHRONE:
+        this.setPrompt('Massive Stone Throne', 'The jewels have been pried from this throne.', [
+          { key: 's', label: 'Sit Down', action: () => this.deadThroneSit() },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OFOUNTAIN:
+        if (this.nearByMonst()) return;
+        this.setPrompt('Bubbling Fountain', 'Crystal-clear magical water burbles from a carved basin.', [
+          { key: 'd', label: 'Drink', action: () => this.fountainDrink() },
+          { key: 'w', label: 'Wash', action: () => this.fountainWash() },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.ODEADFOUNTAIN:
+        this.addLog('There is a dried-up dead fountain here.', 'muted');
+        return;
+
+      case OBJ.OCHEST:
+        this.setPrompt('Treasure Chest', 'A heavy iron-bound chest sits on the floor.', [
+          { key: 'o', label: 'Open Chest', action: () => this.openChestOnFloor() },
+          { key: 't', label: 'Take Chest', action: () => { if (this.takeItem(OBJ.OCHEST, arg)) this.clearFloor(); } },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OPOTION:
+        this.setPrompt(`Found ${this.itemLabel(OBJ.OPOTION, arg)}`, 'Drink it immediately or add it to your pack?', [
+          { key: 't', label: 'Take', action: () => { if (this.takeItem(OBJ.OPOTION, arg)) this.clearFloor(); } },
+          { key: 'd', label: 'Drink Now', action: () => { this.clearFloor(); this.quaffPotion(arg); } },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OSCROLL:
+        this.setPrompt(`Found ${this.itemLabel(OBJ.OSCROLL, arg)}`, 'Read it immediately or take it?', [
+          { key: 't', label: 'Take', action: () => { if (this.takeItem(OBJ.OSCROLL, arg)) this.clearFloor(); } },
+          ...(this.timers.blind <= 0 ? [{ key: 'r', label: 'Read Now', action: () => { this.clearFloor(); this.readScroll(arg); } }] : []),
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OBOOK:
+        this.setPrompt('Found a Spellbook', 'Read it to learn an arcane spell, or take it.', [
+          ...(this.timers.blind <= 0 ? [{ key: 'r', label: 'Read Now', action: () => { this.clearFloor(); this.readBook(arg); } }] : []),
+          { key: 't', label: 'Take', action: () => { if (this.takeItem(OBJ.OBOOK, arg)) this.clearFloor(); } },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OCOOKIE:
+        this.setPrompt('Found a Fortune Cookie', 'Eat it for a cryptic dungeon hint, or save it.', [
+          { key: 'e', label: 'Eat Now', action: () => { this.clearFloor(); this.eatCookieDirect(); } },
+          { key: 't', label: 'Take', action: () => { if (this.takeItem(OBJ.OCOOKIE, 0)) this.clearFloor(); } },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OBRASSLAMP:
+        this.setPrompt('Found a Brass Lamp', 'A magical genie may reside within!', [
+          { key: 'r', label: 'Rub Lamp', action: () => this.rubLamp() },
+          { key: 't', label: 'Take', action: () => { if (this.takeItem(OBJ.OBRASSLAMP, 0)) this.clearFloor(); } },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OSPEED:
+      case OBJ.OSHROOMS:
+      case OBJ.OACID:
+      case OBJ.OHASH:
+      case OBJ.OCOKE:
+        this.setPrompt(`Found ${OBJECT_NAMES[it]}`, 'Use it right here or pack it away?', [
+          { key: 'u', label: 'Use', action: () => this.useDrugOnFloor(it) },
+          { key: 't', label: 'Take', action: () => { if (this.takeItem(it, 0)) this.clearFloor(); } },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+
+      case OBJ.OSTATUE:
+      case OBJ.OMIRROR:
+      case OBJ.OOPENDOOR:
+      case OBJ.OWALL:
+        return;
+
+      default:
+        // Takeable item (weapons, armor, rings, gems, unique artifacts)
+        this.setPrompt(`Found ${this.itemLabel(it, arg)}`, 'Pick up this item?', [
+          { key: 't', label: 'Take', action: () => { if (this.takeItem(it, arg)) this.clearFloor(); } },
+          { key: 'i', label: 'Ignore', action: () => {} },
+        ]);
+        return;
+    }
+  }
+
+  setPrompt(title, description, options) {
+    this.pendingPrompt = { title, description, options };
+  }
+
+  resolvePrompt(key) {
+    if (!this.pendingPrompt) return false;
+    const k = key.toLowerCase();
+    const opt = this.pendingPrompt.options.find((o) => o.key === k);
+    if (!opt) return false;
+    this.pendingPrompt = null;
+    opt.action();
+    return true;
+  }
+
+  clearFloor() {
+    this.currentLevel.item[this.px][this.py] = 0;
+    this.currentLevel.iarg[this.px][this.py] = 0;
+  }
+
+  // ==================== SPECIFIC INTERACTION HANDLERS ====================
+
+  handleBottomlessHazard(hazardName, deathReason) {
+    if (!this.isCasualBalance || this.stats.hp <= 1) {
+      this.die(deathReason);
+      return;
+    }
+    const dmg = Math.min(this.stats.hp - 1, Math.max(5, Math.floor(this.stats.hpMax * 0.4)));
+    this.addLog(`You tumble into a bottomless ${hazardName} and barely claw your way back (-${dmg} HP)!`, 'danger');
+    this.lastNum = `a bottomless ${hazardName}`;
+    this.loseHp(dmg);
+  }
+
+  handlePit() {
+    if (rnd(101) > 81) return;
+    if (rnd(70) > 9 * this.stats.dex - this.packWeight() || rnd(101) < 5) {
+      if (this.hasItem(OBJ.OWWAND)) {
+        this.addLog('You float effortlessly over the pit with your Wand of Wonder!', 'magic');
+        return;
+      }
+      if (this.level === DBOTTOM || this.level === VBOTTOM) {
+        this.handleBottomlessHazard('pit', 'fell into a bottomless pit straight to Hell');
+        return;
+      }
+      if (rnd(101) < 20) {
+        this.addLog('You fall into a pit! A poor monster cushions your fall.', 'warn');
+      } else {
+        const dmg = Math.min(this.stats.hp, rnd(this.level * 3 + 3));
+        this.addLog(`You fall into a pit and take ${dmg} damage!`, 'danger');
+        this.lastNum = 'a pit';
+        this.loseHp(dmg);
+      }
+      if (this.state === 'playing') this.enterLevel(this.level + 1);
+    }
+  }
+
+  useStairs(dir) {
+    if (dir > 0) {
+      if (this.level >= 2 && this.level !== DBOTTOM + 1) {
+        this.enterLevel(this.level - 1);
+        const lv = this.currentLevel;
+        for (let x = 0; x < MAXX; x++) {
+          for (let y = 0; y < MAXY; y++) {
+            if (lv.item[x][y] === OBJ.OSTAIRSDOWN) { this.px = x; this.py = y; this.revealAround(x, y); return; }
+          }
+        }
+      } else {
+        this.addLog('The stairs lead to a dead end!', 'muted');
+      }
+    } else {
+      if (this.level !== 0 && this.level !== DBOTTOM && this.level !== VBOTTOM) {
+        this.enterLevel(this.level + 1);
+        const lv = this.currentLevel;
+        for (let x = 0; x < MAXX; x++) {
+          for (let y = 0; y < MAXY; y++) {
+            if (lv.item[x][y] === OBJ.OSTAIRSUP) { this.px = x; this.py = y; this.revealAround(x, y); return; }
+          }
+        }
+      } else {
+        this.addLog('The stairs lead to a dead end!', 'muted');
+      }
+    }
+  }
+
+  climbVolcanoDown() {
+    if (this.level !== 0) return;
+    if (this.packWeight() > 45 + 3 * (this.stats.str + this.stats.strExtra)) {
+      const dmg = 30 + rnd(20);
+      this.addLog(`Your heavy pack makes you slip and tumble down the volcanic shaft for ${dmg} damage!`, 'danger');
+      this.lastNum = 'falling down the volcanic shaft';
+      this.loseHp(dmg);
+    } else {
+      this.addLog('You carefully climb down the smoking volcanic shaft...', 'info');
+    }
+    if (this.state === 'playing') this.enterLevel(DBOTTOM + 1);
+  }
+
+  climbVolcanoUp() {
+    if (this.packWeight() > 40 + 5 * (this.stats.dex + this.stats.str + this.stats.strExtra)) {
+      const dmg = 15 + rnd(20);
+      this.addLog(`You are too weighed down and slip back down the shaft for ${dmg} damage!`, 'danger');
+      this.lastNum = 'falling down the volcanic shaft';
+      this.loseHp(dmg);
+      return;
+    }
+    this.addLog('You climb back up to the cool surface air of Town!', 'info');
+    this.enterLevel(0, 53, 8, true);
+  }
+
+  enterHome() {
+    // Check if carrying Potion of Cure Dianthroritis (arg 21)
+    const cureIdx = this.iven.findIndex((it) => it && it.obj === OBJ.OPOTION && it.arg === 21);
+    if (cureIdx >= 0) {
+      this.iven[cureIdx] = null;
+      if (this.gtime > TIMELIMIT) {
+        this.die('failed to bring the potion home in time to save your daughter');
+      } else {
+        this.state = 'won';
+        this.emit('sfx', { name: 'victory' });
+        this.addLog('You administer the Potion of Cure Dianthroritis! Your daughter recovers! YOU WIN!', 'important');
+        this.recordScore(true);
+      }
+      return;
+    }
+    if (this.gtime > TIMELIMIT) {
+      this.die('returned home too late to save your daughter');
+      return;
+    }
+    this.pendingModal = 'home';
+  }
+
+  altarPray(donate) {
+    if (!donate) {
+      const p = rund(100);
+      if (p < 12) { this.createMonsterNear(makeMonst(this.level + 2, this.genocided)); this.addLog('A monster materializes beside the altar!', 'danger'); }
+      else if (p < 17) this.enchantWeapon(true);
+      else if (p < 22) this.enchantArmor(true);
+      else if (p < 27) this.altarHear();
+      else this.addLog('You pray silently. Nothing happens.', 'muted');
+      return;
+    }
+    const amt = Math.max(50, Math.floor(this.stats.gold * 0.15));
+    if (this.stats.gold < amt) {
+      this.addLog('You do not have enough gold to make a worthy donation (need at least 50 gp).', 'warn');
+      return;
+    }
+    this.stats.gold -= amt;
+    this.addLog(`You donate ${amt} gold pieces at the altar.`, 'info');
+    const p = rund(16);
+    if (p < 4) this.addLog('A voice whispers: "Thank you."', 'magic');
+    else if (p < 6) { this.enchantArmor(true); this.enchantArmor(true); }
+    else if (p < 8) { this.enchantWeapon(true); this.enchantWeapon(true); }
+    else this.altarHear();
+  }
+
+  altarHear() {
+    this.addLog('You have been heard! A divine protection aura surrounds you!', 'magic');
+    if (this.timers.altPro === 0) this.stats.moreDefenses += 5;
+    this.timers.altPro += 800;
+    this.recalc();
+    this.emit('sfx', { name: 'magic' });
+  }
+
+  altarDesecrate() {
+    if (rnd(100) < 60) {
+      this.createMonsterNear(Math.min(56, makeMonst(this.level + 3, this.genocided) + 8));
+      this.timers.aggravate += 2500;
+      this.addLog('The gods are furious at your desecration!', 'danger');
+    } else if (rnd(100) < 5) {
+      this.raiseLevel();
+    } else if (rnd(101) < 30) {
+      this.addLog('The altar crumbles into dust!', 'warn');
+      this.clearFloor();
+    } else {
+      this.addLog('Nothing happens.', 'muted');
+    }
+  }
+
+  altarIgnore() {
+    if (rnd(100) < 30) {
+      this.createMonsterNear(makeMonst(this.level + 2, this.genocided));
+      this.timers.aggravate += rnd(450);
+      this.addLog('Your indifference angers the shrine!', 'warn');
+    }
+  }
+
+  thronePry(isEmpty) {
+    const k = rnd(101);
+    if (k < 25) {
+      const count = rnd(4);
+      for (let i = 0; i < count; i++) this.createGemNear();
+      this.currentLevel.item[this.px][this.py] = OBJ.ODEADTHRONE;
+      this.addLog('Brilliant gems pop loose from the throne!', 'loot');
+      this.emit('sfx', { name: 'gold' });
+    } else if (k < 40 && !isEmpty) {
+      this.createMonsterNear(MON_ID.GNOMEKING);
+      this.currentLevel.item[this.px][this.py] = OBJ.OTHRONE2;
+      this.addLog('The Gnome King leaps out to defend his throne!', 'danger');
+    } else {
+      this.addLog('Nothing happens.', 'muted');
+    }
+  }
+
+  throneSit(isEmpty) {
+    const k = rnd(101);
+    if (k < 30 && !isEmpty) {
+      this.createMonsterNear(MON_ID.GNOMEKING);
+      this.currentLevel.item[this.px][this.py] = OBJ.OTHRONE2;
+      this.addLog('The Gnome King appears, enraged that you sat on his throne!', 'danger');
+    } else if (k < 35) {
+      this.addLog('Zaaaappp! The throne teleports you!', 'magic');
+      this.teleportPlayer(false);
+    } else {
+      this.addLog('A comfortable seat, though nothing happens.', 'muted');
+    }
+  }
+
+  deadThroneSit() {
+    const k = rnd(101);
+    if (k < 5) {
+      this.addLog('Ancient royal power surges through you!', 'magic');
+      this.raiseLevel();
+    } else if (k < 25) {
+      this.addLog('Zaaaappp! You have been teleported!', 'magic');
+      this.teleportPlayer(false);
+    } else {
+      this.addLog('Nothing happens.', 'muted');
+    }
+  }
+
+  fountainDrink() {
+    if (rnd(1501) < 4) {
+      this.die('caught the dreadful sleep from a cursed fountain');
+      return;
+    }
+    const x = rnd(100);
+    if (x === 1) {
+      this.raiseLevel();
+    } else if (x < 11) {
+      const dmg = rnd((this.level << 2) + 2);
+      this.addLog(`Bleah! The water tasted foul — you lose ${dmg} HP!`, 'danger');
+      this.lastNum = 'foul fountain water';
+      this.loseHp(dmg);
+    } else if (x < 14) {
+      this.timers.halfDam += 200 + rnd(200);
+      this.addLog('The water makes you violently ill!', 'danger');
+    } else if (x < 17) {
+      this.quaffPotion(17); // giant strength
+    } else if (x < 45) {
+      this.addLog('Refreshing, though nothing magical happens.', 'muted');
+    } else {
+      this.fountainStatChange(rnd(3) !== 2 ? 1 : -1);
+    }
+    if (this.level > 0 && rnd(12) < 3) {
+      this.addLog('The fountain dries up and falls silent.', 'muted');
+      this.currentLevel.item[this.px][this.py] = OBJ.ODEADFOUNTAIN;
+    }
+  }
+
+  fountainWash() {
+    const r = rnd(100);
+    if (r < 11) {
+      const dmg = rnd((this.level << 2) + 2);
+      this.addLog(`The water burns like acid for ${dmg} HP!`, 'danger');
+      this.lastNum = 'acidic fountain water';
+      this.loseHp(dmg);
+    } else if (r < 29) {
+      this.addLog('You feel squeaky clean.', 'info');
+    } else if (r < 31) {
+      this.addLog('This water needs soap — the dungeon grime remains.', 'muted');
+    } else if (r < 34 && this.level > 0) {
+      this.createMonsterNear(MON_ID.WATERLORD);
+      this.addLog('A furious Water Lord rises from the basin!', 'danger');
+    } else {
+      this.addLog('Nothing seems to happen.', 'muted');
+    }
+  }
+
+  fountainStatChange(how) {
+    const s = this.stats;
+    const names = ['str', 'int', 'wis', 'con', 'dex', 'cha'];
+    const labels = ['Strength', 'Intelligence', 'Wisdom', 'Constitution', 'Dexterity', 'Charisma'];
+    const roll = rnd(9);
+    if (roll <= 6) {
+      const key = names[roll - 1];
+      if (how > 0) {
+        s[key]++;
+        this.addLog(`Your ${labels[roll - 1]} increased by 1!`, 'magic');
+      } else if (s[key] > 3) {
+        s[key]--;
+        this.addLog(`Your ${labels[roll - 1]} decreased by 1!`, 'warn');
+      } else {
+        this.addLog(`Your ${labels[roll - 1]} remained unchanged.`, 'muted');
+      }
+    } else if (roll === 7) {
+      const amt = rnd(this.level + 1);
+      if (how > 0) { s.hpMax += amt; s.hp += amt; this.addLog(`You gain ${amt} max HP!`, 'magic'); }
+      else { s.hpMax = Math.max(1, s.hpMax - amt); s.hp = Math.max(1, Math.min(s.hp, s.hpMax)); this.addLog(`You lose ${amt} max HP!`, 'warn'); }
+    } else if (roll === 8) {
+      const amt = rnd(this.level + 1);
+      if (how > 0) { s.spellMax += amt; s.spells += amt; this.addLog(`You gain ${amt} max Spells!`, 'magic'); }
+      else { s.spellMax = Math.max(0, s.spellMax - amt); s.spells = Math.max(0, Math.min(s.spells, s.spellMax)); this.addLog(`You lose ${amt} max Spells!`, 'warn'); }
+    } else {
+      const amt = 5 * rnd((this.level + 1) * (this.level + 1));
+      if (how > 0) { this.addLog(`You gain ${amt} XP!`, 'magic'); this.raiseXp(amt); }
+      else { this.addLog(`You lose ${amt} XP!`, 'warn'); this.loseXp(amt); }
+    }
+    this.recalc();
+  }
+
+  openChestOnFloor() {
+    const arg = this.currentLevel.iarg[this.px][this.py];
+    if (rnd(101) < 40) {
+      const dmg = Math.min(this.stats.hp, rnd(10));
+      this.addLog(`The chest explodes as you open it for ${dmg} damage!`, 'danger');
+      this.lastNum = 'an exploding chest';
+      this.loseHp(dmg);
+      const trap = rnd(10);
+      if (trap === 1) { this.timers.itching += rnd(1000) + 100; this.addLog('Itching powder covers your armor!', 'warn'); }
+      else if (trap === 2) { this.timers.clumsiness += rnd(1600) + 200; this.addLog('You lose hand-eye coordination!', 'warn'); }
+      else if (trap === 3) { this.timers.halfDam += rnd(1600) + 200; this.addLog('A noxious cloud makes you sick!', 'warn'); }
+
+      this.clearFloor();
+      if (rnd(100) < 69) this.createGemNear();
+      this.dropGoldNear(rnd(110 * arg + 200));
+      const items = rnd(4);
+      for (let i = 0; i < items; i++) this.dropSomethingNear(this.px, this.py, arg + 2);
+      this.emit('sfx', { name: 'explosion' });
+    } else {
+      // Friendly twist: Ularn chests often yield loot even when opened cleanly, wait — authentic Ularn only opens on < 40 OR let's make 40-100 open safely with treasure too? Wait: in C moreobj.c line 233, if k>=40 it says "Nothing happens" (stuck lock, can retry!). Let's match C or say "The lock resists — try again."
+      this.addLog('The rusty lock resists your prying. Try again or take the chest.', 'muted');
+    }
+  }
+
+  rubLamp() {
+    if (rnd(100) > 90) {
+      this.addLog('The genie is furious at being disturbed and blasts you!', 'danger');
+      this.lastNum = 'an angry genie';
+      this.loseHp(Math.floor(this.stats.hp / 2) + 1);
+      return;
+    }
+    if (rnd(100) + Math.floor(this.stats.level / 2) > 75) {
+      this.addLog('A shimmering magic genie rises from the lamp and offers to teach you ANY spell!', 'magic');
+      this.pendingModal = 'genie';
+      return;
+    }
+    this.addLog('Nothing happened when you rubbed the lamp.', 'muted');
+    if (rnd(100) < 15) {
+      this.addLog('The brass lamp vanishes in a puff of smoke!', 'warn');
+      this.clearFloor();
+      this.worldFlags.LAMP = 0;
+    }
+  }
+
+  genieWishSpell(spellIdx) {
+    if (spellIdx >= 0 && spellIdx < SPELLS.length) {
+      this.spellKnown[spellIdx] = true;
+      const sp = SPELLS[spellIdx];
+      this.addLog(`The genie grants you the spell "${sp.code}" (${sp.name}): ${sp.desc}.`, 'magic');
+      this.clearFloor();
+      this.emit('sfx', { name: 'magic' });
+    }
+    this.pendingModal = null;
+  }
+
+  useDrugOnFloor(obj) {
+    const s = this.stats;
+    if (obj === OBJ.OSPEED) {
+      this.addLog('Whoa! Everything around you slows to a crawl!', 'magic');
+      this.timers.hasteSelf += 200 + s.level;
+      this.timers.halfDam += 300 + rnd(200);
+      s.int = Math.max(3, s.int - 2); s.wis = Math.max(3, s.wis - 2);
+      s.con = Math.max(3, s.con - 2); s.dex = Math.max(3, s.dex - 2); s.str = Math.max(3, s.str - 2);
+    } else if (obj === OBJ.OSHROOMS) {
+      this.addLog('Things start to get real spacey...', 'magic');
+      this.timers.hasteMonst += rnd(75) + 25;
+      this.timers.confuse += 30 + rnd(10);
+      s.wis += 2; s.cha += 2;
+    } else if (obj === OBJ.OACID) {
+      this.addLog('Technicolor visions flood your mind!', 'magic');
+      this.timers.confuse += 30 + rnd(10);
+      s.wis += 2; s.int += 2;
+      this.timers.awareness += 1500;
+      this.timers.aggravate += 1500;
+    } else if (obj === OBJ.OHASH) {
+      this.addLog('You feel deeply mellow...', 'magic');
+      this.timers.hasteMonst += rnd(75) + 25;
+      s.int += 2; s.wis += 2;
+      s.con = Math.max(3, s.con - 2); s.dex = Math.max(3, s.dex - 2);
+      this.timers.halfDam += 300 + rnd(200);
+      this.timers.clumsiness += rnd(1800) + 200;
+    } else if (obj === OBJ.OCOKE) {
+      this.addLog('Pure adrenaline surges through your veins!', 'magic');
+      s.dex = Math.max(3, s.dex - 2); s.con = Math.max(3, s.con - 2); s.cha += 3;
+      s.str += 33; s.int += 33; s.wis += 33; s.con += 33; s.dex += 33; s.cha += 33;
+      this.timers.coked += 10;
+    }
+    this.clearFloor();
+    this.recalc();
+  }
+
+  // ==================== INVENTORY ACTIONS ====================
+
+  useInventorySlot(idx, action) {
+    const it = this.iven[idx];
+    if (!it) return;
+
+    if (action === 'wield') {
+      if (it.obj === OBJ.OPOTION || it.obj === OBJ.OSCROLL) {
+        this.addLog("You can't wield that!", 'warn'); return;
+      }
+      if (this.shield >= 0 && it.obj === OBJ.O2SWORD) {
+        this.addLog('One arm is busy holding your shield!', 'warn'); return;
+      }
+      if (idx === this.wear || idx === this.shield) {
+        this.addLog("You can't wield something you're wearing!", 'warn'); return;
+      }
+      this.wield = this.wield === idx ? -1 : idx;
+      this.recalc();
+      this.addLog(this.wield >= 0 ? `You wield ${this.itemLabel(it.obj, it.arg)}.` : 'You unwield your weapon.', 'info');
+      this.emit('sfx', { name: 'equip' });
+      this.finishTurn();
+    } else if (action === 'wear') {
+      if (it.obj === OBJ.OSHIELD) {
+        if (this.shield === idx) { this.shield = -1; this.addLog('You remove your shield.', 'info'); }
+        else if (this.wield >= 0 && this.iven[this.wield]?.obj === OBJ.O2SWORD) {
+          this.addLog('Your hands are busy with a two-handed sword!', 'warn'); return;
+        } else {
+          if (this.wield === idx) this.wield = -1;
+          this.shield = idx;
+          this.addLog(`You equip ${this.itemLabel(it.obj, it.arg)}.`, 'info');
+        }
+      } else if (ARMOR_IDS.has(it.obj)) {
+        if (this.wear === idx) { this.wear = -1; this.addLog('You take off your armor.', 'info'); }
+        else {
+          if (this.wield === idx) this.wield = -1;
+          this.wear = idx;
+          this.addLog(`You put on ${this.itemLabel(it.obj, it.arg)}.`, 'info');
+        }
+      } else {
+        this.addLog("You can't wear that!", 'warn'); return;
+      }
+      this.recalc();
+      this.emit('sfx', { name: 'equip' });
+      this.finishTurn();
+    } else if (action === 'quaff') {
+      if (it.obj !== OBJ.OPOTION) return;
+      const arg = it.arg;
+      this.iven[idx] = null;
+      this.quaffPotion(arg);
+      this.finishTurn();
+    } else if (action === 'read') {
+      if (this.timers.blind > 0) { this.addLog("You can't read while blind!", 'warn'); return; }
+      if (it.obj === OBJ.OSCROLL) {
+        const arg = it.arg;
+        this.iven[idx] = null;
+        this.readScroll(arg);
+        this.finishTurn();
+      } else if (it.obj === OBJ.OBOOK) {
+        const arg = it.arg;
+        this.iven[idx] = null;
+        this.readBook(arg);
+        this.finishTurn();
+      }
+    } else if (action === 'eat') {
+      if (it.obj !== OBJ.OCOOKIE) return;
+      this.iven[idx] = null;
+      this.eatCookieDirect();
+      this.finishTurn();
+    } else if (action === 'drop') {
+      this.dropInventorySlot(idx);
+    }
+  }
+
+  dropInventorySlot(idx) {
+    const it = this.iven[idx];
+    if (!it) return false;
+    const lv = this.currentLevel;
+    const isPit = lv.item[this.px][this.py] === OBJ.OPIT;
+    if (lv.item[this.px][this.py] !== 0 && !isPit) {
+      this.addLog("There's something on the floor here already.", 'warn');
+      return false;
+    }
+    if (this.wield === idx) this.wield = -1;
+    if (this.wear === idx) this.wear = -1;
+    if (this.shield === idx) this.shield = -1;
+    this.removeItemEffects(it.obj, it.arg);
+    if (!isPit) {
+      lv.item[this.px][this.py] = it.obj;
+      lv.iarg[this.px][this.py] = it.arg;
+    } else {
+      this.addLog('It disappears down the pit.', 'muted');
+    }
+    this.addLog(`You drop ${this.itemLabel(it.obj, it.arg)}.`, 'info');
+    this.iven[idx] = null;
+    this.dropFlag = true;
+    this.recalc();
+    this.finishTurn();
+    return true;
+  }
+
+  // ==================== POTIONS, SCROLLS, BOOKS, COOKIES ====================
+
+  quaffPotion(pot) {
+    if (pot < 0 || pot >= POTIONS.length) return;
+    this.potionKnown[pot] = true;
+    const s = this.stats;
+    this.addLog(`You drink a potion of ${POTIONS[pot]}.`, 'magic');
+    this.emit('sfx', { name: 'potion' });
+
+    switch (pot) {
+      case 0: // sleep
+        this.addLog('You fall asleep briefly as monsters close in...', 'danger');
+        for (let i = 0; i < Math.max(1, rnd(6) - (s.con >> 2) + 2); i++) {
+          this.moveMonsters();
+          this.regen();
+        }
+        break;
+      case 1: // healing
+        if (s.hp === s.hpMax) { s.hpMax++; s.hp++; }
+        else s.hp = Math.min(s.hpMax, s.hp + rnd(20) + 20 + s.level);
+        this.addLog('You feel much better!', 'heal');
+        break;
+      case 2: // raise level
+        this.addLog('You feel much more skillful!', 'magic');
+        this.raiseLevel();
+        s.hpMax++; s.hp++;
+        break;
+      case 3: { // increase ability
+        const keys = ['str', 'int', 'wis', 'con', 'dex', 'cha'];
+        s[keys[rund(6)]]++;
+        this.addLog('A surge of vitality strengthens one of your attributes!', 'magic');
+        break;
+      }
+      case 4: s.wis += rnd(2); this.addLog('You feel wiser!', 'magic'); break;
+      case 5: s.str = s.str < 12 ? 12 : s.str + 1; this.addLog('Wow! You feel strong!', 'magic'); break;
+      case 6: s.cha++; this.addLog('You feel charismatic!', 'magic'); break;
+      case 7: s.str = Math.max(3, s.str - 1); this.addLog('You feel dizzy and weaker!', 'warn'); break;
+      case 8: s.int++; this.addLog('You feel clever!', 'magic'); break;
+      case 9: this.detectOnMap((it) => it === OBJ.OGOLDPILE || it === OBJ.OMAXGOLD || it === OBJ.ODGOLD || it === OBJ.OKGOLD); this.addLog('Gold glimmers across the level!', 'magic'); break;
+      case 10: this.detectOnMap((_it, m) => m > 0); this.addLog('You sense every monster on this floor!', 'magic'); break;
+      case 11: // forgetfulness
+        for (let y = 0; y < MAXY; y++) for (let x = 0; x < MAXX; x++) this.currentLevel.know[x][y] = 0;
+        this.revealAround(this.px, this.py);
+        this.addLog('You stagger and forget the layout of this floor!', 'warn');
+        break;
+      case 12: this.addLog('It tastes like ordinary water.', 'muted'); break;
+      case 13: this.timers.blind += 500; this.addLog('A dark veil blinds your eyes!', 'danger'); break;
+      case 14: this.timers.confuse += 20 + rnd(9); this.addLog('Your head spins in confusion!', 'warn'); break;
+      case 15:
+        if (this.timers.hero === 0) { s.str += 11; s.int += 11; s.wis += 11; s.con += 11; s.dex += 11; s.cha += 11; }
+        this.timers.hero += 250;
+        this.addLog('WOW! You feel heroic!', 'magic');
+        break;
+      case 16: s.con++; this.addLog('You feel sturdier!', 'magic'); break;
+      case 17:
+        if (this.timers.giantStr === 0) s.strExtra += 21;
+        this.timers.giantStr += 700;
+        this.addLog('Incredible bulging muscles surge within you!', 'magic');
+        break;
+      case 18: this.timers.fireResist += 1000; this.addLog('A protective chill shields you from fire!', 'magic'); break;
+      case 19:
+        this.detectOnMap((it) => GEM_IDS.has(it) || it === OBJ.OGOLDPILE || it === OBJ.OMAXGOLD || it === OBJ.OLARNEYE);
+        this.addLog('Treasures shimmer across the map!', 'magic');
+        break;
+      case 20: s.hp = s.hpMax; this.removeCurses(); this.addLog('Instant healing restores you completely!', 'heal'); break;
+      case 21: this.addLog("You don't seem affected... (Save this for your daughter at home!)", 'warn'); break;
+      case 22: this.timers.halfDam += 200 + rnd(200); this.addLog('Poison courses through your veins!', 'danger'); break;
+      case 23: this.timers.seeInvis += rnd(1000) + 400; this.addLog('Your vision sharpens to pierce invisibility!', 'magic'); break;
+    }
+    this.recalc();
+  }
+
+  detectOnMap(pred) {
+    const lv = this.currentLevel;
+    for (let y = 0; y < MAXY; y++) {
+      for (let x = 0; x < MAXX; x++) {
+        if (pred(lv.item[x][y], lv.mon[x][y])) lv.know[x][y] = 1;
+      }
+    }
+  }
+
+  readScroll(typ) {
+    if (typ < 0 || typ >= SCROLLS.length) return;
+    this.scrollKnown[typ] = true;
+    this.addLog(`You read a scroll of ${SCROLLS[typ]}.`, 'magic');
+    this.emit('sfx', { name: 'magic' });
+
+    switch (typ) {
+      case 0: this.enchantArmor(false); break;
+      case 1: this.enchantWeapon(false); break;
+      case 2: // enlightenment
+        for (let y = Math.max(0, this.py - 7); y < Math.min(MAXY, this.py + 7); y++)
+          for (let x = Math.max(0, this.px - 25); x < Math.min(MAXX, this.px + 25); x++)
+            this.currentLevel.know[x][y] = 1;
+        break;
+      case 3: this.addLog('The parchment is blank.', 'muted'); break;
+      case 4: this.createMonsterNear(makeMonst(this.level + 1, this.genocided)); break;
+      case 5: this.dropSomethingNear(this.px, this.py, this.level); break;
+      case 6: this.timers.aggravate += 800; this.addLog('Monsters stir angrily across the floor!', 'warn'); break;
+      case 7: { // time warp
+        let delta = Math.trunc((rnd(1000) - 850) / 100);
+        if (delta === 0) delta = 1;
+        this.gtime = Math.max(0, this.gtime + delta * 100);
+        this.addLog(`You warp ${delta < 0 ? 'backward' : 'forward'} in time by ${Math.abs(delta)} mobul(s)!`, 'magic');
+        this.adjustTime(delta * 100);
+        break;
+      }
+      case 8: this.teleportPlayer(false); break;
+      case 9: this.timers.awareness += 1800; break;
+      case 10: this.timers.hasteMonst += rnd(55) + 12; this.addLog('Monsters accelerate!', 'warn'); break;
+      case 11:
+        for (let y = 0; y < MAXY; y++) for (let x = 0; x < MAXX; x++) {
+          const m = this.currentLevel.mon[x][y];
+          if (m) this.currentLevel.hitp[x][y] = MONSTERS[m].hp;
+        }
+        this.addLog('You feel uneasy as dungeon monsters heal.', 'warn');
+        break;
+      case 12: this.timers.spiritPro += 300 + rnd(200); break;
+      case 13: this.timers.undeadPro += 300 + rnd(200); break;
+      case 14: this.timers.stealth += 250 + rnd(250); break;
+      case 15:
+        for (let y = 0; y < MAXY; y++) for (let x = 0; x < MAXX; x++) this.currentLevel.know[x][y] = 1;
+        this.addLog('The entire floor map is revealed!', 'magic');
+        break;
+      case 16: this.timers.holdMonst += 30; break;
+      case 17: // gem perfection
+        for (const it of this.iven) {
+          if (it && GEM_IDS.has(it.obj)) it.arg = Math.min(2550, it.arg * 2);
+        }
+        this.addLog('Your carried gemstones shine with double brilliance!', 'loot');
+        break;
+      case 18:
+        for (const k of EXTEND_KEYS) this.timers[k] = Math.min(99999, this.timers[k] * 2);
+        this.addLog('Your active spell buffs double in duration!', 'magic');
+        break;
+      case 19:
+        for (const it of this.iven) {
+          if (!it) continue;
+          if (it.obj === OBJ.OPOTION) this.potionKnown[it.arg] = true;
+          if (it.obj === OBJ.OSCROLL) this.scrollKnown[it.arg] = true;
+        }
+        this.addLog('All scrolls and potions in your pack are identified!', 'magic');
+        break;
+      case 20: this.removeCurses(); this.addLog('A warm glow purges all curses.', 'heal'); break;
+      case 21: this.annihilateNearby(); break;
+      case 22: // pulverize -> aim ray
+        this.pendingDirection = { spellIdx: 22, code: 'pulv', name: 'Pulverization', isScrollRay: true };
+        this.addLog('Choose a direction for the pulverization ray!', 'magic');
+        break;
+      case 23: this.stats.lifeProt++; this.addLog('A golden shield of Life Protection guards your soul!', 'magic'); break;
+    }
+    this.recalc();
+  }
+
+  readBook(arg) {
+    let idx;
+    if (arg <= 3) idx = rund(SPLEV[Math.max(0, arg)] || 1);
+    else {
+      const a = Math.min(20, arg);
+      idx = rnd(Math.max(1, SPLEV[a] - 9)) + 9;
+    }
+    idx = Math.max(0, Math.min(SPELLS.length - 1, idx));
+    this.spellKnown[idx] = true;
+    const sp = SPELLS[idx];
+    this.addLog(`You learn spell "${sp.code}" (${sp.name}): ${sp.desc}.`, 'magic');
+    this.emit('sfx', { name: 'magic' });
+    if (rnd(10) === 4) {
+      this.stats.int++;
+      this.addLog('You feel clever! (+1 INT)', 'magic');
+    }
+  }
+
+  eatCookieDirect() {
+    this.addLog('The fortune cookie was delicious!', 'info');
+    if (this.timers.blind <= 0 && FORTUNES.length > 0) {
+      const f = FORTUNES[rund(FORTUNES.length)];
+      this.addLog(`Fortune paper reads: "${f}"`, 'loot');
+    }
+  }
+
+  removeCurses() {
+    for (const k of CURSE_KEYS) {
+      if (this.timers[k] > 0) this.timers[k] = 1;
+    }
+  }
+
+  enchantArmor(fromAltar) {
+    if (this.wear < 0 && this.shield < 0) {
+      this.addLog('You feel a sense of loss (no armor equipped).', 'muted');
+      return;
+    }
+    let slot = rnd(100) < 50 ? this.shield : this.wear;
+    if (slot < 0) slot = this.wear >= 0 ? this.wear : this.shield;
+    const it = this.iven[slot];
+    it.arg++;
+    if (it.arg >= 10) {
+      if (fromAltar) { it.arg--; this.addLog(`Your ${OBJECT_NAMES[it.obj]} glows briefly.`, 'magic'); return; }
+      if (rnd(10) <= 9) {
+        this.addLog(`Your ${OBJECT_NAMES[it.obj]} vibrates violently and crumbles to dust!`, 'danger');
+        this.iven[slot] = null;
+        if (this.wear === slot) this.wear = -1;
+        if (this.shield === slot) this.shield = -1;
+        this.recalc();
+        return;
+      }
+    }
+    this.addLog(`Your ${OBJECT_NAMES[it.obj]} glows brightly (+${it.arg})!`, 'magic');
+    this.recalc();
+  }
+
+  enchantWeapon(fromAltar) {
+    if (this.wield < 0 || !this.iven[this.wield]) {
+      this.addLog('You feel depressed (no weapon wielded).', 'muted');
+      return;
+    }
+    const it = this.iven[this.wield];
+    it.arg++;
+    if (it.arg >= 10 && rnd(10) <= 9) {
+      if (fromAltar) { it.arg--; this.addLog('Your weapon glows faintly.', 'magic'); return; }
+      this.addLog(`Your ${OBJECT_NAMES[it.obj]} shatters from over-enchantment!`, 'danger');
+      this.removeItemEffects(it.obj, it.arg - 1);
+      this.iven[this.wield] = null;
+      this.wield = -1;
+      this.recalc();
+      return;
+    }
+    this.addLog(`Your ${OBJECT_NAMES[it.obj]} glows with power (+${it.arg})!`, 'magic');
+    this.recalc();
+  }
+
+  // ==================== SPELLS ====================
+
+  beginCastSpell(spellIdx) {
+    if (this.state !== 'playing' || this.pendingModal) return false;
+    if (spellIdx < 0 || spellIdx >= SPELLS.length) return false;
+    if (!this.spellKnown[spellIdx]) {
+      this.addLog("You don't know that spell!", 'warn');
+      return false;
+    }
+    if (this.stats.spells <= 0) {
+      this.addLog("You don't have any spell points left!", 'warn');
+      return false;
+    }
+    const sp = SPELLS[spellIdx];
+    if (sp.target === 'dir' || sp.target === 'missile') {
+      this.pendingDirection = { spellIdx, code: sp.code, name: sp.name };
+      this.addLog(`Aim ${sp.name}: press a direction key or click an adjacent tile (Esc to cancel).`, 'magic');
+      return true;
+    }
+    this.executeSpell(spellIdx, 0);
+    return true;
+  }
+
+  castSpellByCode(code) {
+    const clean = (code || '').trim().toLowerCase();
+    const idx = SPELLS.findIndex((s) => s.code === clean);
+    if (idx < 0) {
+      this.addLog(`Unknown spell code "${clean}".`, 'warn');
+      return false;
+    }
+    return this.beginCastSpell(idx);
+  }
+
+  castSpellInDirection(dir) {
+    if (!this.pendingDirection) return;
+    const req = this.pendingDirection;
+    this.pendingDirection = null;
+    if (req.isScrollRay) {
+      this.fireMissile(22, 150, 'The pulverization ray blasts', dir, '#f43f5e');
+      this.finishTurn();
+      return;
+    }
+    this.executeSpell(req.spellIdx, dir);
+  }
+
+  cancelAim() {
+    if (this.pendingDirection) {
+      this.pendingDirection = null;
+      this.addLog('Spell targeting cancelled.', 'muted');
+    }
+  }
+
+  executeSpell(x, dir) {
+    const sp = SPELLS[x];
+    this.stats.spells = Math.max(0, this.stats.spells - 1);
+    const s = this.stats;
+
+    if (this.timers.timeStop > 0) {
+      this.addLog("It didn't seem to work while time is stopped.", 'muted');
+      return;
+    }
+    if (rnd(23) === 7 || rnd(18) > s.int) {
+      this.addLog(`Your ${sp.name} spell fizzles!`, 'warn');
+      this.finishTurn();
+      return;
+    }
+    const clev = s.level;
+    if (clev * 3 + 2 < x) {
+      this.addLog(`Nothing happens. You seem too inexperienced for ${sp.name}.`, 'warn');
+      this.finishTurn();
+      return;
+    }
+
+    this.emit('sfx', { name: 'spell' });
+    this.emit('spellCast', { code: sp.code, name: sp.name, color: sp.color || '#a855f7', fromX: this.px, fromY: this.py });
+
+    switch (x) {
+      case 0: // pro
+        if (this.timers.protection === 0) s.moreDefenses += 2;
+        this.timers.protection += 250;
+        this.addLog('A shimmering protection field wraps around you (+2 AC).', 'magic');
+        break;
+      case 1: // mle
+        this.fireMissile(x, rnd((clev + 1) << 1) + clev + 3, 'Your magic missile strikes', dir, '#60a5fa');
+        break;
+      case 2: // dex
+        if (this.timers.dexCount === 0) s.dex += 3;
+        this.timers.dexCount += 400;
+        this.addLog('Your reflexes sharpen (+3 DEX).', 'magic');
+        break;
+      case 3: { // sle
+        const hits = rnd(3) + 1;
+        this.directSpell(x, this.fullHit(hits), `While it slept, you smashed it ${hits} times!`, dir);
+        break;
+      }
+      case 4: // chm
+        this.timers.charm += s.cha << 1;
+        this.addLog('You radiate an irresistible aura of charm!', 'magic');
+        break;
+      case 5: // ssp
+        this.fireMissile(x, rnd(10) + 15 + clev, 'Your sonic spear blasts', dir, '#e879f9');
+        break;
+      case 6: { // web
+        const hits = rnd(3) + 2;
+        this.directSpell(x, this.fullHit(hits), `Entangled in webs, you struck it ${hits} times!`, dir);
+        break;
+      }
+      case 7: // str
+        if (this.timers.strCount === 0) s.strExtra += 3;
+        this.timers.strCount += 150 + rnd(100);
+        this.addLog('Your muscles surge with arcane might (+3 STR).', 'magic');
+        break;
+      case 8: { // enl
+        const lv = this.currentLevel;
+        for (let y = Math.max(0, this.py - 5); y <= Math.min(MAXY - 1, this.py + 5); y++)
+          for (let x0 = Math.max(0, this.px - 15); x0 <= Math.min(MAXX - 1, this.px + 15); x0++)
+            lv.know[x0][y] = 1;
+        this.addLog('Enlightenment illuminates the caverns around you!', 'magic');
+        break;
+      }
+      case 9: // hel
+        s.hp = Math.min(s.hpMax, s.hp + 20 + (clev << 1));
+        this.addLog('Warm healing light knits your wounds.', 'heal');
+        break;
+      case 10: // cbl
+        this.timers.blind = 0;
+        this.addLog('Your sight is restored!', 'heal');
+        break;
+      case 11: // cre
+        this.createMonsterNear(Math.min(56, makeMonst(this.level + 1, this.genocided) + 8));
+        this.addLog('A monster is conjured beside you!', 'warn');
+        break;
+      case 12: // pha
+        if (rnd(11) + 7 <= s.wis) this.directSpell(x, rnd(20) + 20 + clev, 'The monster believes your deadly illusions!', dir);
+        else this.addLog("It didn't believe your illusions!", 'muted');
+        break;
+      case 13: { // inv
+        let bonus = 0;
+        for (const it of this.iven) if (it && it.obj === OBJ.OAMULET) bonus += 1 + it.arg;
+        this.timers.invis += (bonus << 7) + 12;
+        this.addLog('You fade from sight!', 'magic');
+        break;
+      }
+      case 14: // bal
+        this.fireMissile(x, rnd(25 + clev) + 25 + clev, 'Your fireball scorches', dir, '#f97316');
+        break;
+      case 15: // cld
+        this.fireMissile(x, rnd(25) + 20 + clev, 'Your cone of cold freezes', dir, '#38bdf8');
+        break;
+      case 16: // ply
+        this.polymorphDir(dir);
+        break;
+      case 17: // can
+        this.timers.cancellation += 5 + clev;
+        this.addLog('Anti-magic cancellation shrouds you!', 'magic');
+        break;
+      case 18: // has
+        this.timers.hasteSelf += 7 + clev;
+        this.addLog('You accelerate with blinding speed!', 'magic');
+        break;
+      case 19: // ckl
+        this.omniSpell(x, 30 + rnd(10), 'gasps in your poison cloud!', '#84cc16');
+        break;
+      case 20: // vpr
+        this.vaporizeRock();
+        break;
+      case 21: // dry
+        this.directSpell(x, 100 + clev, 'The creature shrivels from intense dehydration!', dir);
+        break;
+      case 22: // lit
+        this.fireMissile(x, rnd(25) + 20 + (clev << 1), 'A crackling lightning bolt strikes', dir, '#fde047');
+        break;
+      case 23: { // drl
+        const cost = Math.min(s.hp - 1, Math.floor(s.hpMax / 2));
+        this.directSpell(x, cost * 2, 'Dark energy tears life from your foe!', dir);
+        s.hp -= cost;
+        break;
+      }
+      case 24: // glo
+        if (this.timers.globe === 0) s.moreDefenses += 10;
+        this.timers.globe += 200;
+        this.loseInt();
+        this.addLog('A Globe of Invulnerability surrounds you (+10 AC)!', 'magic');
+        break;
+      case 25: // flo
+        this.omniSpell(x, 32 + clev, 'struggles for air in your flood!', '#0ea5e9');
+        break;
+      case 26: // fgr
+        if (rnd(151) === 63) { this.die('stopped their own heart with Finger of Death'); return; }
+        if (s.wis > rnd(10) + 10) this.directSpell(x, 2000, 'Its heart stops instantly!', dir);
+        else this.addLog("Finger of Death didn't work.", 'muted');
+        break;
+      case 27: // sca
+        this.timers.scareMonst += rnd(10) + clev;
+        if (this.hasItem(OBJ.OHANDofFEAR)) this.timers.scareMonst *= 3;
+        this.addLog('Dread radiates from you — monsters flee in terror!', 'magic');
+        break;
+      case 28: // hld
+        this.timers.holdMonst += rnd(10) + clev;
+        this.addLog('Monsters freeze in their tracks!', 'magic');
+        break;
+      case 29: // stp
+        this.timers.timeStop += rnd(20) + (clev << 1);
+        this.addLog('Time itself grinds to a halt!', 'magic');
+        break;
+      case 30: // tel
+        this.teleportMonsterDir(dir);
+        break;
+      case 31: // mfi
+        this.omniSpell(x, 35 + rnd(10) + clev, 'cringes in your curtain of magic fire!', '#ef4444');
+        break;
+      case 32: // mkw
+        this.makeWallDir(dir);
+        break;
+      case 33: // sph
+        if (rnd(23) === 5 && !this.wizard) { this.die('enveloped by their own Sphere of Annihilation'); return; }
+        this.loseInt();
+        this.spawnSphere(dir, rnd(20) + 11);
+        break;
+      case 34: // gen
+        this.spellKnown[34] = false;
+        this.loseInt();
+        this.pendingModal = 'genocide';
+        return;
+      case 35: // sum
+        if (rnd(100) > 30) this.directSpell(x, 150, 'A summoned demon tears into your foe!', dir);
+        else if (rnd(100) > 15) this.addLog('Nothing seems to happen.', 'muted');
+        else {
+          const dmg = rnd(40) + 30;
+          this.addLog(`The summoned demon turns on you for ${dmg} damage and vanishes!`, 'danger');
+          this.lastNum = 'a treacherous summoned demon';
+          this.loseHp(dmg);
+        }
+        break;
+      case 36: // wtw
+        this.timers.wtw += rnd(10) + 5;
+        this.addLog('Stone walls turn ethereal — you can walk through walls!', 'magic');
+        break;
+      case 37: // alt
+        this.loseInt();
+        if (!this.wizard) this.spellKnown[37] = false;
+        this.levels[this.level] = generateLevel(this.level, this.worldFlags, this.difficulty, this.genocided, this.wizard);
+        this.positionPlayer();
+        this.revealAround(this.px, this.py);
+        this.addLog('Reality warps and reshapes the entire dungeon floor!', 'magic');
+        break;
+      case 38: // per
+        this.adjustTime(-99999);
+        this.spellKnown[38] = false;
+        this.loseInt();
+        this.addLog('Your active magical enhancements become permanent!', 'magic');
+        break;
+    }
+    this.recalc();
+    this.finishTurn();
+  }
+
+  loseInt() {
+    if (this.stats.int > 3) this.stats.int--;
+  }
+
+  directSpell(spIdx, dmg, msg, dir) {
+    if (this.timers.confuse > 0) { this.addLog("You can't aim while confused!", 'warn'); return; }
+    const [dx, dy] = DIR_OFF[dir];
+    const tx = Math.max(0, Math.min(MAXX - 1, this.px + dx));
+    const ty = Math.max(0, Math.min(MAXY - 1, this.py + dy));
+    const lv = this.currentLevel;
+
+    if (lv.item[tx][ty] === OBJ.OMIRROR) {
+      this.addLog('The mirror reflects your spell straight back at you!', 'danger');
+      this.lastNum = 'a reflected spell';
+      this.loseHp(Math.min(this.stats.hp, dmg));
+      return;
+    }
+    const m = lv.mon[tx][ty];
+    if (!m) { this.addLog("There wasn't anything there!", 'muted'); return; }
+    this.addLog(`${msg} (${MONSTERS[m].name})`, 'magic');
+    this.hitMon(tx, ty, dmg);
+  }
+
+  fireMissile(spIdx, dmg, prefix, dir, color) {
+    if (this.timers.confuse > 0) { this.addLog("You can't aim while confused!", 'warn'); return; }
+    let [dx, dy] = DIR_OFF[dir];
+    let x = this.px;
+    let y = this.py;
+    const lv = this.currentLevel;
+    const path = [{ x, y }];
+
+    let power = dmg;
+    let steps = 0;
+    while (power > 0 && steps++ < 40) {
+      x += dx;
+      y += dy;
+      if (x < 0 || x >= MAXX || y < 0 || y >= MAXY) break;
+      path.push({ x, y });
+      if (x === this.px && y === this.py) {
+        this.addLog('Your own reflected magic hits you!', 'danger');
+        this.lastNum = 'your own reflected spell';
+        this.loseHp(power);
+        break;
+      }
+      const m = lv.mon[x][y];
+      if (m) {
+        if (m === MON_ID.LUCIFER || (m >= MON_ID.DEMONLORD && rnd(100) < 10)) {
+          dx = -dx; dy = -dy;
+          this.addLog(`The ${MONSTERS[m].name} reflects your puny missile!`, 'danger');
+          continue;
+        }
+        this.addLog(`${prefix} the ${MONSTERS[m].name}!`, 'magic');
+        const absorbed = this.hitMon(x, y, power);
+        power -= absorbed;
+        x -= dx; y -= dy;
+      } else {
+        const it = lv.item[x][y];
+        if (it === OBJ.OWALL) {
+          if (power >= 50 + this.difficulty && this.level < VBOTTOM - 2 && x > 0 && x < MAXX - 1 && y > 0 && y < MAXY - 1) {
+            lv.item[x][y] = 0;
+            this.addLog('The blast shatters the stone wall!', 'magic');
+          }
+          break;
+        } else if (it === OBJ.OCLOSEDDOOR) {
+          if (power >= 40) {
+            lv.item[x][y] = 0;
+            this.addLog('The door is blasted to splinters!', 'magic');
+          }
+          break;
+        } else if (it === OBJ.OSTATUE && power > 44) {
+          lv.item[x][y] = OBJ.OBOOK;
+          lv.iarg[x][y] = this.level;
+          this.addLog('The marble statue crumbles, revealing a spellbook!', 'loot');
+          break;
+        } else if (it === OBJ.OMIRROR) {
+          dx = -dx; dy = -dy;
+          this.addLog('The beam ricochets off a mirror!', 'warn');
+        }
+      }
+      power -= 3 + (this.difficulty >> 1);
+    }
+    this.emit('projectile', { path, color });
+  }
+
+  omniSpell(spIdx, dmg, verb, color) {
+    const lv = this.currentLevel;
+    this.emit('aoe', { x: this.px, y: this.py, color });
+    for (let x = Math.max(0, this.px - 1); x <= Math.min(MAXX - 1, this.px + 1); x++) {
+      for (let y = Math.max(0, this.py - 1); y <= Math.min(MAXY - 1, this.py + 1); y++) {
+        const m = lv.mon[x][y];
+        if (m) {
+          this.addLog(`The ${MONSTERS[m].name} ${verb}`, 'magic');
+          this.hitMon(x, y, dmg);
+        }
+      }
+    }
+  }
+
+  vaporizeRock() {
+    const lv = this.currentLevel;
+    this.emit('aoe', { x: this.px, y: this.py, color: '#94a3b8' });
+    for (let x = Math.max(1, this.px - 1); x <= Math.min(MAXX - 2, this.px + 1); x++) {
+      for (let y = Math.max(1, this.py - 1); y <= Math.min(MAXY - 2, this.py + 1); y++) {
+        const it = lv.item[x][y];
+        if (it === OBJ.OWALL && this.level < VBOTTOM - 2) {
+          lv.item[x][y] = 0;
+        } else if (it === OBJ.OSTATUE) {
+          lv.item[x][y] = OBJ.OBOOK;
+          lv.iarg[x][y] = this.level;
+        } else if (it === OBJ.OTHRONE) {
+          lv.item[x][y] = OBJ.OTHRONE2;
+          lv.mon[x][y] = MON_ID.GNOMEKING;
+          lv.hitp[x][y] = MONSTERS[MON_ID.GNOMEKING].hp;
+        } else if (it === OBJ.OALTAR) {
+          this.addLog('FOOL! Vaporizing next to an altar summons Demon Princes!', 'danger');
+          lv.mon[x][y] = MON_ID.DEMONPRINCE;
+          lv.hitp[x][y] = MONSTERS[MON_ID.DEMONPRINCE].hp;
+          for (let k = 0; k < 4; k++) this.createMonsterNear(MON_ID.DEMONPRINCE);
+        }
+        if (lv.mon[x][y] === MON_ID.XORN || lv.mon[x][y] === MON_ID.TROLL) {
+          this.hitMon(x, y, 200);
+        }
+      }
+    }
+  }
+
+  polymorphDir(dir) {
+    const [dx, dy] = DIR_OFF[dir];
+    const tx = this.px + dx, ty = this.py + dy;
+    const lv = this.currentLevel;
+    if (tx < 0 || tx >= MAXX || ty < 0 || ty >= MAXY || !lv.mon[tx][ty]) {
+      this.addLog('Nothing there to polymorph.', 'muted'); return;
+    }
+    const nm = rnd(63);
+    lv.mon[tx][ty] = nm;
+    lv.hitp[tx][ty] = MONSTERS[nm].hp;
+    this.addLog(`The monster transforms into a ${MONSTERS[nm].name}!`, 'magic');
+  }
+
+  teleportMonsterDir(dir) {
+    const [dx, dy] = DIR_OFF[dir];
+    const tx = this.px + dx, ty = this.py + dy;
+    const lv = this.currentLevel;
+    if (tx < 0 || tx >= MAXX || ty < 0 || ty >= MAXY || !lv.mon[tx][ty]) {
+      this.addLog('Nothing there to teleport.', 'muted'); return;
+    }
+    this.teleportMonster(tx, ty);
+    this.addLog('The monster vanishes in a flash of light!', 'magic');
+  }
+
+  makeWallDir(dir) {
+    const [dx, dy] = DIR_OFF[dir];
+    const tx = this.px + dx, ty = this.py + dy;
+    const lv = this.currentLevel;
+    if (tx <= 0 || tx >= MAXX - 1 || ty <= 0 || ty >= MAXY - 1) return;
+    if (lv.item[tx][ty] === 0 && lv.mon[tx][ty] === 0 && !(this.level === 1 && tx === 33 && ty === MAXY - 1)) {
+      lv.item[tx][ty] = OBJ.OWALL;
+      lv.know[tx][ty] = 1;
+      this.addLog('A solid stone wall rises from the floor!', 'magic');
+    } else {
+      this.addLog("You can't make a wall there.", 'warn');
+    }
+  }
+
+  spawnSphere(dir, life) {
+    const [dx, dy] = DIR_OFF[dir];
+    const tx = Math.max(1, Math.min(MAXX - 2, this.px + dx));
+    const ty = Math.max(1, Math.min(MAXY - 2, this.py + dy));
+    this.currentLevel.spheres.push({ x: tx, y: ty, dir, life });
+    this.currentLevel.item[tx][ty] = OBJ.OANNIHILATION;
+    this.addLog('A terrifying Sphere of Annihilation tears open reality!', 'magic');
+  }
+
+  genocideMonster(monId) {
+    if (monId > 0 && monId < 57) {
+      this.genocided.add(monId);
+      this.checkGenocide();
+      this.addLog(`There will be no more ${MONSTERS[monId].name}s in Ularn!`, 'magic');
+    }
+    this.pendingModal = null;
+  }
+
+  annihilateNearby() {
+    const lv = this.currentLevel;
+    let xpGain = 0;
+    for (let x = Math.max(0, this.px - 1); x <= Math.min(MAXX - 1, this.px + 1); x++) {
+      for (let y = Math.max(0, this.py - 1); y <= Math.min(MAXY - 1, this.py + 1); y++) {
+        const m = lv.mon[x][y];
+        if (!m) continue;
+        if (m < MON_ID.DEMONLORD) {
+          xpGain += MONSTERS[m].exp;
+          lv.mon[x][y] = 0;
+          lv.hitp[x][y] = 0;
+        } else {
+          this.addLog(`The ${MONSTERS[m].name} barely escapes annihilation!`, 'danger');
+          lv.hitp[x][y] = (lv.hitp[x][y] >> 1) + 1;
+        }
+      }
+    }
+    if (xpGain > 0) {
+      this.addLog('You hear agonizing screams as nearby foes are annihilated!', 'magic');
+      this.raiseXp(xpGain);
+    }
+  }
+
+  teleportPlayer(allowRockDeath) {
+    if (allowRockDeath && rnd(151) < 3) {
+      this.die('materialized inside solid rock');
+      return;
+    }
+    if (!this.wizard) this.stats.teleFlag = true;
+    let dest = this.level;
+    if (this.level === 0) dest = 0;
+    else if (this.level <= DBOTTOM) dest = Math.max(0, Math.min(DBOTTOM, rnd(5) + this.level - 3));
+    else {
+      dest = rnd(4) + this.level - 2;
+      if (dest >= VBOTTOM) dest = VBOTTOM;
+      if (dest < DBOTTOM + 1) dest = 0;
+    }
+    if (dest !== this.level) {
+      this.enterLevel(dest);
+    } else {
+      this.px = rnd(MAXX - 2);
+      this.py = rnd(MAXY - 2);
+      this.positionPlayer();
+      this.revealAround(this.px, this.py);
+    }
+  }
+
+  selfTeleportCommand() {
+    if (this.wizard || this.stats.level > 9) {
+      this.addLog('You warp through space...', 'magic');
+      this.emit('sfx', { name: 'teleport' });
+      this.teleportPlayer(true);
+      this.finishTurn();
+    } else {
+      this.addLog('You must reach Level 10 before you can self-teleport.', 'warn');
+    }
+  }
+
+  // ==================== COMBAT ====================
+
+  fullHit(mult) {
+    if (this.passives.lanceDeath) return 10000;
+    const s = this.stats;
+    const val = mult * ((s.wc >> 1) + s.str + s.strExtra - this.difficulty - 12 + s.moreDam);
+    return val >= 1 ? val : mult;
+  }
+
+  hitMonster(x, y) {
+    if (this.timers.timeStop > 0) return;
+    const lv = this.currentLevel;
+    const m = lv.mon[x][y];
+    if (!m) return;
+
+    const mon = MONSTERS[m];
+    const s = this.stats;
+    const toHitOffset = this.isCasualBalance ? 8 : 12;
+    const toHit = mon.ac + s.level + s.dex + Math.floor(s.wc / 4) - toHitOffset - this.difficulty;
+    const minHit = this.isCasualBalance
+      ? rnd(100) <= (m >= MON_ID.DEMONLORD ? 25 : 35)
+      : rnd(71) < 5;
+    let hit = rnd(20) < toHit || minHit;
+    let dmg = 0;
+
+    if (hit) {
+      dmg = this.fullHit(1);
+      if (dmg < 9999) dmg = rnd(dmg) + 1;
+    }
+
+    // Weapon dulling vs rust monster / disenchantress / cube
+    if (hit && (m === MON_ID.RUSTMONSTER || m === MON_ID.DISENCHANTRESS || m === MON_ID.CUBE) && this.wield >= 0) {
+      const wep = this.iven[this.wield];
+      if (wep && wep.obj !== OBJ.OSWORDofSLASHING && wep.obj !== OBJ.OSWORD) {
+        if (wep.arg > -10) {
+          wep.arg--;
+          this.addLog(`Your weapon is dulled by the ${mon.name}!`, 'warn');
+          this.recalc();
+        } else {
+          this.addLog('Your weapon disintegrates!', 'danger');
+          this.iven[this.wield] = null;
+          this.wield = -1;
+          hit = false;
+          this.recalc();
+        }
+      }
+    }
+
+    if (hit) {
+      const before = lv.hitp[x][y];
+      this.hitMon(x, y, dmg);
+      const killed = lv.mon[x][y] === 0;
+      const shownDmg = Math.min(before, dmg);
+      this.addLog(killed ? `You slay the ${mon.name} (${shownDmg} dmg)!` : `You hit the ${mon.name} for ${shownDmg} damage.`, killed ? 'kill' : 'combat');
+      if (m >= MON_ID.DEMONLORD && this.passives.lanceDeath && !killed) {
+        this.addLog(`Your Lance of Death merely tickles the ${mon.name}!`, 'warn');
+      }
+      this.emit('playerAttack', { x: this.px, y: this.py, targetX: x, targetY: y, hit: true, dmg: shownDmg, killed, monName: mon.name });
+      this.emit('sfx', { name: killed ? 'kill' : 'hit' });
+      this.emit('floatingText', { x, y, text: `-${shownDmg}`, color: killed ? '#fb923c' : '#f87171' });
+    } else {
+      this.addLog(`You miss the ${mon.name}.`, 'muted');
+      this.emit('playerAttack', { x: this.px, y: this.py, targetX: x, targetY: y, hit: false, dmg: 0, killed: false, monName: mon.name });
+      this.emit('sfx', { name: 'miss' });
+      this.emit('floatingText', { x, y, text: 'MISS', color: '#94a3b8' });
+    }
+
+    if (m === MON_ID.METAMORPH && lv.mon[x][y] === m && lv.hitp[x][y] < 25 && lv.hitp[x][y] > 0) {
+      const nm = MON_ID.BRONZEDRAGON + rund(9);
+      lv.mon[x][y] = nm;
+      this.addLog(`The metamorph shifts into a ${MONSTERS[nm].name}!`, 'danger');
+    }
+    const lemmingSplitChance = this.isCasualBalance ? 15 : 40;
+    if (lv.mon[x][y] === MON_ID.LEMMING && rnd(100) <= lemmingSplitChance) {
+      this.createMonsterNear(MON_ID.LEMMING);
+    }
+  }
+
+  hitMon(x, y, amt) {
+    const lv = this.currentLevel;
+    const m = lv.mon[x][y];
+    if (!m) return 0;
+    const mon = MONSTERS[m];
+    let dmg = amt;
+    if (this.timers.halfDam > 0) dmg >>= 1;
+    if (dmg <= 0) dmg = 1;
+
+    this.lastHitX = x;
+    this.lastHitY = y;
+    lv.stealth[x][y] = 1;
+    this.timers.holdMonst = 0;
+
+    // Dragon slaying orb
+    if (this.passives.slaying > 0 && mon.kind === 'dragon') dmg *= 3;
+
+    // Vorpal blade 1/20 beheading
+    const wep = this.wield >= 0 ? this.iven[this.wield] : null;
+    if (wep && wep.obj === OBJ.OVORPAL && rnd(20) === 1 && (mon.flags & FL_HEAD) && !(mon.flags & FL_NOBEHEAD)) {
+      this.addLog(`Snicker-snack! The Vorpal Blade beheads the ${mon.name}!`, 'important');
+      dmg = lv.hitp[x][y];
+    }
+
+    if (lv.hitp[x][y] > mon.hp) lv.hitp[x][y] = mon.hp;
+
+    if (m >= MON_ID.DEMONLORD) {
+      if (this.passives.lanceDeath) dmg = 300;
+      if (wep && wep.obj === OBJ.OSLAYER) dmg = 10000;
+    }
+
+    const hp = lv.hitp[x][y];
+    if (hp <= dmg) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      this.raiseXp(mon.exp);
+      // Drop stolen items
+      const stolen = lv.stolen[x][y];
+      if (stolen.length > 0) {
+        for (const st of stolen) this.createItemNear(x, y, st.obj, st.arg);
+        lv.stolen[x][y] = [];
+      } else {
+        this.dropMonsterLoot(x, y, m);
+      }
+      if (mon.gold > 0) this.dropGoldNear(rnd(mon.gold) + mon.gold, x, y);
+      return hp;
+    }
+    lv.hitp[x][y] = hp - dmg;
+    return amt;
+  }
+
+  dropMonsterLoot(x, y, m) {
+    const droppers = new Set([
+      MON_ID.ORC, MON_ID.NYMPH, MON_ID.ELF, MON_ID.TROGLODYTE, MON_ID.TROLL,
+      MON_ID.ROTHE, MON_ID.VIOLETFUNGI, MON_ID.PLATINUMDRAGON, MON_ID.GNOMEKING, MON_ID.REDDRAGON,
+    ]);
+    if (droppers.has(m)) this.dropSomethingNear(x, y, this.level);
+    else if (m === MON_ID.LEPRECHAUN && rnd(101) >= 75) this.createGemNear(x, y);
+  }
+
+  dropSomethingNear(x, y, lev) {
+    if (lev < 0 || lev > VBOTTOM) return;
+    if (rnd(101) < 8) this.dropSomethingNear(x, y, lev);
+    const { obj, arg } = newObject(lev, this.difficulty);
+    if (obj) this.createItemNear(x, y, obj, arg);
+  }
+
+  dropGoldNear(amount, cx = this.px, cy = this.py) {
+    if (amount > 250) this.createItemNear(cx, cy, OBJ.OMAXGOLD, Math.max(1, Math.floor(amount / 100)));
+    else this.createItemNear(cx, cy, OBJ.OGOLDPILE, amount);
+  }
+
+  createGemNear(cx = this.px, cy = this.py) {
+    const r = rnd(4);
+    const gems = [
+      [OBJ.ODIAMOND, 50], [OBJ.ORUBY, 40], [OBJ.OEMERALD, 30], [OBJ.OSAPPHIRE, 20],
+    ];
+    const [obj, j] = gems[r - 1];
+    this.createItemNear(cx, cy, obj, rnd(j) + Math.floor(j / 10));
+  }
+
+  createItemNear(cx, cy, obj, arg) {
+    const lv = this.currentLevel;
+    for (let i = 0, k = rnd(8); i < 8; i++, k = (k % 8) + 1) {
+      const nx = cx + DIR_OFF[k][0];
+      const ny = cy + DIR_OFF[k][1];
+      if (nx > 0 && nx < MAXX - 1 && ny > 0 && ny < MAXY - 1 && lv.item[nx][ny] === 0) {
+        lv.item[nx][ny] = obj;
+        lv.iarg[nx][ny] = arg;
+        return;
+      }
+    }
+  }
+
+  createMonsterNear(monId) {
+    let m = Math.max(1, Math.min(65, monId));
+    while (this.genocided.has(m) && m < 56) m++;
+    const lv = this.currentLevel;
+    for (let i = 0, k = rnd(8); i < 8; i++, k = (k % 8) + 1) {
+      const nx = this.px + DIR_OFF[k][0];
+      const ny = this.py + DIR_OFF[k][1];
+      if (nx > 0 && nx < MAXX - 1 && ny > 0 && ny < MAXY - 1 && lv.item[nx][ny] !== OBJ.OWALL && lv.item[nx][ny] !== OBJ.OCLOSEDDOOR && lv.mon[nx][ny] === 0) {
+        lv.mon[nx][ny] = m;
+        lv.hitp[nx][ny] = MONSTERS[m].hp;
+        lv.stealth[nx][ny] = (m === MON_ID.ROTHE || m === MON_ID.POLTERGEIST || m === MON_ID.VAMPIRE) ? 1 : 0;
+        return;
+      }
+    }
+  }
+
+  // ==================== MONSTER AI & ATTACKS ====================
+
+  moveMonsters() {
+    if (this.timers.timeStop > 0) return;
+    if (this.timers.hasteSelf > 0 && (this.timers.hasteSelf & 1) === 0) return;
+
+    this.moveSpheres();
+    if (this.timers.holdMonst > 0) return;
+
+    const lv = this.currentLevel;
+    const agg = this.timers.aggravate > 0;
+    const y0 = Math.max(this.level === 0 ? 0 : 1, this.py - (agg ? 5 : 3));
+    const y1 = Math.min(this.level === 0 ? MAXY : MAXY - 1, this.py + (agg ? 6 : 4));
+    const x0 = Math.max(this.level === 0 ? 0 : 1, this.px - (agg ? 10 : 5));
+    const x1 = Math.min(this.level === 0 ? MAXX : MAXX - 1, this.px + (agg ? 11 : 6));
+
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) lv.moved[x][y] = 0;
+
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        if (this.state !== 'playing') return;
+        const m = lv.mon[x][y];
+        if (!m || lv.moved[x][y]) continue;
+        if (!agg && this.timers.stealth > 0 && !lv.stealth[x][y]) continue;
+        this.stepSingleMonster(x, y, m);
+      }
+    }
+  }
+
+  stepSingleMonster(x, y, m) {
+    const lv = this.currentLevel;
+    // Half-speed monsters
+    if (
+      (m === MON_ID.TROGLODYTE || m === MON_ID.HOBGOBLIN || m === MON_ID.METAMORPH ||
+       m === MON_ID.XVART || m === MON_ID.INVISIBLESTALKER || m === MON_ID.ICELIZARD) &&
+      (this.gtime & 1) === 1
+    ) {
+      return;
+    }
+
+    // Scared check
+    let scared = this.hasItem(OBJ.OHANDofFEAR) ? 1 : 0;
+    if (this.timers.scareMonst > 0) scared = scared === 1 ? 2 : 1;
+    else if (scared === 1 && rnd(10) > 4) scared = 0;
+    if (m > MON_ID.DEMONLORD || m === MON_ID.PLATINUMDRAGON) {
+      scared = scared === 1 ? 0 : (rnd(10) > 5 ? 1 : 0);
+    }
+
+    if (scared) {
+      const nx = Math.max(1, Math.min(MAXX - 2, x + rnd(3) - 2));
+      const ny = Math.max(1, Math.min(MAXY - 2, y + rnd(3) - 2));
+      const it = lv.item[nx][ny];
+      if (it !== OBJ.OWALL && it !== OBJ.OCLOSEDDOOR && lv.mon[nx][ny] === 0 && !(m === MON_ID.VAMPIRE && it === OBJ.OMIRROR)) {
+        this.performMonsterMove(x, y, nx, ny);
+      }
+      return;
+    }
+
+    // Greedy shortest-step toward player (with smart BFS detour for high-INT monsters)
+    let bestX = x, bestY = y, bestDist = 1e9;
+    const canPhase = m >= MON_ID.DEMONPRINCE;
+
+    for (let k = 1; k <= 8; k++) {
+      const nx = x + DIR_OFF[k][0];
+      const ny = y + DIR_OFF[k][1];
+      if (nx < 0 || nx >= MAXX || ny < 0 || ny >= MAXY) continue;
+      if (this.level === 1 && nx === 33 && ny === MAXY - 1) continue;
+      if (nx === this.px && ny === this.py) {
+        this.hitPlayer(x, y);
+        lv.moved[x][y] = 1;
+        return;
+      }
+      const it = lv.item[nx][ny];
+      if (!canPhase && (it === OBJ.OWALL || it === OBJ.OCLOSEDDOOR)) continue;
+      if (lv.mon[nx][ny] !== 0) continue;
+      if (m === MON_ID.VAMPIRE && it === OBJ.OMIRROR) continue;
+      const d = (this.px - nx) ** 2 + (this.py - ny) ** 2;
+      if (d < bestDist) {
+        bestDist = d;
+        bestX = nx;
+        bestY = ny;
+      }
+    }
+
+    if (bestX !== x || bestY !== y) {
+      this.performMonsterMove(x, y, bestX, bestY);
+    }
+  }
+
+  performMonsterMove(ax, ay, cx, cy) {
+    const lv = this.currentLevel;
+    const m = lv.mon[ax][ay];
+    const it = lv.item[cx][cy];
+
+    // Non-flying monsters fall into pits/trapdoors
+    if (it === OBJ.OPIT || it === OBJ.OTRAPDOOR) {
+      const flyers = new Set([
+        MON_ID.SPIRITNAGA, MON_ID.PLATINUMDRAGON, MON_ID.WRAITH, MON_ID.VAMPIRE,
+        MON_ID.SILVERDRAGON, MON_ID.POLTERGEIST,
+      ]);
+      if (m < MON_ID.DEMONLORD && !flyers.has(m)) {
+        lv.mon[ax][ay] = 0;
+        lv.hitp[ax][ay] = 0;
+        return;
+      }
+    }
+
+    // Move stolen items
+    lv.stolen[cx][cy] = lv.stolen[ax][ay];
+    lv.stolen[ax][ay] = [];
+
+    lv.mon[cx][cy] = m;
+    lv.hitp[cx][cy] = Math.max(1, lv.hitp[ax][ay]);
+    lv.stealth[cx][cy] = 1;
+    lv.moved[cx][cy] = 1;
+
+    if (m === MON_ID.LEMMING && rnd(100) <= 2) {
+      lv.mon[ax][ay] = MON_ID.LEMMING;
+      lv.hitp[ax][ay] = 1;
+    } else {
+      lv.mon[ax][ay] = 0;
+      lv.hitp[ax][ay] = 0;
+    }
+
+    this.emit('monsterMove', { monId: m, fromX: ax, fromY: ay, toX: cx, toY: cy });
+
+    // Sphere annihilation
+    if (it === OBJ.OANNIHILATION) {
+      if (m >= MON_ID.DEMONLORD && (!this.hasItem(OBJ.OSPHTALISMAN) || (m === MON_ID.LUCIFER && rnd(10) > 7))) {
+        this.addLog(`The ${MONSTERS[m].name} dispels the Sphere of Annihilation!`, 'warn');
+        lv.item[cx][cy] = 0;
+        lv.spheres = lv.spheres.filter((sp) => sp.x !== cx || sp.y !== cy);
+      } else {
+        lv.mon[cx][cy] = 0;
+        lv.hitp[cx][cy] = 0;
+        return;
+      }
+    }
+
+    // Troll regeneration
+    if (m === MON_ID.TROLL && (this.gtime & 1) === 0 && lv.hitp[cx][cy] < MONSTERS[m].hp) {
+      lv.hitp[cx][cy]++;
+    }
+
+    // Traps hitting monster
+    if (it === OBJ.OTRAPARROW) {
+      lv.hitp[cx][cy] -= rnd(10) + this.level;
+      if (lv.hitp[cx][cy] <= 0) { lv.mon[cx][cy] = 0; this.addLog(`An arrow trap slays the ${MONSTERS[m].name}!`, 'info'); }
+    } else if (it === OBJ.ODARTRAP) {
+      lv.hitp[cx][cy] -= rnd(6);
+      if (lv.hitp[cx][cy] <= 0) { lv.mon[cx][cy] = 0; this.addLog(`A dart trap slays the ${MONSTERS[m].name}!`, 'info'); }
+    } else if (m < MON_ID.DEMONLORD && it === OBJ.OTELEPORTER) {
+      this.teleportMonster(cx, cy);
+    }
+  }
+
+  teleportMonster(xx, yy) {
+    const lv = this.currentLevel;
+    const m = lv.mon[xx][yy];
+    if (!m) return;
+    for (let tries = 12; tries > 0; tries--) {
+      const nx = rnd(MAXX - 2);
+      const ny = rnd(MAXY - 2);
+      if (lv.item[nx][ny] === 0 && lv.mon[nx][ny] === 0 && (nx !== this.px || ny !== this.py)) {
+        lv.mon[nx][ny] = m;
+        lv.hitp[nx][ny] = lv.hitp[xx][yy];
+        lv.stolen[nx][ny] = lv.stolen[xx][yy];
+        lv.mon[xx][yy] = 0;
+        lv.hitp[xx][yy] = 0;
+        lv.stolen[xx][yy] = [];
+        return;
+      }
+    }
+  }
+
+  moveSpheres() {
+    const lv = this.currentLevel;
+    if (!lv.spheres.length) return;
+    const next = [];
+    for (const sp of lv.spheres) {
+      lv.item[sp.x][sp.y] = 0;
+      if (--sp.life <= 0) continue;
+      if (rnd(10) < 3) sp.dir = rnd(8);
+      const nx = Math.max(1, Math.min(MAXX - 2, sp.x + DIR_OFF[sp.dir][0]));
+      const ny = Math.max(1, Math.min(MAXY - 2, sp.y + DIR_OFF[sp.dir][1]));
+      if (nx === this.px && ny === this.py) {
+        if (!this.hasItem(OBJ.OSPHTALISMAN)) {
+          this.die('annihilated by a Sphere of Annihilation');
+          return;
+        }
+      }
+      if (lv.mon[nx][ny]) {
+        const m = lv.mon[nx][ny];
+        if (m < MON_ID.DEMONLORD || this.hasItem(OBJ.OSPHTALISMAN)) {
+          lv.mon[nx][ny] = 0;
+          lv.hitp[nx][ny] = 0;
+        }
+      }
+      sp.x = nx; sp.y = ny;
+      lv.item[nx][ny] = OBJ.OANNIHILATION;
+      next.push(sp);
+    }
+    lv.spheres = next;
+  }
+
+  hitPlayer(x, y) {
+    const lv = this.currentLevel;
+    const m = lv.mon[x][y];
+    if (!m || m === MON_ID.LEMMING) return;
+    const mon = MONSTERS[m];
+    const s = this.stats;
+    this.hitFlag = true;
+    this.lastNum = `a ${mon.name}`;
+    lv.know[x][y] = 1;
+
+    if (m < MON_ID.DEMONLORD && this.timers.invis > 0 && rnd(33) < 20) {
+      this.addLog(`The ${mon.name} swings wildly at empty air!`, 'info');
+      return;
+    }
+    if (m < MON_ID.DEMONLORD && m !== MON_ID.PLATINUMDRAGON && this.timers.charm > 0) {
+      if (rnd(30) + 5 * mon.lv - s.cha < 30) {
+        this.addLog(`The ${mon.name} is awestruck by your magnificence!`, 'magic');
+        return;
+      }
+    }
+
+    let dam = mon.dam + rnd(Math.max(1, mon.dam)) + mon.lv;
+    if (m >= MON_ID.DEMONLORD && this.wield >= 0 && this.iven[this.wield]?.obj === OBJ.OSLAYER) {
+      dam = Math.floor(dam * (1 - 0.1 * rnd(5)));
+    }
+    if ((this.passives.negateSpirit > 0 || this.timers.spiritPro > 0) && (m === MON_ID.POLTERGEIST || m === MON_ID.SPIRITNAGA)) {
+      dam >>= 1;
+    }
+    if ((this.passives.cubeUndead > 0 || this.timers.undeadPro > 0) && (m === MON_ID.VAMPIRE || m === MON_ID.WRAITH || m === MON_ID.ZOMBIE)) {
+      dam >>= 1;
+    }
+
+    let bias = this.difficulty + 1;
+    let didHit = false;
+
+    if (mon.att > 0 && (dam + bias + 8 > s.ac || rnd(Math.max(1, s.ac)) === 1)) {
+      const done = this.specialAttack(mon.att, x, y, mon);
+      if (done || this.state !== 'playing') return;
+      didHit = true;
+      bias -= 2;
+    }
+
+    if (dam + bias > s.ac || rnd(Math.max(1, s.ac)) === 1) {
+      const realDmg = Math.max(0, dam - s.ac);
+      didHit = true;
+      this.emit('monsterAttack', { fromX: x, fromY: y, hit: true, dmg: realDmg, monName: mon.name });
+      if (realDmg > 0) {
+        this.addLog(`The ${mon.name} hits you for ${realDmg} damage!`, 'danger');
+        this.emit('sfx', { name: 'hurt' });
+        this.emit('floatingText', { x: this.px, y: this.py, text: `-${realDmg}`, color: '#ef4444' });
+        this.loseHp(realDmg);
+      } else {
+        this.addLog(`The ${mon.name} strikes your armor harmlessly.`, 'muted');
+      }
+    } else if (!didHit) {
+      this.addLog(`The ${mon.name} misses you.`, 'muted');
+      this.emit('monsterAttack', { fromX: x, fromY: y, hit: false, dmg: 0, monName: mon.name });
+    }
+  }
+
+  specialAttack(att, x, y, mon) {
+    const lv = this.currentLevel;
+    const m = lv.mon[x][y];
+    const s = this.stats;
+
+    if (this.timers.cancellation > 0) {
+      if (m < MON_ID.DEMONPRINCE || rnd(100) >= 95) return false;
+    }
+    if (m !== MON_ID.LUCIFER && (m >= MON_ID.DEMONLORD || m === MON_ID.WRAITH || m === MON_ID.VAMPIRE)) {
+      if (this.hasItem(OBJ.OPSTAFF) && rnd(100) < 75) return false;
+    }
+    if ((m === MON_ID.WRAITH || m === MON_ID.VAMPIRE) && (this.passives.cubeUndead > 0 || this.timers.undeadPro > 0)) {
+      return false;
+    }
+
+    switch (att) {
+      case 1: { // rust
+        if (this.shield >= 0 && this.iven[this.shield] && this.iven[this.shield].arg > -1) {
+          this.iven[this.shield].arg--;
+          this.addLog(`The ${mon.name} rusts your shield!`, 'warn');
+          this.recalc();
+        } else if (this.wear >= 0 && this.iven[this.wear]) {
+          const arm = this.iven[this.wear];
+          if (RUST_ARMOR[arm.obj] !== undefined && arm.arg > RUST_ARMOR[arm.obj]) {
+            arm.arg--;
+            this.addLog(`The ${mon.name} rusts your ${OBJECT_NAMES[arm.obj]}!`, 'warn');
+            this.recalc();
+          }
+        }
+        return false;
+      }
+      case 2: // light fire
+      case 3: { // dragon fire
+        if (this.timers.fireResist > 0) {
+          this.addLog(`The ${mon.name}'s flames don't faze you!`, 'info');
+          return false;
+        }
+        const dmg = Math.max(0, (att === 2 ? rnd(15) + 8 : rnd(20) + 25) - s.ac);
+        this.addLog(`The ${mon.name} breathes fire for ${dmg} damage!`, 'danger');
+        if (dmg > 0) this.loseHp(dmg);
+        return false;
+      }
+      case 4: // sting strength
+        if (s.str > 3) { s.str--; this.addLog(`The ${mon.name} stings you — you feel weaker!`, 'warn'); }
+        return false;
+      case 5: { // cold breath
+        const dmg = Math.max(0, rnd(15) + 18 - s.ac);
+        this.addLog(`The ${mon.name} blasts you with frost for ${dmg} damage!`, 'danger');
+        if (dmg > 0) this.loseHp(dmg);
+        return false;
+      }
+      case 6: // level drain
+        this.addLog(`The ${mon.name} drains your life energy!`, 'danger');
+        this.loseLevel();
+        if (m === MON_ID.DEMONPRINCE) { s.spellMax = Math.max(0, s.spellMax - 1); s.spells = Math.min(s.spells, s.spellMax); }
+        if (m === MON_ID.LUCIFER) { this.loseLevel(); s.spellMax = Math.max(0, s.spellMax - 2); }
+        return false;
+      case 7: { // water gusher
+        const dmg = Math.max(0, rnd(15) + 25 - s.ac);
+        this.addLog(`The ${mon.name} hits you with a pressurized water gusher (${dmg} dmg)!`, 'danger');
+        if (dmg > 0) this.loseHp(dmg);
+        return false;
+      }
+      case 8: { // leprechaun steal gold
+        if (this.passives.noTheft > 0) return false;
+        if (s.gold > 0) {
+          const stolen = s.gold > 32767 ? (s.gold >> 1) : rnd(1 + (s.gold >> 1));
+          s.gold = Math.max(0, s.gold - stolen);
+          this.addLog(`The ${mon.name} snatches ${stolen} gold and vanishes!`, 'warn');
+        }
+        lv.mon[x][y] = 0; lv.hitp[x][y] = 0;
+        return true;
+      }
+      case 9: { // disenchant
+        for (let tries = 0; tries < 25; tries++) {
+          const idx = rund(IVENSIZE);
+          const it = this.iven[idx];
+          if (it && it.arg > 0 && it.obj !== OBJ.OSCROLL && it.obj !== OBJ.OPOTION) {
+            it.arg = Math.max(0, it.arg - 3);
+            this.addLog(`The ${mon.name} disenchants your ${OBJECT_NAMES[it.obj]}!`, 'warn');
+            this.recalc();
+            return false;
+          }
+        }
+        return false;
+      }
+      case 10: { // barbed tail
+        const dmg = Math.max(0, rnd(25) - s.ac);
+        this.addLog(`The ${mon.name} whips you with its barbed tail (${dmg} dmg)!`, 'danger');
+        if (dmg > 0) this.loseHp(dmg);
+        return false;
+      }
+      case 11: // confuse
+        this.timers.confuse += 10 + rnd(10);
+        this.addLog(`The ${mon.name}'s gaze confuses you!`, 'warn');
+        return false;
+      case 12: { // spirit naga random special
+        const picks = [1, 2, 3, 5, 6, 8, 9, 11, 13, 14];
+        return this.specialAttack(picks[rund(picks.length)], x, y, mon);
+      }
+      case 13: { // psionics
+        const dmg = Math.max(0, rnd(15) + 30 - s.ac);
+        this.addLog(`The ${mon.name} batters your mind with psionics (${dmg} dmg)!`, 'danger');
+        if (dmg > 0) this.loseHp(dmg);
+        return false;
+      }
+      case 14: { // nymph steal item
+        if (this.passives.noTheft > 0) return false;
+        const candidates = [];
+        for (let i = 0; i < IVENSIZE; i++) {
+          if (this.iven[i] && i !== this.wear && i !== this.wield && i !== this.shield) candidates.push(i);
+        }
+        if (candidates.length > 0 && lv.stolen[x][y].length < 6) {
+          const pick = candidates[rund(candidates.length)];
+          const it = this.iven[pick];
+          this.removeItemEffects(it.obj, it.arg);
+          lv.stolen[x][y].push(it);
+          this.iven[pick] = null;
+          this.recalc();
+          this.addLog(`The ${mon.name} steals ${this.itemLabel(it.obj, it.arg)} and teleports away!`, 'warn');
+          this.teleportMonster(x, y);
+          return true;
+        }
+        return false;
+      }
+      case 15:
+      case 16: {
+        const dmg = Math.max(0, (att === 15 ? rnd(10) + 5 : rnd(15) + 10) - s.ac);
+        this.addLog(`The ${mon.name} bites you for ${dmg} damage!`, 'danger');
+        if (dmg > 0) this.loseHp(dmg);
+        return false;
+      }
+    }
+    return false;
+  }
+
+  // ==================== HP / XP / REGEN / DEATH ====================
+
+  raiseXp(amount) {
+    const s = this.stats;
+    const prev = s.level;
+    s.xp += amount;
+    while (s.level < MAXPLEVEL && s.xp >= SKILL_XP[s.level]) {
+      const tmp = (s.con - this.difficulty) >> 1;
+      s.level++;
+      const hpGain = rnd(3) + rnd(tmp > 0 ? tmp : 1) + (s.level < 7 - this.difficulty ? (s.con >> 2) : 0);
+      s.hpMax += hpGain;
+      s.hp += hpGain;
+      const spGain = rund(3);
+      s.spellMax += spGain;
+      s.spells += spGain;
+    }
+    if (s.level !== prev) {
+      this.addLog(`Welcome to Level ${s.level} — ${this.rankTitle}!`, 'important');
+      this.emit('sfx', { name: 'levelup' });
+      this.emit('floatingText', { x: this.px, y: this.py, text: `LEVEL ${s.level}!`, color: '#34d399' });
+    }
+  }
+
+  raiseLevel() {
+    if (this.stats.level < MAXPLEVEL) {
+      this.raiseXp(Math.max(1, SKILL_XP[this.stats.level] - this.stats.xp));
+    }
+  }
+
+  loseXp(amount) {
+    const s = this.stats;
+    const prev = s.level;
+    s.xp = Math.max(0, s.xp - amount);
+    while (s.level > 1 && s.xp < SKILL_XP[s.level - 1]) {
+      s.level--;
+      const tmp = (s.con - this.difficulty) >> 1;
+      const hpLoss = rnd(tmp > 0 ? tmp : 1) + (s.level < 7 - this.difficulty ? (s.con >> 2) : 0);
+      s.hpMax = Math.max(1, s.hpMax - hpLoss);
+      s.hp = Math.max(1, Math.min(s.hp, s.hpMax));
+    }
+    if (s.level !== prev) {
+      this.addLog(`You dropped down to Level ${s.level}!`, 'danger');
+    }
+  }
+
+  loseLevel() {
+    if (this.stats.level > 1) {
+      this.loseXp(this.stats.xp - SKILL_XP[this.stats.level - 1] + 1);
+    }
+  }
+
+  loseHp(dmg) {
+    if (dmg <= 0) return;
+    this.stats.hp -= dmg;
+    if (this.stats.hp <= 0) {
+      if (this.stats.lifeProt > 0) {
+        this.stats.lifeProt--;
+        this.stats.hp = this.stats.hpMax;
+        this.addLog('Your Life Protection saves you from certain death!', 'magic');
+        this.emit('sfx', { name: 'magic' });
+        return;
+      }
+      this.die(`killed by ${this.lastNum || 'dungeon perils'}`);
+    }
+  }
+
+  die(reason) {
+    this.stats.hp = 0;
+    this.state = 'dead';
+    this.deathReason = reason;
+    this.pendingPrompt = null;
+    this.pendingModal = null;
+    this.addLog(`Alas, you have perished (${reason}).`, 'danger');
+    this.emit('playerDied', { x: this.px, y: this.py, reason });
+    this.emit('sfx', { name: 'death' });
+    this.recordScore(false);
+  }
+
+  regen() {
+    const s = this.stats;
+    const t = this.timers;
+    if (t.timeStop > 0) { t.timeStop--; return; }
+
+    if (s.str < 3) s.str = 3;
+    if (t.hasteSelf <= 0) this.gtime++;
+
+    if (s.hp < s.hpMax && --s.regenCounter <= 0) {
+      s.regenCounter = this.isCasualBalance
+        ? Math.max(1, 14 + this.difficulty - s.level)
+        : Math.max(1, 22 + (this.difficulty << 1) - s.level);
+      s.hp = Math.min(s.hpMax, s.hp + s.regen);
+    }
+    if (s.spells < s.spellMax && --s.eCounter <= 0) {
+      s.eCounter = this.isCasualBalance
+        ? Math.max(4, 50 + 2 * (this.difficulty - s.level - s.energy))
+        : Math.max(5, 100 + 4 * (this.difficulty - s.level - s.energy));
+      s.spells++;
+    }
+
+    let needRecalc = false;
+    if (t.hero > 0 && --t.hero <= 0) { s.str -= 10; s.int -= 10; s.wis -= 10; s.con -= 10; s.dex -= 10; s.cha -= 10; needRecalc = true; }
+    if (t.coked > 0 && --t.coked <= 0) { s.str -= 34; s.int -= 34; s.wis -= 34; s.con -= 34; s.dex -= 34; s.cha -= 34; needRecalc = true; }
+    if (t.altPro > 0 && --t.altPro <= 0) { s.moreDefenses -= 3; needRecalc = true; }
+    if (t.protection > 0 && --t.protection <= 0) { s.moreDefenses -= 2; needRecalc = true; }
+    if (t.dexCount > 0 && --t.dexCount <= 0) { s.dex = Math.max(3, s.dex - 3); needRecalc = true; }
+    if (t.strCount > 0 && --t.strCount <= 0) { s.strExtra -= 3; needRecalc = true; }
+    if (t.giantStr > 0 && --t.giantStr <= 0) { s.strExtra -= 20; needRecalc = true; }
+    if (t.globe > 0 && --t.globe <= 0) { s.moreDefenses -= 10; needRecalc = true; }
+
+    if (t.blind > 0 && --t.blind <= 0) this.addLog('Your blindness lifts!', 'info');
+    if (t.confuse > 0 && --t.confuse <= 0) this.addLog('You regain your senses.', 'info');
+    if (t.halfDam > 0 && --t.halfDam <= 0) this.addLog('Your nausea fades — full strength restored.', 'info');
+    if (t.seeInvis > 0 && !this.hasItem(OBJ.OAMULET) && --t.seeInvis <= 0) this.addLog('Your vision returns to normal.', 'muted');
+
+    for (const k of ['charm', 'invis', 'cancellation', 'wtw', 'hasteSelf', 'aggravate', 'scareMonst', 'stealth', 'holdMonst', 'hasteMonst', 'fireResist', 'spiritPro', 'undeadPro']) {
+      if (t[k] > 0) t[k]--;
+    }
+    if (t.awareness > 0 && !this.passives.orb) t.awareness--;
+
+    if (t.itching > 0) {
+      if (t.itching > 1 && (this.wear >= 0 || this.shield >= 0) && rnd(100) < 50) {
+        this.wear = -1; this.shield = -1;
+        this.addLog('Maddening itching forces you to tear off your armor!', 'warn');
+        needRecalc = true;
+      }
+      if (--t.itching <= 0) this.addLog('The itching subsides.', 'info');
+    }
+    if (t.clumsiness > 0) {
+      if (t.clumsiness > 1 && this.wield >= 0 && this.currentLevel.item[this.px][this.py] === 0 && rnd(100) < 33) {
+        this.dropInventorySlot(this.wield);
+      }
+      if (--t.clumsiness <= 0) this.addLog('You feel less clumsy.', 'info');
+    }
+
+    if (needRecalc) this.recalc();
+  }
+
+  adjustTime(delta) {
+    for (const k of TIMED_KEYS) {
+      if (this.timers[k] > 0) {
+        if (delta < 0) this.timers[k] = 99999;
+        else this.timers[k] = this.timers[k] <= delta ? 1 : this.timers[k] - delta;
+      }
+    }
+  }
+
+  // ==================== TOWN SERVICES (STORE / BANK / COLLEGE / TRADING / LRS / PAD) ====================
+
+  buyDndItem(index) {
+    const entry = this.dndStore[index];
+    if (!entry || entry.qty <= 0) return 'Out of stock.';
+    if (this.outstandingTaxes > 0) return 'The LRS has frozen your store privileges until you pay your taxes.';
+    if (this.pocketFull()) return "You can't carry anything more!";
+    const cost = entry.price * 10;
+    if (this.stats.gold < cost) return `Not enough gold (need ${cost} gp).`;
+
+    this.stats.gold -= cost;
+    entry.qty--;
+    if (entry.idKnown === 'potion') this.potionKnown[entry.arg] = true;
+    if (entry.idKnown === 'scroll') this.scrollKnown[entry.arg] = true;
+    this.takeItem(entry.obj, entry.arg);
+    return `Purchased ${this.itemLabel(entry.obj, entry.arg)} for ${cost} gp!`;
+  }
+
+  accrueBankInterest() {
+    if (this.stats.bank <= 0 || this.stats.bank >= 1000000) {
+      this.lastBankTime = Math.floor(this.gtime / 100) * 100;
+      return;
+    }
+    let mobuls = Math.floor((this.gtime - this.lastBankTime) / 100);
+    while (mobuls-- > 0 && this.stats.bank < 1000000) {
+      this.stats.bank += Math.floor(this.stats.bank / 877);
+    }
+    this.lastBankTime = Math.floor(this.gtime / 100) * 100;
+  }
+
+  bankDeposit(amt) {
+    const v = Math.min(this.stats.gold, Math.max(0, Math.floor(amt)));
+    if (v <= 0) return 'Enter a valid gold amount.';
+    this.stats.gold -= v;
+    this.stats.bank += v;
+    this.emit('sfx', { name: 'gold' });
+    return `Deposited ${v} gp into your account.`;
+  }
+
+  bankWithdraw(amt) {
+    const v = Math.min(this.stats.bank, Math.max(0, Math.floor(amt)));
+    if (v <= 0) return 'Enter a valid gold amount.';
+    this.stats.bank -= v;
+    this.stats.gold += v;
+    this.emit('sfx', { name: 'gold' });
+    return `Withdrew ${v} gp from your account.`;
+  }
+
+  getGemAppraisal(slotIdx) {
+    const it = this.iven[slotIdx];
+    if (!it) return 0;
+    if (it.obj === OBJ.OLARNEYE) {
+      return Math.max(50000, 250000 - Math.floor((this.gtime * 7) / 100) * 100);
+    }
+    if (GEM_IDS.has(it.obj)) return it.arg * 100;
+    return 0;
+  }
+
+  sellGemAtBank(slotIdx) {
+    const val = this.getGemAppraisal(slotIdx);
+    if (val <= 0) return 'Not a sellable gemstone.';
+    const it = this.iven[slotIdx];
+    if (it.obj === OBJ.OLARNEYE) this.passives.eyeOfLarn = false;
+    this.stats.gold += val;
+    this.iven[slotIdx] = null;
+    this.emit('sfx', { name: 'gold' });
+    return `Sold ${OBJECT_NAMES[it.obj]} for ${val} gp!`;
+  }
+
+  takeCollegeCourse(courseId) {
+    const course = COLLEGE_COURSES[courseId];
+    if (!course) return 'Invalid course.';
+    if (this.coursesTaken[courseId]) return 'You already completed that course.';
+    if (course.prereq !== null && !this.coursesTaken[course.prereq]) {
+      return `Requires prerequisite: ${COLLEGE_COURSES[course.prereq].name}.`;
+    }
+    if (this.stats.gold < course.cost) return `Not enough gold (costs ${course.cost} gp).`;
+
+    this.stats.gold -= course.cost;
+    this.coursesTaken[courseId] = true;
+    const s = this.stats;
+    if (courseId === 0) { s.str += 2; s.con += 1; }
+    else if (courseId === 1) { s.str += 2; s.con += 2; }
+    else if (courseId === 2) { s.int += 2; }
+    else if (courseId === 3) { s.int += 2; }
+    else if (courseId === 4) { s.cha += 3; }
+    else if (courseId === 5) { s.wis += 2; }
+    else if (courseId === 6) { s.dex += 3; }
+    else if (courseId === 7) { s.int += 1; }
+
+    const turns = course.mobuls * 100;
+    this.gtime += turns;
+    s.hp = s.hpMax;
+    s.spells = s.spellMax;
+    if (this.timers.blind > 0) this.timers.blind = 1;
+    if (this.timers.confuse > 0) this.timers.confuse = 1;
+    this.adjustTime(turns);
+    this.recalc();
+    this.emit('sfx', { name: 'levelup' });
+    return `Completed ${course.name} (${course.effect})! HP & Spells restored.`;
+  }
+
+  getTradeValue(slotIdx) {
+    const it = this.iven[slotIdx];
+    if (!it) return 0;
+    if (it.obj === OBJ.OSCROLL && !this.scrollKnown[it.arg]) return -1;
+    if (it.obj === OBJ.OPOTION && !this.potionKnown[it.arg]) return -1;
+    if (it.obj === OBJ.OLANCE && this.rambo) return -2;
+    if (GEM_IDS.has(it.obj)) return 20 * it.arg;
+    if (it.obj === OBJ.OSCROLL || it.obj === OBJ.OPOTION) {
+      const found = this.dndStore.find((e) => e.obj === it.obj && e.arg === it.arg);
+      return found ? found.price * 2 : 50;
+    }
+    const base = ITEM_BASE_PRICES[it.obj];
+    if (!base) return 0;
+    let val = it.arg >= 0 ? base * 2 : base;
+    for (let k = it.arg; k > 0 && val < 500000; k--) {
+      val = Math.floor((14 * (67 + val)) / 10);
+    }
+    return val;
+  }
+
+  sellAtTradingPost(slotIdx) {
+    const val = this.getTradeValue(slotIdx);
+    if (val === -1) return 'Cannot sell unidentified scrolls or potions.';
+    if (val === -2) return "Rambo wouldn't part with his Lance of Death!";
+    if (val <= 0) return 'Not authorized to purchase that item.';
+    const it = this.iven[slotIdx];
+    if (this.wear === slotIdx) this.wear = -1;
+    if (this.wield === slotIdx) this.wield = -1;
+    if (this.shield === slotIdx) this.shield = -1;
+    this.removeItemEffects(it.obj, it.arg);
+    this.iven[slotIdx] = null;
+    this.stats.gold += val;
+    this.recalc();
+    this.emit('sfx', { name: 'gold' });
+    return `Sold ${this.itemLabel(it.obj, it.arg)} for ${val} gp!`;
+  }
+
+  payTaxes(amt) {
+    const v = Math.min(this.stats.gold, this.outstandingTaxes, Math.max(0, Math.floor(amt)));
+    if (v <= 0) return 'No taxes paid.';
+    this.stats.gold -= v;
+    this.outstandingTaxes -= v;
+    return `Paid ${v} gp in taxes.`;
+  }
+
+  buyMcDope(drugIdx) {
+    const item = MCDOPE_ITEMS[drugIdx];
+    if (!item) return 'Nothing like that here.';
+    if (this.drugsBought[drugIdx]) return "Out of stock, man.";
+    if (this.pocketFull()) return "You can't carry any more.";
+    if (this.stats.gold < item.cost) return `Need ${item.cost} bucks.`;
+    this.stats.gold -= item.cost;
+    this.drugsBought[drugIdx] = true;
+    this.takeItem(item.obj, 0);
+    return `Snagged ${item.name} for ${item.cost} gp! Drop it and step on it to use.`;
+  }
+
+  // ==================== SAVE / LOAD / SCOREBOARD ====================
+
+  getScore() {
+    let score = this.stats.gold + this.stats.bank + this.stats.xp;
+    if (this.state === 'won') score += 100000 + this.mobulsLeft * 250;
+    return Math.floor(score);
+  }
+
+  recordScore(won) {
+    try {
+      const raw = globalThis.localStorage?.getItem(SCORES_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      list.push({
+        name: this.playerName,
+        cls: this.classDef.name,
+        score: this.getScore(),
+        level: this.stats.level,
+        floor: LEVEL_NAMES[this.level],
+        won,
+        reason: won ? `Saved daughter (${this.mobulsElapsed} mobuls)` : this.deathReason,
+        date: new Date().toISOString().slice(0, 10),
+      });
+      list.sort((a, b) => b.score - a.score);
+      globalThis.localStorage?.setItem(SCORES_KEY, JSON.stringify(list.slice(0, 20)));
+    } catch { /* ignore storage errors */ }
+  }
+
+  static loadScores() {
+    try {
+      const raw = globalThis.localStorage?.getItem(SCORES_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveGame() {
+    try {
+      const payload = {
+        playerName: this.playerName,
+        classId: this.classId,
+        rambo: this.rambo,
+        difficulty: this.difficulty,
+        balanceMode: this.balanceMode,
+        wizard: this.wizard,
+        gtime: this.gtime,
+        lastBankTime: this.lastBankTime,
+        rmst: this.rmst,
+        outstandingTaxes: this.outstandingTaxes,
+        stats: this.stats,
+        timers: this.timers,
+        passives: this.passives,
+        worldFlags: this.worldFlags,
+        genocided: [...this.genocided],
+        iven: this.iven,
+        wear: this.wear,
+        wield: this.wield,
+        shield: this.shield,
+        spellKnown: this.spellKnown,
+        scrollKnown: this.scrollKnown,
+        potionKnown: this.potionKnown,
+        dndStore: this.dndStore,
+        coursesTaken: this.coursesTaken,
+        drugsBought: this.drugsBought,
+        levels: this.levels,
+        level: this.level,
+        px: this.px,
+        py: this.py,
+        facing: this.facing,
+        diagnosticStats: this.diagnosticStats,
+      };
+      globalThis.localStorage?.setItem(SAVE_KEY, JSON.stringify(payload));
+      this.addLog('Game saved to browser storage!', 'info');
+      return true;
+    } catch {
+      this.addLog('Failed to save game.', 'danger');
+      return false;
+    }
+  }
+
+  static hasSave() {
+    try {
+      return Boolean(globalThis.localStorage?.getItem(SAVE_KEY));
+    } catch {
+      return false;
+    }
+  }
+
+  loadGame() {
+    try {
+      const raw = globalThis.localStorage?.getItem(SAVE_KEY);
+      if (!raw) return false;
+      const p = JSON.parse(raw);
+      const cls = CHARACTER_CLASSES.find((c) => c.id === p.classId) || CHARACTER_CLASSES[5];
+      this.playerName = p.playerName;
+      this.classId = cls.id;
+      this.classDef = cls;
+      this.rambo = p.rambo;
+      this.difficulty = p.difficulty;
+      this.balanceMode = p.balanceMode === 'casual' ? 'casual' : 'classic';
+      this.wizard = p.wizard;
+      this.gtime = p.gtime;
+      this.lastBankTime = p.lastBankTime;
+      this.rmst = p.rmst;
+      this.outstandingTaxes = p.outstandingTaxes || 0;
+      this.stats = p.stats;
+      this.timers = { blind: 0, confuse: 0, timeStop: 0, ...p.timers };
+      for (const k of TIMED_KEYS) {
+        if (typeof this.timers[k] !== 'number' || Number.isNaN(this.timers[k])) this.timers[k] = 0;
+      }
+      this.passives = p.passives;
+      this.worldFlags = p.worldFlags;
+      this.genocided = new Set(p.genocided || []);
+      this.iven = p.iven;
+      this.wear = p.wear;
+      this.wield = p.wield;
+      this.shield = p.shield;
+      this.spellKnown = p.spellKnown;
+      this.scrollKnown = p.scrollKnown;
+      this.potionKnown = p.potionKnown;
+      this.dndStore = p.dndStore;
+      this.coursesTaken = p.coursesTaken;
+      this.drugsBought = p.drugsBought;
+      this.levels = p.levels;
+      this.level = p.level;
+      this.px = p.px;
+      this.py = p.py;
+      this.facing = p.facing || 1;
+      this.diagnosticStats = {
+        walkingSteps: Number(p.diagnosticStats?.walkingSteps) || 0,
+      };
+      this.state = 'playing';
+      this.pendingPrompt = null;
+      this.pendingModal = null;
+      this.pendingDirection = null;
+      this.log = [];
+      this.addLog(`Restored saved adventure of ${this.playerName} on ${LEVEL_NAMES[this.level]}.`, 'important');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}

@@ -1,0 +1,878 @@
+import {
+  MAXX, MAXY, DBOTTOM, OBJ, MONSTERS, MON_ID, DIR_OFF,
+} from '../engine/constants.js';
+import {
+  HALF_W, HALF_H, gridToIso, screenToTile, deltaToFacing,
+} from './isoMath.js';
+import { drawIsoDiamond } from './primitives.js';
+import { drawFloorTile, drawWallTile, drawPropOrBuilding, drawDungeonExit } from './tiles.js';
+import { drawHero } from './hero/drawHero.js';
+import { drawMonster } from './monsters/drawMonster.js';
+
+export class IsoRenderer {
+  constructor(canvas, minimapCanvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.minimapCanvas = minimapCanvas;
+    this.minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+
+    // Camera state in iso world space
+    this.cam = { x: 0, y: 0, zoom: 1.18, targetZoom: 1.18, panOffsetX: 0, panOffsetY: 0 };
+
+    // Smooth walking animation state for the player
+    this.playerAnim = {
+      gx: 20, gy: 7,
+      fromX: 20, fromY: 7,
+      toX: 20, toY: 7,
+      t: 1, // 0..1 interpolation
+      duration: 0.16,
+      walkPhase: 0,
+      walkAmt: 0,
+      flipX: false,
+      isBack: false,
+      attackAmt: 0,
+      dying: false,
+      deathAmt: 0,
+      thudDone: false,
+    };
+
+    // Smooth walking animation state for monsters keyed by current tile `${x},${y}`
+    this.monAnims = new Map();
+    this.particles = [];
+    this.projectiles = [];
+    this.aoeRings = [];
+    this.floatingTexts = [];
+    this.hoveredTile = null;
+    this.hoverChangedAt = 0;
+    this._lastHoverKey = null;
+    this.topLeftHudEl = typeof document !== 'undefined' ? document.querySelector('.hud-panel.top-left') : null;
+    this.topRightHudEl = typeof document !== 'undefined' ? document.querySelector('.hud-panel.top-right') : null;
+    this.previewPath = [];
+    this.shakeAmt = 0;
+    this.time = 0;
+    this.lastStepDustPhase = 0;
+
+    // Wall visibility mode: 'cutaway' | 'xray' | 'low'
+    this.wallMode = 'cutaway';
+    // Smooth per-wall occlusion animation factor (0 = full, 1 = cut/faded)
+    this.wallAnim = new Float32Array(MAXX * MAXY);
+  }
+
+  setHoveredTile(tile, forceRefresh = false) {
+    if (!tile) {
+      this.hoveredTile = null;
+      this._lastHoverKey = null;
+      return;
+    }
+    const key = `${tile.x},${tile.y}`;
+    this.hoveredTile = tile;
+    if (forceRefresh || key !== this._lastHoverKey) {
+      this._lastHoverKey = key;
+      this.hoverChangedAt = this.time;
+    }
+  }
+
+  cycleWallMode() {
+    const order = ['cutaway', 'xray', 'low'];
+    const next = order[(order.indexOf(this.wallMode) + 1) % order.length];
+    this.wallMode = next;
+    return next;
+  }
+
+  getWallModeLabel() {
+    if (this.wallMode === 'cutaway') return 'Cutaway';
+    if (this.wallMode === 'xray') return 'X-Ray';
+    return 'Low';
+  }
+
+  /**
+   * Determines how strongly a wall at (gx, gy) blocks view of corridors,
+   * the hero, monsters, or floor items behind it in isometric projection.
+   * Returns 0 (no occlusion), 0.7 (blocks explored floor), or 1.0 (blocks hero/monster/item).
+   */
+  computeWallOcclusionTarget(lv, gx, gy, game) {
+    if (this.wallMode === 'low') return 1.0;
+
+    // Directly in front of the player (south / east / southeast cone)
+    const dx = gx - game.px;
+    const dy = gy - game.py;
+    if (dx >= 0 && dy >= 0 && (dx > 0 || dy > 0) && dx <= 2 && dy <= 2 && dx + dy <= 3) {
+      return 1.0;
+    }
+
+    // Check the 3 tiles directly behind this wall in isometric space:
+    // (gx-1, gy), (gx, gy-1), and (gx-1, gy-1)
+    let target = 0;
+    const behind = [
+      [gx - 1, gy],
+      [gx, gy - 1],
+      [gx - 1, gy - 1],
+    ];
+    for (const [bx, by] of behind) {
+      if (bx < 0 || by < 0 || bx >= MAXX || by >= MAXY) continue;
+      if (!lv.know[bx][by] && !game.wizard) continue;
+      const bit = lv.item[bx][by];
+      if (bit === OBJ.OWALL) continue;
+
+      // Blocking a monster or visible item -> full cutaway/fade
+      if (lv.mon[bx][by] > 0) return 1.0;
+      if (bit !== 0 && bit !== OBJ.OIVTRAPDOOR && bit !== OBJ.OIVDARTRAP && bit !== OBJ.OTRAPARROWIV && bit !== OBJ.OIVTELETRAP) {
+        target = Math.max(target, 0.95);
+        continue;
+      }
+
+      // Blocking an explored corridor floor tile:
+      // In 'cutaway' mode, drop foreground corridor walls so 1-tile corridors stay crystal clear.
+      if (this.wallMode === 'cutaway') {
+        // Especially strong when close to the player or directly behind on (gx-1,gy) / (gx,gy-1)
+        const distToPlayer = Math.hypot(bx - game.px, by - game.py);
+        if (distToPlayer <= 6.5) {
+          target = Math.max(target, 0.9);
+        } else {
+          target = Math.max(target, 0.72);
+        }
+      }
+    }
+    return target;
+  }
+
+  snapCameraToPlayer(game) {
+    this.playerAnim.gx = game.px;
+    this.playerAnim.gy = game.py;
+    this.playerAnim.fromX = game.px;
+    this.playerAnim.fromY = game.py;
+    this.playerAnim.toX = game.px;
+    this.playerAnim.toY = game.py;
+    this.playerAnim.t = 1;
+    this.playerAnim.walkAmt = 0;
+    this.playerAnim.dying = false;
+    this.playerAnim.deathAmt = 0;
+    this.playerAnim.thudDone = false;
+    this.monAnims.clear();
+    const iso = gridToIso(game.px, game.py);
+    this.cam.x = iso.x;
+    this.cam.y = iso.y;
+    this.cam.panOffsetX = 0;
+    this.cam.panOffsetY = 0;
+  }
+
+  setZoomDelta(delta) {
+    this.cam.targetZoom = Math.max(0.65, Math.min(2.1, this.cam.targetZoom + delta));
+  }
+
+  processGameEvents(events, game) {
+    for (const ev of events) {
+      if (ev.type === 'levelChange') {
+        this.snapCameraToPlayer(game);
+        this.particles = [];
+        this.projectiles = [];
+        this.aoeRings = [];
+        this.wallAnim.fill(0);
+      } else if (ev.type === 'playerMove') {
+        const pa = this.playerAnim;
+        pa.fromX = pa.gx;
+        pa.fromY = pa.gy;
+        pa.toX = ev.toX;
+        pa.toY = ev.toY;
+        pa.t = 0;
+        const f = deltaToFacing(ev.toX - ev.fromX, ev.toY - ev.fromY);
+        pa.flipX = f.flipX;
+        pa.isBack = f.isBack;
+        this.spawnDust(ev.fromX, ev.fromY, game.level === 0 ? '#d6d3d1' : '#94a3b8', 3);
+      } else if (ev.type === 'monsterMove') {
+        const oldKey = `${ev.fromX},${ev.fromY}`;
+        const newKey = `${ev.toX},${ev.toY}`;
+        const prev = this.monAnims.get(oldKey);
+        this.monAnims.delete(oldKey);
+        const f = deltaToFacing(ev.toX - ev.fromX, ev.toY - ev.fromY);
+        this.monAnims.set(newKey, {
+          fromX: prev ? prev.gx : ev.fromX,
+          fromY: prev ? prev.gy : ev.fromY,
+          gx: prev ? prev.gx : ev.fromX,
+          gy: prev ? prev.gy : ev.fromY,
+          toX: ev.toX,
+          toY: ev.toY,
+          t: 0,
+          walkPhase: prev ? prev.walkPhase : Math.random() * 6,
+          flipX: f.flipX,
+          hurtFlash: prev ? prev.hurtFlash : 0,
+        });
+      } else if (ev.type === 'playerAttack') {
+        const f = deltaToFacing(ev.targetX - ev.x, ev.targetY - ev.y);
+        this.playerAnim.flipX = f.flipX;
+        this.playerAnim.isBack = f.isBack;
+        this.playerAnim.attackAmt = 0.01;
+        if (ev.hit) {
+          const mk = `${ev.targetX},${ev.targetY}`;
+          const ma = this.monAnims.get(mk) || {
+            fromX: ev.targetX, fromY: ev.targetY, gx: ev.targetX, gy: ev.targetY,
+            toX: ev.targetX, toY: ev.targetY, t: 1, walkPhase: 0, flipX: !f.flipX, hurtFlash: 0,
+          };
+          ma.hurtFlash = 0.22;
+          this.monAnims.set(mk, ma);
+          this.spawnSparks(ev.targetX, ev.targetY, ev.killed ? '#fb923c' : '#fde047', ev.killed ? 14 : 7);
+          if (ev.killed) this.shakeAmt = Math.max(this.shakeAmt, 4);
+        }
+      } else if (ev.type === 'monsterAttack') {
+        if (ev.hit && ev.dmg > 0) {
+          this.shakeAmt = Math.max(this.shakeAmt, 5);
+          this.spawnSparks(game.px, game.py, '#ef4444', 8);
+        }
+      } else if (ev.type === 'playerDied') {
+        this.playerAnim.dying = true;
+        this.playerAnim.deathAmt = 0.01;
+        this.playerAnim.thudDone = false;
+        this.playerAnim.walkAmt = 0;
+        this.shakeAmt = Math.max(this.shakeAmt, 9);
+        this.spawnSparks(game.px, game.py, '#ef4444', 18);
+        const iso = gridToIso(game.px, game.py);
+        this.floatingTexts.push({
+          wx: iso.x,
+          wy: iso.y - 44,
+          text: 'SLAIN!',
+          color: '#f87171',
+          life: 1.5,
+          maxLife: 1.5,
+        });
+      } else if (ev.type === 'projectile') {
+        this.projectiles.push({ path: ev.path, color: ev.color, progress: 0 });
+      } else if (ev.type === 'aoe') {
+        this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
+      } else if (ev.type === 'floatingText') {
+        const iso = gridToIso(ev.x, ev.y);
+        this.floatingTexts.push({
+          wx: iso.x + (Math.random() - 0.5) * 14,
+          wy: iso.y - 38,
+          text: ev.text,
+          color: ev.color || '#ffffff',
+          life: 1.05,
+          maxLife: 1.05,
+        });
+      }
+    }
+  }
+
+  spawnDust(gx, gy, color, count) {
+    const iso = gridToIso(gx, gy);
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        wx: iso.x + (Math.random() - 0.5) * 12,
+        wy: iso.y + (Math.random() - 0.5) * 6,
+        vx: (Math.random() - 0.5) * 22,
+        vy: -8 - Math.random() * 14,
+        size: 2.5 + Math.random() * 2.5,
+        color,
+        life: 0.32 + Math.random() * 0.2,
+        maxLife: 0.52,
+      });
+    }
+  }
+
+  spawnSparks(gx, gy, color, count) {
+    const iso = gridToIso(gx, gy);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 25 + Math.random() * 65;
+      this.particles.push({
+        wx: iso.x,
+        wy: iso.y - 16,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 20,
+        size: 2 + Math.random() * 2.5,
+        color,
+        life: 0.35 + Math.random() * 0.25,
+        maxLife: 0.6,
+      });
+    }
+  }
+
+  update(dt, game) {
+    this.time += dt;
+    const pa = this.playerAnim;
+
+    // Sync if teleported or external position change
+    if (Math.hypot(pa.toX - game.px, pa.toY - game.py) > 2.2) {
+      pa.gx = pa.fromX = pa.toX = game.px;
+      pa.gy = pa.fromY = pa.toY = game.py;
+      pa.t = 1;
+    }
+
+    if (pa.t < 1) {
+      pa.t = Math.min(1, pa.t + dt / pa.duration);
+      // Smooth ease-out-in stride interpolation
+      const ease = pa.t < 0.5 ? 2 * pa.t * pa.t : 1 - Math.pow(-2 * pa.t + 2, 2) / 2;
+      pa.gx = pa.fromX + (pa.toX - pa.fromX) * ease;
+      pa.gy = pa.fromY + (pa.toY - pa.fromY) * ease;
+      pa.walkPhase += dt * 18;
+      pa.walkAmt = Math.min(1, pa.walkAmt + dt * 14);
+    } else {
+      pa.gx = game.px;
+      pa.gy = game.py;
+      pa.walkAmt = Math.max(0, pa.walkAmt - dt * 9);
+      if (pa.walkAmt > 0.05) pa.walkPhase += dt * 10;
+    }
+
+    if (pa.attackAmt > 0) {
+      pa.attackAmt += dt * 4.8;
+      if (pa.attackAmt >= 1) pa.attackAmt = 0;
+    }
+
+    if (pa.dying && pa.deathAmt < 1) {
+      pa.deathAmt = Math.min(1, pa.deathAmt + dt / 0.65);
+      if (!pa.thudDone && pa.deathAmt >= 0.72) {
+        pa.thudDone = true;
+        this.shakeAmt = Math.max(this.shakeAmt, 4);
+        this.spawnDust(pa.gx, pa.gy, '#cbd5e1', 8);
+      }
+    }
+
+    // Update monster walking animations
+    for (const [key, ma] of this.monAnims) {
+      if (ma.t < 1) {
+        ma.t = Math.min(1, ma.t + dt / 0.18);
+        ma.gx = ma.fromX + (ma.toX - ma.fromX) * ma.t;
+        ma.gy = ma.fromY + (ma.toY - ma.fromY) * ma.t;
+        ma.walkPhase += dt * 15;
+      } else {
+        ma.gx = ma.toX;
+        ma.gy = ma.toY;
+      }
+      if (ma.hurtFlash > 0) ma.hurtFlash = Math.max(0, ma.hurtFlash - dt);
+      if (ma.t >= 1 && ma.hurtFlash <= 0) {
+        // Keep entry only while monster still exists on that tile
+        const lv = game.currentLevel;
+        if (!lv || !lv.mon[ma.toX]?.[ma.toY]) this.monAnims.delete(key);
+      }
+    }
+
+    // Camera smooth follow
+    const targetIso = gridToIso(pa.gx, pa.gy);
+    const follow = 1 - Math.exp(-dt * 9);
+    this.cam.x += (targetIso.x + this.cam.panOffsetX - this.cam.x) * follow;
+    this.cam.y += (targetIso.y + this.cam.panOffsetY - this.cam.y) * follow;
+    this.cam.zoom += (this.cam.targetZoom - this.cam.zoom) * (1 - Math.exp(-dt * 12));
+
+    if (this.shakeAmt > 0) this.shakeAmt = Math.max(0, this.shakeAmt - dt * 22);
+
+    // Smoothly interpolate foreground wall cutaway / transparency
+    const lv = game.currentLevel;
+    if (lv && game.level > 0) {
+      const rate = 1 - Math.exp(-dt * 12);
+      for (let gy = 0; gy < MAXY; gy++) {
+        for (let gx = 0; gx < MAXX; gx++) {
+          const idx = gy * MAXX + gx;
+          if (lv.item[gx][gy] !== OBJ.OWALL) {
+            this.wallAnim[idx] = 0;
+            continue;
+          }
+          const target = this.computeWallOcclusionTarget(lv, gx, gy, game);
+          this.wallAnim[idx] += (target - this.wallAnim[idx]) * rate;
+        }
+      }
+    }
+
+    // Update particles, projectiles, AoE, floating text
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.wx += p.vx * dt;
+      p.wy += p.vy * dt;
+      p.vy += 45 * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      this.projectiles[i].progress += dt * 4.2;
+      if (this.projectiles[i].progress >= 1) this.projectiles.splice(i, 1);
+    }
+    for (let i = this.aoeRings.length - 1; i >= 0; i--) {
+      this.aoeRings[i].progress += dt * 2.5;
+      if (this.aoeRings[i].progress >= 1) this.aoeRings.splice(i, 1);
+    }
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.wy -= 26 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+  }
+
+  pickTile(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    return screenToTile(sx, sy, this.cam, rect.width, rect.height);
+  }
+
+  render(game) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
+      this.canvas.width = Math.floor(w * dpr);
+      this.canvas.height = Math.floor(h * dpr);
+    }
+
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    const biome = game.level === 0 ? 'town' : game.level > DBOTTOM ? 'volcano' : 'dungeon';
+
+    // Atmospheric backdrop gradient
+    const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, Math.max(w, h) * 0.75);
+    if (biome === 'town') {
+      bgGrad.addColorStop(0, '#1e3a2f');
+      bgGrad.addColorStop(1, '#0c1821');
+    } else if (biome === 'volcano') {
+      bgGrad.addColorStop(0, '#2a0d0d');
+      bgGrad.addColorStop(1, '#090304');
+    } else {
+      bgGrad.addColorStop(0, '#151c2e');
+      bgGrad.addColorStop(1, '#06080f');
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    const lv = game.currentLevel;
+    if (!lv) { ctx.restore(); return; }
+
+    // Apply camera transform
+    const shakeX = this.shakeAmt > 0 ? (Math.random() - 0.5) * this.shakeAmt * 2 : 0;
+    const shakeY = this.shakeAmt > 0 ? (Math.random() - 0.5) * this.shakeAmt * 2 : 0;
+    ctx.save();
+    ctx.translate(w / 2 + shakeX, h / 2 + shakeY);
+    ctx.scale(this.cam.zoom, this.cam.zoom);
+    ctx.translate(-this.cam.x, -this.cam.y);
+
+    // Compute visible grid bounds roughly from screen corners
+    const halfViewW = (w / 2) / this.cam.zoom + 120;
+    const halfViewH = (h / 2) / this.cam.zoom + 120;
+    const sightRadius = biome === 'town' ? 99 : (game.timers.blind > 0 ? 0 : (game.timers.awareness > 0 || game.passives.orb ? 6 : 4));
+
+    // Pass 1: Floor tiles
+    for (let sum = 0; sum <= MAXX + MAXY - 2; sum++) {
+      const xStart = Math.max(0, sum - (MAXY - 1));
+      const xEnd = Math.min(MAXX - 1, sum);
+      for (let gx = xStart; gx <= xEnd; gx++) {
+        const gy = sum - gx;
+        if (!lv.know[gx][gy] && !game.wizard) continue;
+        const iso = gridToIso(gx, gy);
+        if (Math.abs(iso.x - this.cam.x) > halfViewW || Math.abs(iso.y - this.cam.y) > halfViewH) continue;
+
+        drawFloorTile(ctx, iso.x, iso.y, gx, gy, biome, lv.ground[gx][gy], this.time);
+
+        // Dim explored tiles outside current torchlight
+        const dist = Math.hypot(gx - this.playerAnim.gx, gy - this.playerAnim.gy);
+        if (biome !== 'town' && dist > sightRadius && !game.wizard) {
+          drawIsoDiamond(ctx, iso.x, iso.y, HALF_W, HALF_H, 'rgba(6, 10, 22, 0.48)');
+        }
+      }
+    }
+
+    // Hover tile & click-path preview highlights
+    if (this.previewPath.length > 0) {
+      for (let i = 0; i < this.previewPath.length; i++) {
+        const step = this.previewPath[i];
+        const iso = gridToIso(step.x, step.y);
+        const isLast = i === this.previewPath.length - 1;
+        drawIsoDiamond(
+          ctx, iso.x, iso.y,
+          isLast ? HALF_W * 0.72 : HALF_W * 0.35,
+          isLast ? HALF_H * 0.72 : HALF_H * 0.35,
+          isLast ? 'rgba(56, 189, 248, 0.25)' : 'rgba(56, 189, 248, 0.18)',
+          'rgba(125, 211, 252, 0.6)', 1.2
+        );
+      }
+    }
+    if (this.hoveredTile && this.hoveredTile.x >= 0 && this.hoveredTile.x < MAXX && this.hoveredTile.y >= 0 && this.hoveredTile.y < MAXY) {
+      const { x: hx, y: hy } = this.hoveredTile;
+      if (lv.know[hx][hy] || game.wizard) {
+        const iso = gridToIso(hx, hy);
+        const isMon = lv.mon[hx][hy] > 0;
+        drawIsoDiamond(
+          ctx, iso.x, iso.y, HALF_W - 2, HALF_H - 1,
+          isMon ? 'rgba(239,68,68,0.22)' : 'rgba(250,204,21,0.16)',
+          isMon ? '#f87171' : '#fde047', 1.6
+        );
+      }
+    }
+
+    // Pass 2: Depth-sorted 3D objects, walls, monsters, and player!
+    // Build renderables list sorted by isometric depth (gx + gy)
+    const drawables = [];
+
+    for (let gx = 0; gx < MAXX; gx++) {
+      for (let gy = 0; gy < MAXY; gy++) {
+        if (!lv.know[gx][gy] && !game.wizard) continue;
+        const iso = gridToIso(gx, gy);
+        if (Math.abs(iso.x - this.cam.x) > halfViewW || Math.abs(iso.y - this.cam.y) > halfViewH) continue;
+
+        const it = lv.item[gx][gy];
+        const dist = Math.hypot(gx - this.playerAnim.gx, gy - this.playerAnim.gy);
+        const lit = biome === 'town' || dist <= sightRadius + 0.8 || game.wizard;
+
+        if (it === OBJ.OWALL) {
+          const occ = this.wallAnim[gy * MAXX + gx];
+          const cutAmt = this.wallMode === 'xray' ? 0 : (this.wallMode === 'low' ? 0.88 : occ);
+          const alpha = this.wallMode === 'xray'
+            ? (1 - occ * 0.72)
+            : (this.wallMode === 'cutaway' ? (1 - occ * 0.22) : 1);
+          drawables.push({
+            depth: gx + gy,
+            order: 0,
+            draw: () => {
+              drawWallTile(ctx, iso.x, iso.y, gx, gy, biome, this.time, {
+                cutAmt,
+                alpha,
+                dimmed: !lit,
+              });
+            },
+          });
+        } else if (game.level === 1 && gx === 33 && gy === MAXY - 1) {
+          drawables.push({
+            depth: gx + gy,
+            order: 1,
+            draw: () => {
+              ctx.save();
+              if (!lit) ctx.globalAlpha = 0.65;
+              drawDungeonExit(ctx, iso.x, iso.y, this.time);
+              ctx.restore();
+            },
+          });
+        } else if (it !== 0 && it !== OBJ.OIVTRAPDOOR && it !== OBJ.OIVDARTRAP && it !== OBJ.OTRAPARROWIV && it !== OBJ.OIVTELETRAP) {
+          // Slightly fade doors directly in front of the player so they don't hide the hero
+          const isFrontDoor = (it === OBJ.OCLOSEDDOOR || it === OBJ.OOPENDOOR) &&
+            gx >= game.px && gy >= game.py && (gx - game.px + gy - game.py) <= 2 && (gx > game.px || gy > game.py);
+          drawables.push({
+            depth: gx + gy,
+            order: 1,
+            draw: () => {
+              ctx.save();
+              if (!lit) ctx.globalAlpha = 0.55;
+              if (isFrontDoor) ctx.globalAlpha *= 0.45;
+              drawPropOrBuilding(ctx, iso.x, iso.y, it, lv.iarg[gx][gy], this.time, biome);
+              ctx.restore();
+            },
+          });
+        }
+
+        // Monster on this tile
+        const m = lv.mon[gx][gy];
+        if (m && (lit || game.timers.awareness > 0 || game.passives.orb)) {
+          // Check invisibility rules (Invisible Stalker, Demons without Eye of Larn)
+          let visible = true;
+          if (m === MON_ID.INVISIBLESTALKER && game.timers.seeInvis <= 0 && !game.wizard) visible = false;
+          if (m >= MON_ID.DEMONLORD && !game.passives.eyeOfLarn && !game.wizard) visible = false;
+          if (visible) {
+            const ma = this.monAnims.get(`${gx},${gy}`);
+            const mgx = ma ? ma.gx : gx;
+            const mgy = ma ? ma.gy : gy;
+            const miso = gridToIso(mgx, mgy);
+            const monDef = MONSTERS[m];
+            drawables.push({
+              depth: mgx + mgy + 0.05,
+              order: 2,
+              draw: () => {
+                drawMonster(ctx, miso.x, miso.y, {
+                  mon: monDef,
+                  hp: lv.hitp[gx][gy],
+                  maxHp: monDef.hp,
+                  walkPhase: ma ? ma.walkPhase : this.time * 2 + gx,
+                  walkAmt: ma && ma.t < 1 ? 1 : 0.2,
+                  flipX: ma ? ma.flipX : gx > game.px,
+                  time: this.time,
+                  hurtFlash: ma ? ma.hurtFlash : 0,
+                });
+              },
+            });
+          }
+        }
+      }
+    }
+
+    // Add player drawable (always keep the hero visible so the player never loses sight of themselves)
+    {
+      const pa = this.playerAnim;
+      const piso = gridToIso(pa.gx, pa.gy);
+      drawables.push({
+        depth: pa.gx + pa.gy + 0.08,
+        order: 3,
+        draw: () => {
+          drawHero(ctx, piso.x, piso.y, {
+            classDef: game.classDef,
+            walkPhase: pa.walkPhase,
+            walkAmt: pa.walkAmt,
+            flipX: pa.flipX,
+            isBack: pa.isBack,
+            attackAmt: pa.attackAmt,
+            deathAmt: pa.deathAmt,
+            wieldObj: game.wield >= 0 ? (game.iven[game.wield]?.obj || 0) : 0,
+            wearObj: game.wear >= 0 ? (game.iven[game.wear]?.obj || 0) : 0,
+            hasShield: game.shield >= 0 && Boolean(game.iven[game.shield]),
+            timers: game.timers,
+            time: this.time,
+          });
+        },
+      });
+    }
+
+    drawables.sort((a, b) => (a.depth - b.depth) || (a.order - b.order));
+    for (const d of drawables) d.draw();
+
+    // Pass 2.5: Subtle X-Ray Hero Beacon in X-Ray mode when standing behind foreground walls
+    if (this.wallMode === 'xray' && biome !== 'town') {
+      const hasFrontWall =
+        (game.px + 1 < MAXX && lv.item[game.px + 1][game.py] === OBJ.OWALL) ||
+        (game.py + 1 < MAXY && lv.item[game.px][game.py + 1] === OBJ.OWALL) ||
+        (game.px + 1 < MAXX && game.py + 1 < MAXY && lv.item[game.px + 1][game.py + 1] === OBJ.OWALL);
+      if (hasFrontWall) {
+        const pa = this.playerAnim;
+        const piso = gridToIso(pa.gx, pa.gy);
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        drawHero(ctx, piso.x, piso.y, {
+          classDef: game.classDef,
+          walkPhase: pa.walkPhase,
+          walkAmt: pa.walkAmt,
+          flipX: pa.flipX,
+          isBack: pa.isBack,
+          attackAmt: pa.attackAmt,
+          wieldObj: game.wield >= 0 ? (game.iven[game.wield]?.obj || 0) : 0,
+          wearObj: game.wear >= 0 ? (game.iven[game.wear]?.obj || 0) : 0,
+          hasShield: game.shield >= 0 && Boolean(game.iven[game.shield]),
+          timers: game.timers,
+          time: this.time,
+        });
+        ctx.restore();
+      }
+    }
+
+    // Pass 3: Spell targeting indicator when awaiting direction
+    if (game.pendingDirection) {
+      for (let k = 1; k <= 8; k++) {
+        const tx = game.px + DIR_OFF[k][0];
+        const ty = game.py + DIR_OFF[k][1];
+        if (tx < 0 || tx >= MAXX || ty < 0 || ty >= MAXY) continue;
+        const iso = gridToIso(tx, ty);
+        const pulse = 0.35 + 0.25 * Math.sin(this.time * 8);
+        drawIsoDiamond(ctx, iso.x, iso.y, HALF_W * 0.65, HALF_H * 0.65, `rgba(168,85,247,${pulse.toFixed(2)})`, '#e879f9', 1.6);
+      }
+    }
+
+    // Pass 4: VFX (AoE rings, projectiles, particles, floating damage numbers)
+    for (const ring of this.aoeRings) {
+      const iso = gridToIso(ring.x, ring.y);
+      const r = 18 + ring.progress * 78;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - ring.progress);
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(iso.x, iso.y, r, r * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const proj of this.projectiles) {
+      if (proj.path.length < 2) continue;
+      const idx = Math.min(proj.path.length - 1, proj.progress * (proj.path.length - 1));
+      const i0 = Math.floor(idx);
+      const i1 = Math.min(proj.path.length - 1, i0 + 1);
+      const frac = idx - i0;
+      const a = gridToIso(proj.path[i0].x, proj.path[i0].y);
+      const b = gridToIso(proj.path[i1].x, proj.path[i1].y);
+      const px = a.x + (b.x - a.x) * frac;
+      const py = a.y + (b.y - a.y) * frac - 16;
+
+      ctx.save();
+      ctx.shadowColor = proj.color;
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = proj.color;
+      ctx.beginPath();
+      ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(px, py, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const p of this.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.wx, p.wy, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const ft of this.floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, (ft.life / ft.maxLife) * 1.4));
+      ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.lineWidth = 3;
+      ctx.strokeText(ft.text, ft.wx, ft.wy);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.wx, ft.wy);
+      ctx.restore();
+    }
+
+    ctx.restore(); // end camera transform
+
+    // Warm flickering torchlight vignette in dungeon & volcano
+    if (biome !== 'town') {
+      const flicker = Math.sin(this.time * 9) * 8 + Math.cos(this.time * 14) * 5;
+      const vig = ctx.createRadialGradient(w / 2, h / 2, 95 + flicker, w / 2, h / 2, Math.max(w, h) * 0.62);
+      vig.addColorStop(0, biome === 'volcano' ? 'rgba(251,146,60,0.06)' : 'rgba(253,224,71,0.05)');
+      vig.addColorStop(0.55, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(3,5,12,0.72)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Dramatic crimson vignette as the hero collapses
+    if (this.playerAnim.deathAmt > 0) {
+      const d = this.playerAnim.deathAmt;
+      const dv = ctx.createRadialGradient(w / 2, h / 2, 60, w / 2, h / 2, Math.max(w, h) * 0.68);
+      dv.addColorStop(0, 'rgba(0,0,0,0)');
+      dv.addColorStop(1, `rgba(127, 29, 29, ${(0.55 * d).toFixed(2)})`);
+      ctx.fillStyle = dv;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Hover tooltip in screen space
+    if (this.hoveredTile) {
+      const { x: hx, y: hy } = this.hoveredTile;
+      const hoverKey = `${hx},${hy}`;
+      if (hoverKey !== this._lastHoverKey) {
+        this._lastHoverKey = hoverKey;
+        this.hoverChangedAt = this.time;
+      }
+      if (hx >= 0 && hx < MAXX && hy >= 0 && hy < MAXY && (lv.know[hx][hy] || game.wizard)) {
+        const label = this.describeTile(game, hx, hy);
+        if (label) {
+          const isCompact = w <= 768 || h <= 540;
+          const age = this.time - this.hoverChangedAt;
+          const tooltipAlpha = !isCompact ? 1 : age < 3.0 ? 1 : Math.max(0, 1 - (age - 3.0) / 0.45);
+          if (tooltipAlpha > 0) {
+            ctx.save();
+            ctx.globalAlpha = tooltipAlpha;
+            ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+            const tw = Math.min(w - 24, ctx.measureText(label).width + 18);
+            const bx = Math.min(w - tw - 12, Math.max(12, w / 2 - tw / 2));
+            let by = 14;
+            if (isCompact) {
+              const topLeftRect = this.topLeftHudEl?.getBoundingClientRect();
+              const topRightRect = this.topRightHudEl?.getBoundingClientRect();
+              const hitsTopLeft = topLeftRect && topLeftRect.height > 0 && bx < topLeftRect.right + 8 && (bx + tw) > topLeftRect.left - 8;
+              const hitsTopRight = topRightRect && topRightRect.height > 0 && bx < topRightRect.right + 8 && (bx + tw) > topRightRect.left - 8;
+              if (hitsTopLeft || hitsTopRight) {
+                by = Math.round(Math.max(hitsTopLeft ? topLeftRect.bottom : 0, hitsTopRight ? topRightRect.bottom : 0) + 8);
+              }
+            }
+            ctx.fillStyle = 'rgba(10, 15, 28, 0.86)';
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, tw, 24, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#f8fafc';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, bx + tw / 2, by + 12, tw - 14);
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    ctx.restore();
+
+    // Render minimap
+    this.renderMinimap(game);
+  }
+
+  describeTile(game, x, y) {
+    const lv = game.currentLevel;
+    const m = lv.mon[x][y];
+    if (m) {
+      if (m === MON_ID.INVISIBLESTALKER && game.timers.seeInvis <= 0 && !game.wizard) {
+        // hidden
+      } else if (m >= MON_ID.DEMONLORD && !game.passives.eyeOfLarn && !game.wizard) {
+        // hidden
+      } else {
+        const mon = MONSTERS[m];
+        return `${mon.name} (HP ${lv.hitp[x][y]}/${mon.hp} · LV ${mon.lv})`;
+      }
+    }
+    if (game.level === 1 && x === 33 && y === MAXY - 1) {
+      return 'Dungeon Exit — Ascend to Town';
+    }
+    const it = lv.item[x][y];
+    if (!it || it === OBJ.OIVTRAPDOOR || it === OBJ.OIVDARTRAP || it === OBJ.OTRAPARROWIV || it === OBJ.OIVTELETRAP) {
+      return '';
+    }
+    if (it === OBJ.OWALL) return 'Stone Wall';
+    return game.itemLabel(it, lv.iarg[x][y]);
+  }
+
+  renderMinimap(game) {
+    const ctx = this.minimapCtx;
+    const lv = game.currentLevel;
+    if (!ctx || !lv) return;
+
+    const cw = this.minimapCanvas.width;
+    const ch = this.minimapCanvas.height;
+    ctx.fillStyle = '#070b14';
+    ctx.fillRect(0, 0, cw, ch);
+
+    const sx = cw / MAXX;
+    const sy = ch / MAXY;
+
+    for (let y = 0; y < MAXY; y++) {
+      for (let x = 0; x < MAXX; x++) {
+        if (!lv.know[x][y] && !game.wizard) continue;
+        const it = lv.item[x][y];
+        const m = lv.mon[x][y];
+
+        if (it === OBJ.OWALL) {
+          ctx.fillStyle = game.level > DBOTTOM ? '#5c2424' : '#475569';
+        } else {
+          ctx.fillStyle = game.level === 0 ? (lv.ground[x][y] === 1 ? '#57534e' : '#1e3a2f') : '#1e293b';
+        }
+        ctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
+
+        if (game.level === 1 && x === 33 && y === MAXY - 1) {
+          ctx.fillStyle = '#86efac';
+          ctx.fillRect(x * sx - 0.5, y * sy - 0.5, Math.ceil(sx) + 2, Math.ceil(sy) + 2);
+        } else if (it === OBJ.OSTAIRSDOWN || it === OBJ.OSTAIRSUP || it === OBJ.OENTRANCE || it === OBJ.OVOLDOWN || it === OBJ.OVOLUP) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(x * sx, y * sy, Math.ceil(sx) + 1, Math.ceil(sy) + 1);
+        } else if (it === OBJ.OHOME || it === OBJ.ODNDSTORE || it === OBJ.OBANK || it === OBJ.OBANK2 || it === OBJ.OSCHOOL || it === OBJ.OTRADEPOST || it === OBJ.OLRS) {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(x * sx, y * sy, Math.ceil(sx) + 1, Math.ceil(sy) + 1);
+        } else if (it === OBJ.OALTAR || it === OBJ.OFOUNTAIN || it === OBJ.OTHRONE || it === OBJ.OCHEST) {
+          ctx.fillStyle = '#c084fc';
+          ctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
+        } else if (it !== 0 && it !== OBJ.OWALL && it !== OBJ.OOPENDOOR && it !== OBJ.OCLOSEDDOOR) {
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
+        }
+
+        if (m) {
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(x * sx, y * sy, Math.ceil(sx) + 0.5, Math.ceil(sy) + 0.5);
+        }
+      }
+    }
+
+    // Player pulsing green beacon
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(game.px * sx - 1, game.py * sy - 1, sx + 2, sy + 2);
+  }
+}
