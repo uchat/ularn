@@ -416,7 +416,7 @@ export class UlarnGame {
     if (emitChange) {
       this.emit('levelChange', { fromLevel: prevLev, toLevel: lev });
       this.emit('sfx', { name: 'stairs' });
-      this.addLog(`Entered ${LEVEL_NAMES[lev]}.`, 'info');
+      this.addLog(`Entered ${this.stats.teleFlag ? 'an unknown floor' : LEVEL_NAMES[lev]}.`, 'info');
     }
   }
 
@@ -815,7 +815,7 @@ export class UlarnGame {
       case OBJ.OBANK2:
         if (this.nearByMonst()) return;
         this.setPrompt(it === OBJ.OBANK ? 'First National Bank of Ularn' : '8th-Level Bank Branch', 'Deposit gold, earn interest, and appraise gemstones.', [
-          { key: 'g', label: 'Go Inside', action: () => { this.accrueBankInterest(); this.pendingModal = 'bank'; } },
+          { key: 'g', label: 'Go Inside', action: () => { if (this.level === 8) this.stats.teleFlag = false; this.accrueBankInterest(); this.pendingModal = 'bank'; } },
           { key: 'i', label: 'Leave', action: () => {} },
         ]);
         return;
@@ -3225,7 +3225,7 @@ export class UlarnGame {
       this.pendingModal = null;
       this.pendingDirection = null;
       this.log = [];
-      this.addLog(`Restored saved adventure of ${this.playerName} on ${LEVEL_NAMES[this.level]}.`, 'important');
+      this.addLog(`Restored saved adventure of ${this.playerName} on ${this.stats.teleFlag ? 'an unknown floor' : LEVEL_NAMES[this.level]}.`, 'important');
       return true;
     } catch {
       return false;

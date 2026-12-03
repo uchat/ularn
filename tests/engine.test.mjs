@@ -227,3 +227,58 @@ test('Casual balance improves hit floor, tames lemmings, speeds regen, avoids in
     globalThis.localStorage = prevStorage;
   }
 });
+
+test('teleFlag hides floor names in enterLevel/loadGame logs and clears in Town or Dungeon 8 bank branch', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'Teleported', 0);
+
+  // 1. Entering a dungeon floor with teleFlag active hides floor number in log
+  g.stats.teleFlag = true;
+  g.log = [];
+  g.enterLevel(5, 20, 8, true);
+  assert.equal(g.stats.teleFlag, true);
+  assert.ok(g.log.some((entry) => entry.text === 'Entered an unknown floor.'));
+  assert.ok(!g.log.some((entry) => entry.text.includes('Dungeon 5')));
+
+  // 2. Saving and restoring with teleFlag active does not leak the floor name
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    assert.equal(g.saveGame(), true);
+    const reloaded = new UlarnGame();
+    assert.equal(reloaded.loadGame(), true);
+    assert.equal(reloaded.stats.teleFlag, true);
+    assert.ok(reloaded.log.some((entry) => entry.text.includes('on an unknown floor.')));
+    assert.ok(!reloaded.log.some((entry) => entry.text.includes('Dungeon 5')));
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+
+  // 3. Visiting 8th-Level Bank Branch clears teleFlag
+  g.enterLevel(8, 20, 8, true);
+  assert.equal(g.stats.teleFlag, true);
+  const lv8 = g.currentLevel;
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      lv8.mon[g.px + dx][g.py + dy] = 0;
+    }
+  }
+  lv8.item[g.px][g.py] = OBJ.OBANK2;
+  g.lookForObject();
+  const goInside = g.pendingPrompt?.options?.find((opt) => opt.key === 'g');
+  assert.ok(goInside, 'Bank branch prompt should offer Go Inside');
+  goInside.action();
+  assert.equal(g.stats.teleFlag, false);
+
+  // 4. Returning to Town clears teleFlag and logs Town (H)
+  g.stats.teleFlag = true;
+  g.log = [];
+  g.enterLevel(0, 20, 7, true);
+  assert.equal(g.stats.teleFlag, false);
+  assert.ok(g.log.some((entry) => entry.text === 'Entered Town (H).'));
+});
