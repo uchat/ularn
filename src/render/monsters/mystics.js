@@ -111,19 +111,19 @@ export function drawWaterLord(ctx, { mon, col, time }) {
 
   // Base foam ring + spinning swirl arc
   ctx.save();
-  ctx.strokeStyle = '#bae6fd';
-  ctx.globalAlpha = 0.65;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(0, -1, 14, 5.5, 0, 0, Math.PI * 2);
-  ctx.stroke();
+  // ctx.strokeStyle = '#bae6fd';
+  // ctx.globalAlpha = 0.65;
+  // ctx.lineWidth = 2;
+  // ctx.beginPath();
+  // ctx.ellipse(0, -1, 14, 5.5, 0, 0, Math.PI * 2);
+  // ctx.stroke();
 
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = '#e0f2fe';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.ellipse(0, -1, 10, 4, 0, time * 4.5, time * 4.5 + 2.4);
-  ctx.stroke();
+  // ctx.globalAlpha = 1;
+  // ctx.strokeStyle = '#e0f2fe';
+  // ctx.lineWidth = 1.8;
+  // ctx.beginPath();
+  // ctx.ellipse(0, -1, 10, 4, 0, time * 4.5, time * 4.5 + 2.4);
+  // ctx.stroke();
 
   // Tapered waterspout torso & rounded head
   ctx.fillStyle = col;
