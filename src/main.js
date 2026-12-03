@@ -6,6 +6,7 @@ import { UIController } from './ui/hud.js';
 import { showBuildingGallery } from './ui/buildingGallery.js';
 import { showMonsterGallery } from './ui/monsterGallery.js';
 import { showFixtureGallery } from './ui/fixtureGallery.js';
+import { showItemGallery } from './ui/itemGallery.js';
 import { sound } from './audio.js';
 import { MAXX, MAXY } from './engine/constants.js';
 
@@ -45,7 +46,12 @@ globalThis.show_fixtures = function show_fixtures() {
   return showFixtureGallery();
 };
 
-console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters(), show_fixtures().');
+/** Open a scrollable modal gallery displaying all collectible floor item designs. */
+globalThis.show_items = function show_items() {
+  return showItemGallery();
+};
+
+console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters(), show_fixtures(), show_items().');
 
 let walkQueue = [];
 let walkStepTimer = 0;

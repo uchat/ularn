@@ -63,6 +63,209 @@ export function drawLarnEye(ctx, cx, cy, time) {
   drawBuildingSign(ctx, cx, cy - 24, 'EYE OF LARN', 'rgba(12,74,110,0.9)', '#bae6fd');
 }
 
+export function drawDrug(ctx, cx, cy, obj, time) {
+  const bob = Math.sin(time * 3.5 + obj) * 1.6;
+  const by = cy - 8 + bob;
+  const isPouch = obj === OBJ.OHASH || obj === OBJ.OSHROOMS;
+
+  ctx.save();
+
+  // Soft ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 7.5, 3.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const traceBag = () => {
+    ctx.beginPath();
+    ctx.moveTo(cx - 5.5, by + 4.5);
+    ctx.quadraticCurveTo(cx - 7, by + 1, cx - 4.2, by - 4.5);
+    ctx.lineTo(cx - 5.5, by - 8.2);
+    ctx.lineTo(cx + 5.5, by - 8.2);
+    ctx.lineTo(cx + 4.2, by - 4.5);
+    ctx.quadraticCurveTo(cx + 7, by + 1, cx + 5.5, by + 4.5);
+    ctx.quadraticCurveTo(cx, by + 6.5, cx - 5.5, by + 4.5);
+    ctx.closePath();
+  };
+
+  if (isPouch) {
+    // Tied cloth pouch for Monster Hash & Trippy Shrooms
+    traceBag();
+    ctx.fillStyle = obj === OBJ.OHASH ? '#a98467' : '#c29b6c';
+    ctx.fill();
+    ctx.strokeStyle = '#5c3317';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    if (obj === OBJ.OHASH) {
+      // Dark green/brown herb chunks peeking at pouch mouth
+      for (const [hx, hy, col] of [[-2, -6.5, '#15803d'], [1.8, -6.8, '#166534'], [0, -7.8, '#4d7c0f']]) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(cx + hx, by + hy, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Tiny spotted red-and-white toadstool cap poking out the top
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(cx - 1.2, by - 9.2, 2.4, 3.2);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.ellipse(cx, by - 9.5, 4.4, 2.7, 0, Math.PI, 0, false);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - 2.1, by - 11.2, 1.2, 1.2);
+      ctx.fillRect(cx + 0.9, by - 10.7, 1.1, 1.1);
+    }
+
+    // Twine tie at neck
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 4.2, by - 4.5);
+    ctx.lineTo(cx + 4.2, by - 4.5);
+    ctx.stroke();
+  } else {
+    // Translucent baggie for Speed, Acid & Coke
+    traceBag();
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.28)';
+    ctx.fill();
+
+    if (obj === OBJ.OSPEED) {
+      // Tiny red & yellow capsules inside
+      for (const [px, py, c1, c2] of [
+        [-2.4, 1.2, '#ef4444', '#facc15'],
+        [2.2, 1.8, '#facc15', '#ef4444'],
+        [0, -1.6, '#ef4444', '#fef08a'],
+      ]) {
+        ctx.fillStyle = c1;
+        ctx.fillRect(cx + px - 1.8, by + py - 0.9, 1.8, 1.8);
+        ctx.fillStyle = c2;
+        ctx.fillRect(cx + px, by + py - 0.9, 1.8, 1.8);
+      }
+    } else if (obj === OBJ.OACID) {
+      // 2x2 psychedelic blotter grid inside
+      const blotter = [
+        [-2.8, -2.4, '#ec4899'],
+        [0.3, -2.4, '#22d3ee'],
+        [-2.8, 0.7, '#facc15'],
+        [0.3, 0.7, '#4ade80'],
+      ];
+      for (const [bx, byOff, col] of blotter) {
+        ctx.fillStyle = col;
+        ctx.fillRect(cx + bx, by + byOff, 2.6, 2.6);
+      }
+    } else {
+      // Cool Coke: bright white powder mound + tiny sparkle glint
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(cx - 4.8, by + 4.0);
+      ctx.quadraticCurveTo(cx, by - 2.5, cx + 4.8, by + 4.0);
+      ctx.quadraticCurveTo(cx, by + 5.5, cx - 4.8, by + 4.0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(cx - 1.5, by + 1.2, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Glossy baggie outline & pinched top seal
+    traceBag();
+    ctx.strokeStyle = 'rgba(241, 245, 249, 0.75)';
+    ctx.lineWidth = 1.05;
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.8)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(cx - 4.0, by - 4.5);
+    ctx.lineTo(cx + 4.0, by - 4.5);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+export function drawLanceOfDeath(ctx, cx, cy, time) {
+  const bob = Math.sin(time * 3.8) * 2;
+  const glow = 8 + Math.sin(time * 4) * 3;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 9, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.translate(cx, cy - 11 + bob);
+  ctx.rotate(-0.68);
+  ctx.shadowColor = '#dc2626';
+  ctx.shadowBlur = glow;
+
+  // Short dark grip & gold pommel
+  ctx.fillStyle = '#451a03';
+  ctx.fillRect(-1.3, 4, 2.6, 6.5);
+  ctx.fillStyle = '#ca8a04';
+  ctx.beginPath();
+  ctx.arc(0, 11, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Long sharply tapered blackened-steel conical lance (left lit, right shaded)
+  ctx.fillStyle = '#334155';
+  ctx.beginPath();
+  ctx.moveTo(0, -17);
+  ctx.lineTo(-4.2, 1.5);
+  ctx.lineTo(0, 1.5);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.moveTo(0, -17);
+  ctx.lineTo(4.2, 1.5);
+  ctx.lineTo(0, 1.5);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(-4.2, 1.5);
+  ctx.lineTo(0, -17);
+  ctx.lineTo(4.2, 1.5);
+  ctx.stroke();
+
+  // Thin glowing crimson centerline & tip
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(0, 1);
+  ctx.lineTo(0, -15.5);
+  ctx.stroke();
+
+  ctx.fillStyle = '#f87171';
+  ctx.beginPath();
+  ctx.arc(0, -16.5, 1.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Flared crimson-and-gold vamplate handguard
+  ctx.fillStyle = '#991b1b';
+  ctx.strokeStyle = '#eab308';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(-5.5, 1.5);
+  ctx.lineTo(5.5, 1.5);
+  ctx.lineTo(2.6, 4.6);
+  ctx.lineTo(-2.6, 4.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 export function drawFallbackItem(ctx, cx, cy, obj, time) {
   const bob = Math.sin(time * 3.5 + obj) * 2;
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
@@ -88,7 +291,7 @@ export function drawFallbackItem(ctx, cx, cy, obj, time) {
     ctx.save();
     ctx.translate(cx, cy - 9 + bob);
     ctx.rotate(-0.6);
-    ctx.fillStyle = obj === OBJ.OSWORD || obj === OBJ.OLANCE || obj === OBJ.OSLAYER ? '#fde047' : '#cbd5e1';
+    ctx.fillStyle = obj === OBJ.OSWORD || obj === OBJ.OSLAYER ? '#fde047' : '#cbd5e1';
     ctx.fillRect(-2, -11, 4, 15);
     ctx.fillStyle = '#b45309';
     ctx.fillRect(-5, 2, 10, 3);

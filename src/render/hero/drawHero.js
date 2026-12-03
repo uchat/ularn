@@ -277,11 +277,77 @@ export function drawHero(ctx, sx, sy, opts) {
 
   if (wieldObj) {
     ctx.translate(4, 8);
-    if (wieldObj === OBJ.OLANCE || wieldObj === OBJ.OSPEAR || wieldObj === OBJ.OPSTAFF) {
-      ctx.strokeStyle = wieldObj === OBJ.OLANCE ? '#facc15' : '#92400e';
+    if (wieldObj === OBJ.OLANCE) {
+      ctx.save();
+      ctx.rotate(0.76);
+      ctx.shadowColor = '#dc2626';
+      ctx.shadowBlur = 5;
+
+      // Short dark grip & gold pommel behind hand
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(-1.2, -1, 2.4, 5.5);
+      ctx.fillStyle = '#ca8a04';
+      ctx.beginPath();
+      ctx.arc(0, 5.2, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tapered blackened-steel conical lance (left lit, right shaded)
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(0, -23);
+      ctx.lineTo(-3.5, -4);
+      ctx.lineTo(0, -4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.moveTo(0, -23);
+      ctx.lineTo(3.5, -4);
+      ctx.lineTo(0, -4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-3.5, -4);
+      ctx.lineTo(0, -23);
+      ctx.lineTo(3.5, -4);
+      ctx.stroke();
+
+      // Thin glowing crimson centerline & tip
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(0, -4.5);
+      ctx.lineTo(0, -21.5);
+      ctx.stroke();
+
+      ctx.fillStyle = '#f87171';
+      ctx.beginPath();
+      ctx.arc(0, -22.5, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Flared crimson-and-gold vamplate handguard
+      ctx.fillStyle = '#991b1b';
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(-4.6, -4);
+      ctx.lineTo(4.6, -4);
+      ctx.lineTo(2.2, -1);
+      ctx.lineTo(-2.2, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    } else if (wieldObj === OBJ.OSPEAR || wieldObj === OBJ.OPSTAFF) {
+      ctx.strokeStyle = '#92400e';
       ctx.lineWidth = 2.6;
       ctx.beginPath(); ctx.moveTo(-4, 6); ctx.lineTo(14, -14); ctx.stroke();
-      ctx.fillStyle = wieldObj === OBJ.OLANCE ? '#ef4444' : '#e2e8f0';
+      ctx.fillStyle = '#e2e8f0';
       ctx.beginPath(); ctx.arc(15, -15, 3.2, 0, Math.PI * 2); ctx.fill();
     } else if (wieldObj === OBJ.OBATTLEAXE || wieldObj === OBJ.OHAMMER) {
       ctx.strokeStyle = '#78350f';

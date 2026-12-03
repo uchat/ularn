@@ -34,6 +34,8 @@ import {
   drawBook,
   drawCookie,
   drawLarnEye,
+  drawDrug,
+  drawLanceOfDeath,
   drawFallbackItem,
 } from './items.js';
 
@@ -81,6 +83,12 @@ const OBJ_RENDERERS = {
   [OBJ.OBOOK]: (ctx, cx, cy, { time }) => drawBook(ctx, cx, cy, time),
   [OBJ.OCOOKIE]: (ctx, cx, cy) => drawCookie(ctx, cx, cy),
   [OBJ.OLARNEYE]: (ctx, cx, cy, { time }) => drawLarnEye(ctx, cx, cy, time),
+  [OBJ.OSPEED]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
+  [OBJ.OACID]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
+  [OBJ.OHASH]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
+  [OBJ.OSHROOMS]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
+  [OBJ.OCOKE]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
+  [OBJ.OLANCE]: (ctx, cx, cy, { time }) => drawLanceOfDeath(ctx, cx, cy, time),
 };
 
 export function drawPropOrBuilding(ctx, cx, cy, obj, arg, time, biome, opts = {}) {
