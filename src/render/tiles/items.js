@@ -266,6 +266,33 @@ export function drawLanceOfDeath(ctx, cx, cy, time) {
   ctx.restore();
 }
 
+export function drawOrb(ctx, cx, cy, obj, time) {
+  const isDragon = obj === OBJ.OORBOFDRAGON;
+  const bob = Math.sin(time * 3.5 + obj) * 2;
+  const oy = cy - 9 + bob;
+  const r = 6.5;
+
+  ctx.save();
+
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 7.5, 3.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = isDragon ? '#ef4444' : '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(cx, oy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = isDragon ? '#fbbf24' : '#facc15';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(cx, oy, r + 1.8, 2.3, -0.35, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 export function drawFallbackItem(ctx, cx, cy, obj, time) {
   const bob = Math.sin(time * 3.5 + obj) * 2;
   ctx.fillStyle = 'rgba(0,0,0,0.32)';

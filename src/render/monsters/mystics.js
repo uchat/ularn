@@ -49,111 +49,40 @@ function traceRoundedPoly(ctx, pts, t = 0.26) {
 }
 
 export function drawGelatinousCube(ctx, { col, walkPhase, time }) {
-  const jiggle = Math.sin(time * 5 + walkPhase) * 1.2;
-  const hw = 13.5 + jiggle * 0.5;
-  const hh = 6.8 + jiggle * 0.24;
-  const h = 20.5 - jiggle * 0.7;
-  const baseY = 2;
+  const squish = Math.sin(time * 5 + walkPhase) * 1.4;
+  const hw = 12 + squish * 0.5;
+  const hh = 6 + squish * 0.25;
+  const h = 16 - squish * 0.7;
+  const baseY = 1;
 
   ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
 
-  // Soft sagging jelly base skirt where the ooze rests on the floor
-  ctx.globalAlpha = 0.26;
+  traceRoundedPoly(ctx, [
+    [0, baseY - hh - h],
+    [hw, baseY - h],
+    [hw, baseY],
+    [0, baseY + hh],
+    [-hw, baseY],
+    [-hw, baseY - h],
+  ], 0.22);
   ctx.fillStyle = col;
-  ctx.beginPath();
-  ctx.ellipse(0, baseY + 1.2, hw + 2.5, hh + 2.2, 0, 0, Math.PI * 2);
+  ctx.globalAlpha = 0.82;
   ctx.fill();
 
-  // Submerged debris inside the cloudy jelly (tiny bone, gold coins, air bubbles)
-  ctx.globalAlpha = 0.78;
-  const floatOff = Math.sin(time * 3 + walkPhase) * 1.2;
-
-  // Tiny bone
-  ctx.save();
-  ctx.translate(-3.2, baseY - 10.5 + floatOff);
-  ctx.rotate(-0.45);
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(-3.8, -1, 7.6, 2);
-  ctx.beginPath();
-  ctx.arc(-3.8, -0.8, 1.25, 0, Math.PI * 2);
-  ctx.arc(-3.8, 0.8, 1.25, 0, Math.PI * 2);
-  ctx.arc(3.8, -0.8, 1.25, 0, Math.PI * 2);
-  ctx.arc(3.8, 0.8, 1.25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Two trapped gold coins
-  ctx.fillStyle = '#facc15';
-  ctx.strokeStyle = '#a16207';
-  ctx.lineWidth = 0.6;
-  for (const [gx, gy] of [[4.2, baseY - 7.2 - floatOff * 0.7], [1.5, baseY - 14.8 + floatOff * 0.5]]) {
-    ctx.beginPath();
-    ctx.ellipse(gx, gy, 2.1, 1.4, 0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Small suspended air bubbles
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-  for (const [bx, by, br] of [
-    [-4.8, baseY - 16.5 - floatOff * 0.5, 1.2],
-    [5.2, baseY - 12.5 + floatOff * 0.6, 1.0],
-    [-1, baseY - 6 - floatOff * 0.4, 1.35],
-    [2.8, baseY - 18.2 + floatOff * 0.4, 0.9],
-  ]) {
-    ctx.beginPath();
-    ctx.arc(bx, by, br, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Outer rounded jelly-cube body
-  const outerPts = [
-    [0, baseY - hh - h - 1.2],
-    [hw + 0.8, baseY - h],
-    [hw + 1.2, baseY - 0.5],
-    [0, baseY + hh + 0.8],
-    [-hw - 1.2, baseY - 0.5],
-    [-hw - 0.8, baseY - h],
-  ];
-  traceRoundedPoly(ctx, outerPts, 0.30);
-  ctx.globalAlpha = 0.38;
-  ctx.fillStyle = col;
-  ctx.fill();
-
-  // Soft pillowy translucent face highlights (left, right, top)
-  const drawSoftFace = (pts, alpha) => {
-    traceRoundedPoly(ctx, pts, 0.28);
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = col;
-    ctx.fill();
-  };
-
-  drawSoftFace([[-hw, baseY], [0, baseY + hh], [0, baseY + hh - h], [-hw, baseY - h]], 0.34);
-  drawSoftFace([[hw, baseY], [0, baseY + hh], [0, baseY + hh - h], [hw, baseY - h]], 0.24);
-  drawSoftFace([[0, baseY - hh - h], [hw, baseY - h], [0, baseY + hh - h], [-hw, baseY - h]], 0.40);
-
-  // Subtle low-contrast rounded jelly rim (no sharp wireframe)
-  traceRoundedPoly(ctx, outerPts, 0.30);
+  traceRoundedPoly(ctx, [
+    [0, baseY - hh - h],
+    [hw, baseY - h],
+    [0, baseY + hh - h],
+    [-hw, baseY - h],
+  ], 0.22);
   ctx.globalAlpha = 1;
-  ctx.strokeStyle = 'rgba(204, 251, 241, 0.32)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fill();
 
-  // Two soft curved glossy Jell-O highlights
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
-  ctx.lineWidth = 2.0;
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.beginPath();
-  ctx.moveTo(-hw + 3.8, baseY - h + 4.2);
-  ctx.quadraticCurveTo(-hw + 2.6, baseY - h * 0.5, -hw + 4.2, baseY - 4.2);
-  ctx.stroke();
-
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(-4.5, baseY - hh - h + 3.2);
-  ctx.quadraticCurveTo(0, baseY - hh - h + 1.8, 4.5, baseY - hh - h + 3.2);
-  ctx.stroke();
+  ctx.arc(-4, baseY - h + 3, 2.2, 0, Math.PI * 2);
+  ctx.fill();
 
   ctx.restore();
 }

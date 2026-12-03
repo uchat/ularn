@@ -137,6 +137,19 @@ When running in the browser (`src/main.js`), the following globals are available
 
 ---
 
+## Art Style Guidelines
+
+Original Ularn was a text-based roguelike where single ASCII characters represented everything in the dungeon. Keep the web port's graphics true to that spirit — **simple, lightweight, and charmingly flimsy** rather than ornate or photorealistic:
+
+1. **Few shapes, flat colors**: Construct sprites and floor items from a handful of basic Canvas 2D primitives (`arc`, `ellipse`, `fillRect`, `roundRect`, simple polygons) using solid flat fills and a soft ground shadow (`rgba(0,0,0,0.32)`).
+2. **Avoid visual clutter**: Skip heavy gradients, `shadowBlur` glows, and bright specular highlights on ordinary items and dungeon props (reserve subtle glows only for truly special effects like The Eye of Larn, spells, or lava).
+3. **Clear silhouettes & color coding**: Differentiate related items with an unmistakable simple silhouette and distinct flat colors (e.g., `drawPotion`, `drawOrb`, `drawDrug` in `src/render/tiles/items.js`).
+4. **Muted dungeon palette**: Keep dungeon fixtures (statues, altars, mirrors, stairs) toned down rather than overly bright so they sit naturally on dark stone tiles.
+5. **Respect 2:1 isometric geometry**: Align architectural elements (doors, stairs, portals, windows, wall lanterns) along the 2:1 isometric axes so steps, openings, and heights read cleanly.
+6. **Review in the debug galleries**: Check new or updated designs side-by-side against existing art using `show_building()`, `show_monsters()`, `show_fixtures()`, and `show_items()` in the browser console.
+
+---
+
 ## Guidelines for Continuing Work
 
 1. **No bundler**: Keep all imports browser-compatible ES modules with explicit `.js` extensions and relative paths.

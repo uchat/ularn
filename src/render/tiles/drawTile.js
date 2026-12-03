@@ -36,6 +36,7 @@ import {
   drawLarnEye,
   drawDrug,
   drawLanceOfDeath,
+  drawOrb,
   drawFallbackItem,
 } from './items.js';
 
@@ -89,6 +90,8 @@ const OBJ_RENDERERS = {
   [OBJ.OSHROOMS]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
   [OBJ.OCOKE]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
   [OBJ.OLANCE]: (ctx, cx, cy, { time }) => drawLanceOfDeath(ctx, cx, cy, time),
+  [OBJ.OORB]: (ctx, cx, cy, { obj, time }) => drawOrb(ctx, cx, cy, obj, time),
+  [OBJ.OORBOFDRAGON]: (ctx, cx, cy, { obj, time }) => drawOrb(ctx, cx, cy, obj, time),
 };
 
 export function drawPropOrBuilding(ctx, cx, cy, obj, arg, time, biome, opts = {}) {
