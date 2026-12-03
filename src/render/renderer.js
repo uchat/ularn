@@ -39,6 +39,7 @@ export class IsoRenderer {
     // Smooth walking animation state for monsters keyed by current tile `${x},${y}`
     this.monAnims = new Map();
     this.particles = [];
+    this.explosions = [];
     this.projectiles = [];
     this.aoeRings = [];
     this.floatingTexts = [];
@@ -165,6 +166,7 @@ export class IsoRenderer {
       if (ev.type === 'levelChange') {
         this.snapCameraToPlayer(game);
         this.particles = [];
+        this.explosions = [];
         this.projectiles = [];
         this.aoeRings = [];
         this.wallAnim.fill(0);
@@ -238,6 +240,10 @@ export class IsoRenderer {
         this.projectiles.push({ path: ev.path, color: ev.color, progress: 0 });
       } else if (ev.type === 'aoe') {
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
+      } else if (ev.type === 'chestExplosion') {
+        this.shakeAmt = Math.max(this.shakeAmt, 7);
+        this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.noxious ? '#84cc16' : '#f97316', progress: 0 });
+        this.spawnChestExplosion(ev.x, ev.y, Boolean(ev.noxious));
       } else if (ev.type === 'floatingText') {
         const iso = gridToIso(ev.x, ev.y);
         this.floatingTexts.push({
@@ -282,6 +288,65 @@ export class IsoRenderer {
         color,
         life: 0.35 + Math.random() * 0.25,
         maxLife: 0.6,
+      });
+    }
+  }
+
+  spawnChestExplosion(gx, gy, noxious = false) {
+    const iso = gridToIso(gx, gy);
+    this.explosions.push({
+      wx: iso.x,
+      wy: iso.y - 12,
+      progress: 0,
+      duration: 0.42,
+      noxious,
+    });
+
+    // Billowing smoke / toxic cloud puffs that expand and fade out smoothly
+    const cloudRgb = noxious
+      ? ['132, 204, 22', '101, 163, 13', '71, 85, 105', '51, 65, 85']
+      : ['120, 113, 108', '87, 83, 78', '234, 88, 12', '68, 64, 60'];
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = Math.random() * 10;
+      const spd = 8 + Math.random() * 22;
+      const life = 1.1 + Math.random() * 0.65;
+      this.particles.push({
+        wx: iso.x + Math.cos(a) * dist,
+        wy: iso.y - 10 + Math.sin(a) * dist * 0.5,
+        vx: Math.cos(a) * spd,
+        vy: -14 - Math.random() * 14 + Math.sin(a) * spd * 0.35,
+        gravity: -6,
+        drag: 2.2,
+        size: 7 + Math.random() * 6,
+        grow: 10 + Math.random() * 6,
+        soft: true,
+        alpha: 0.65,
+        rgb: cloudRgb[i % cloudRgb.length],
+        color: '#78716c',
+        life,
+        maxLife: life,
+      });
+    }
+
+    // Fast sparks & wooden splinters bursting outward
+    const sparkCols = noxious
+      ? ['#bef264', '#84cc16', '#b45309']
+      : ['#fef08a', '#fb923c', '#b45309'];
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 35 + Math.random() * 75;
+      const life = 0.35 + Math.random() * 0.3;
+      this.particles.push({
+        wx: iso.x,
+        wy: iso.y - 10,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.6 - 28 - Math.random() * 22,
+        gravity: 110,
+        size: 1.8 + Math.random() * 2.0,
+        color: sparkCols[i % sparkCols.length],
+        life,
+        maxLife: life,
       });
     }
   }
@@ -371,14 +436,25 @@ export class IsoRenderer {
       }
     }
 
-    // Update particles, projectiles, AoE, floating text
+    // Update particles, explosions, projectiles, AoE, floating text
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.wx += p.vx * dt;
       p.wy += p.vy * dt;
-      p.vy += 45 * dt;
+      p.vy += (p.gravity ?? 45) * dt;
+      if (p.drag) {
+        const d = Math.max(0, 1 - p.drag * dt);
+        p.vx *= d;
+        p.vy *= d;
+      }
+      if (p.grow) p.size += p.grow * dt;
       p.life -= dt;
       if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.explosions.length - 1; i >= 0; i--) {
+      const ex = this.explosions[i];
+      ex.progress += dt / ex.duration;
+      if (ex.progress >= 1) this.explosions.splice(i, 1);
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       this.projectiles[i].progress += dt * 4.2;
@@ -677,7 +753,7 @@ export class IsoRenderer {
       }
     }
 
-    // Pass 4: VFX (AoE rings, projectiles, particles, floating damage numbers)
+    // Pass 4: VFX (AoE rings, explosion flashes, projectiles, particles, floating damage numbers)
     for (const ring of this.aoeRings) {
       const iso = gridToIso(ring.x, ring.y);
       const r = 18 + ring.progress * 78;
@@ -688,6 +764,22 @@ export class IsoRenderer {
       ctx.beginPath();
       ctx.ellipse(iso.x, iso.y, r, r * 0.5, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const ex of this.explosions) {
+      const r = 10 + ex.progress * 38;
+      const alpha = Math.max(0, 1 - ex.progress);
+      const grad = ctx.createRadialGradient(ex.wx, ex.wy, 1, ex.wx, ex.wy, r);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
+      grad.addColorStop(0.35, `rgba(254, 240, 138, ${(alpha * 0.9).toFixed(2)})`);
+      grad.addColorStop(0.7, ex.noxious ? `rgba(132, 204, 22, ${(alpha * 0.55).toFixed(2)})` : `rgba(249, 115, 22, ${(alpha * 0.6).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.save();
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ex.wx, ex.wy, r, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -718,8 +810,17 @@ export class IsoRenderer {
 
     for (const p of this.particles) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
+      const frac = Math.max(0, p.life / p.maxLife);
+      if (p.soft && p.rgb) {
+        ctx.globalAlpha = Math.pow(frac, 1.2) * (p.alpha ?? 0.65);
+        const grad = ctx.createRadialGradient(p.wx, p.wy, 0, p.wx, p.wy, p.size);
+        grad.addColorStop(0, `rgba(${p.rgb}, 1)`);
+        grad.addColorStop(1, `rgba(${p.rgb}, 0)`);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.globalAlpha = frac;
+        ctx.fillStyle = p.color;
+      }
       ctx.beginPath();
       ctx.arc(p.wx, p.wy, p.size, 0, Math.PI * 2);
       ctx.fill();

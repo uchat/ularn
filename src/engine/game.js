@@ -1295,6 +1295,7 @@ export class UlarnGame {
       this.dropGoldNear(rnd(110 * arg + 200));
       const items = rnd(4);
       for (let i = 0; i < items; i++) this.dropSomethingNear(this.px, this.py, arg + 2);
+      this.emit('chestExplosion', { x: this.px, y: this.py, dmg, noxious: trap === 3 });
       this.emit('sfx', { name: 'explosion' });
     } else {
       // Friendly twist: Ularn chests often yield loot even when opened cleanly, wait — authentic Ularn only opens on < 40 OR let's make 40-100 open safely with treasure too? Wait: in C moreobj.c line 233, if k>=40 it says "Nothing happens" (stuck lock, can retry!). Let's match C or say "The lock resists — try again."

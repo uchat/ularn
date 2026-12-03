@@ -314,3 +314,30 @@ test('closed doors cannot be picked up when standing on them or walking through 
   g.lookForObject();
   assert.equal(g.pendingPrompt, null);
 });
+
+test('exploding chest emits chestExplosion and explosion sfx events', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'ChestTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 100;
+  g.stats.hpMax = 100;
+
+  let exploded = false;
+  for (let attempt = 0; attempt < 40 && !exploded; attempt++) {
+    g.currentLevel.item[g.px][g.py] = OBJ.OCHEST;
+    g.currentLevel.iarg[g.px][g.py] = 2;
+    g.consumeEvents();
+    g.openChestOnFloor();
+    const events = g.consumeEvents();
+    const expEv = events.find((e) => e.type === 'chestExplosion');
+    if (expEv) {
+      exploded = true;
+      assert.equal(expEv.x, g.px);
+      assert.equal(expEv.y, g.py);
+      assert.equal(typeof expEv.dmg, 'number');
+      assert.equal(typeof expEv.noxious, 'boolean');
+      assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'explosion'));
+    }
+  }
+  assert.ok(exploded, 'Chest should explode within 40 attempts (40% chance each)');
+});
