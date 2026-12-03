@@ -96,6 +96,8 @@ web/
     │       ├── humanoids.js   # Humanoid monster sprites
     │       └── mystics.js     # Caster / undead / spirit sprites
     └── ui/
+        ├── buildingGallery.js # DevTools show_building() modal gallery
+        ├── monsterGallery.js  # DevTools show_monsters() scrollable modal gallery
         └── hud.js             # UIController: HUD bars, buffs, inventory, spells, shops, dialogs
 ```
 
@@ -125,6 +127,8 @@ Controlled by `game.balanceMode` (`'classic' | 'casual'`, exposed via `game.isCa
 When running in the browser (`src/main.js`), the following globals are available in DevTools:
 - `showStats()` — Prints and returns `game.getDiagnosticStats()` (currently `{ walkingSteps }`).
 - `clearStats()` — Resets diagnostic counters to `0` and returns the reset object.
+- `show_building()` — Opens a modal gallery rendering all 12 buildings and portals with live animation and zoom controls.
+- `show_monsters()` — Opens a scrollable modal gallery rendering all monsters with live animation, Idle/Walk toggle, and zoom controls.
 - **Wizard Mode**: Press `=` in-game (password: `main(){}`) to toggle full-map reveal and wizard visibility.
 
 ---

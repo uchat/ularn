@@ -3,6 +3,8 @@ import { findPath } from './engine/pathfinding.js';
 import { deltaToDirIndex } from './render/isoMath.js';
 import { IsoRenderer } from './render/renderer.js';
 import { UIController } from './ui/hud.js';
+import { showBuildingGallery } from './ui/buildingGallery.js';
+import { showMonsterGallery } from './ui/monsterGallery.js';
 import { sound } from './audio.js';
 import { MAXX, MAXY } from './engine/constants.js';
 
@@ -27,7 +29,17 @@ globalThis.clearStats = function clearStats() {
   return stats;
 };
 
-console.info('Diagnostic console commands available: showStats() to view stats, clearStats() to reset stats.');
+/** Open a modal gallery displaying all building and portal designs. */
+globalThis.show_building = function show_building() {
+  return showBuildingGallery();
+};
+
+/** Open a scrollable modal gallery displaying all monster designs. */
+globalThis.show_monsters = function show_monsters() {
+  return showMonsterGallery();
+};
+
+console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters().');
 
 let walkQueue = [];
 let walkStepTimer = 0;
