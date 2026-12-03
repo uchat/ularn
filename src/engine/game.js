@@ -2443,9 +2443,14 @@ export class UlarnGame {
       return;
     }
 
-    // Greedy shortest-step toward player (with smart BFS detour for high-INT monsters)
-    let bestX = x, bestY = y, bestDist = 1e9;
+    // Greedy shortest-step toward player (matching movem.c directional clamp so blocked monsters stay put)
+    const curDist = (this.px - x) ** 2 + (this.py - y) ** 2;
+    let bestX = x, bestY = y, bestDist = curDist;
     const canPhase = m >= MON_ID.DEMONPRINCE;
+    const minX = x < this.px ? x : x - 1;
+    const maxX = x > this.px ? x : x + 1;
+    const minY = y < this.py ? y : y - 1;
+    const maxY = y > this.py ? y : y + 1;
 
     for (let k = 1; k <= 8; k++) {
       const nx = x + DIR_OFF[k][0];
@@ -2457,6 +2462,7 @@ export class UlarnGame {
         lv.moved[x][y] = 1;
         return;
       }
+      if (nx < minX || nx > maxX || ny < minY || ny > maxY) continue;
       const it = lv.item[nx][ny];
       if (!canPhase && (it === OBJ.OWALL || it === OBJ.OCLOSEDDOOR)) continue;
       if (lv.mon[nx][ny] !== 0) continue;

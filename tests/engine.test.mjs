@@ -341,3 +341,41 @@ test('exploding chest emits chestExplosion and explosion sfx events', () => {
   }
   assert.ok(exploded, 'Chest should explode within 40 attempts (40% chance each)');
 });
+
+test('blocked monsters stay put instead of pacing sideways or splitting', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'LemmingTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  const lv = g.currentLevel;
+
+  // Clear area around player so only our test wall/lemming setup exists
+  for (let x = 16; x <= 24; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.item[x][y] = 0;
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+    }
+  }
+
+  // Place player at (20, 8), a wall ring blocking the column x=21 toward the player,
+  // and a lemming directly behind the wall at (22, 8) with open tiles behind/beside it.
+  lv.item[21][7] = OBJ.OWALL;
+  lv.item[21][8] = OBJ.OWALL;
+  lv.item[21][9] = OBJ.OWALL;
+  lv.mon[22][8] = MON_ID.LEMMING;
+  lv.hitp[22][8] = 1;
+
+  for (let i = 0; i < 200; i++) {
+    g.moveMonsters();
+  }
+
+  // Lemming must remain at (22, 8) and never split onto neighboring open tiles
+  assert.equal(lv.mon[22][8], MON_ID.LEMMING);
+  let totalLemmings = 0;
+  for (let x = 16; x <= 24; x++) {
+    for (let y = 5; y <= 11; y++) {
+      if (lv.mon[x][y] === MON_ID.LEMMING) totalLemmings++;
+    }
+  }
+  assert.equal(totalLemmings, 1);
+});
