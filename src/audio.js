@@ -1,8 +1,11 @@
 // Procedural Web Audio API sound effects (zero external assets required)
 
+const MASTER_VOLUME = 1.5; // Master gain multiplier (applied after each tone's envelope)
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.masterGain = null;
     this.muted = false;
   }
 
@@ -12,6 +15,9 @@ class SoundEngine {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       this.ctx = new AC();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = MASTER_VOLUME;
+      this.masterGain.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -39,7 +45,7 @@ class SoundEngine {
     gain.gain.linearRampToValueAtTime(vol, t0 + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain);
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   }
@@ -48,7 +54,7 @@ class SoundEngine {
     if (this.muted) return;
     switch (name) {
       case 'step':
-        this.tone(110 + Math.random() * 25, 0.045, 'triangle', 0.035, 65);
+        this.tone(110 + Math.random() * 25, 0.045, 'triangle', 0.08, 65);
         break;
       case 'hit':
         this.tone(240, 0.09, 'sawtooth', 0.08, 90);
