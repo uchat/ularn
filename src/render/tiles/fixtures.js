@@ -205,22 +205,174 @@ export function drawAltar(ctx, cx, cy, time) {
 
 export function drawFountain(ctx, cx, cy, obj, time) {
   const alive = obj === OBJ.OFOUNTAIN;
-  drawIsoBox(ctx, cx, cy, 18, 9, 8, '#cbd5e1', '#94a3b8', '#64748b', '#334155');
-  drawIsoDiamond(ctx, cx, cy - 8, 13, 6.5, alive ? '#0ea5e9' : '#475569');
+  const rx = 20;
+  const ry = 10;
+  const basinBotY = cy;
+  const basinTopY = cy - 7;
+
+  ctx.save();
+
+  // 1. Soft ground shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 22, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Circular carved-stone lower basin
+  const stoneGrad = ctx.createLinearGradient(cx - rx, basinTopY, cx + rx, basinTopY);
+  stoneGrad.addColorStop(0, '#a6aeb8');
+  stoneGrad.addColorStop(0.55, '#7e8794');
+  stoneGrad.addColorStop(1, '#525a66');
+  ctx.fillStyle = stoneGrad;
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(cx - rx, basinTopY);
+  ctx.lineTo(cx - rx, basinBotY);
+  ctx.ellipse(cx, basinBotY, rx, ry, 0, Math.PI, 0, true);
+  ctx.lineTo(cx + rx, basinTopY);
+  ctx.ellipse(cx, basinTopY, rx, ry, 0, 0, Math.PI, false);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Top stone coping rim
+  ctx.fillStyle = '#b0b8c2';
+  ctx.beginPath();
+  ctx.ellipse(cx, basinTopY, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // 3. Recessed water pool (or dry cracked basin when ODEADFOUNTAIN)
   if (alive) {
-    const h = 10 + Math.sin(time * 7) * 3;
-    ctx.strokeStyle = '#bae6fd';
-    ctx.lineWidth = 2.5;
+    const waterGrad = ctx.createRadialGradient(cx, basinTopY, 2, cx, basinTopY, 16);
+    waterGrad.addColorStop(0, '#38bdf8');
+    waterGrad.addColorStop(0.55, '#0284c7');
+    waterGrad.addColorStop(1, '#0c4a6e');
+    ctx.fillStyle = waterGrad;
+  } else {
+    const dryGrad = ctx.createRadialGradient(cx, basinTopY, 2, cx, basinTopY, 16);
+    dryGrad.addColorStop(0, '#334155');
+    dryGrad.addColorStop(1, '#1e293b');
+    ctx.fillStyle = dryGrad;
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.ellipse(cx, basinTopY, 16, 7.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (alive) {
+    // Expanding concentric water ripple rings
+    for (let i = 0; i < 2; i++) {
+      const p = (time * 0.7 + i * 0.5) % 1;
+      const rr = 4 + p * 10.5;
+      ctx.strokeStyle = `rgba(186, 230, 253, ${((1 - p) * 0.55).toFixed(2)})`;
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.ellipse(cx, basinTopY, rr, rr * 0.48, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else {
+    // Dry hairline cracks in dead fountain basin
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.75;
     ctx.beginPath();
-    ctx.moveTo(cx, cy - 8);
-    ctx.lineTo(cx, cy - 8 - h);
+    ctx.moveTo(cx - 10, basinTopY - 2);
+    ctx.lineTo(cx - 3, basinTopY + 1);
+    ctx.lineTo(cx + 6, basinTopY + 4);
+    ctx.moveTo(cx + 9, basinTopY - 3);
+    ctx.lineTo(cx + 2, basinTopY);
     ctx.stroke();
+  }
+
+  // 4. Central tapered stone pedestal & upper saucer bowl
+  const bowlY = cy - 17;
+  ctx.fillStyle = stoneGrad;
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(cx - 3.6, basinTopY + 1);
+  ctx.lineTo(cx - 2.3, bowlY + 2);
+  ctx.lineTo(cx + 2.3, bowlY + 2);
+  ctx.lineTo(cx + 3.6, basinTopY + 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Upper saucer bowl outer rim & water surface
+  ctx.fillStyle = '#9ba4b0';
+  ctx.beginPath();
+  ctx.ellipse(cx, bowlY + 1.5, 8.2, 4.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#b0b8c2';
+  ctx.beginPath();
+  ctx.ellipse(cx, bowlY, 8.2, 4.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = alive ? '#0284c7' : '#334155';
+  ctx.beginPath();
+  ctx.ellipse(cx, bowlY, 6.2, 3.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Small sculpted central spout finial
+  ctx.fillStyle = '#7e8794';
+  ctx.beginPath();
+  ctx.moveTo(cx - 1.8, bowlY);
+  ctx.lineTo(cx, bowlY - 3.6);
+  ctx.lineTo(cx + 1.8, bowlY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 5. Animated bubbling plume, cascading arcs & splash droplets
+  if (alive) {
+    const plumeH = 5.5 + Math.sin(time * 7) * 1.5;
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(cx, bowlY - 3.2);
+    ctx.lineTo(cx, bowlY - 3.2 - plumeH);
+    ctx.stroke();
+
     ctx.fillStyle = '#e0f2fe';
     ctx.beginPath();
-    ctx.arc(cx - 4, cy - 10 - (time * 16) % 9, 1.8, 0, Math.PI * 2);
-    ctx.arc(cx + 4, cy - 11 - (time * 16 + 4) % 9, 1.8, 0, Math.PI * 2);
+    ctx.ellipse(cx, bowlY - 3.5 - plumeH, 2.2, 1.3, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // 4 curved water arcs spilling from upper bowl into lower pool
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+    ctx.lineWidth = 1.05;
+    for (const [sx, sy, ctrlX, ctrlY, ex, ey] of [
+      [-6.5, bowlY + 0.5, -10.5, bowlY + 1.5, -11.5, basinTopY + 1.2],
+      [6.5, bowlY + 0.5, 10.5, bowlY + 1.5, 11.5, basinTopY + 1.2],
+      [-2.5, bowlY + 2.8, -5.0, bowlY + 5.0, -5.5, basinTopY + 4.5],
+      [2.5, bowlY + 2.8, 5.0, bowlY + 5.0, 5.5, basinTopY + 4.5],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx, sy);
+      ctx.quadraticCurveTo(cx + ctrlX, ctrlY, cx + ex, ey);
+      ctx.stroke();
+    }
+
+    // 4 staggered droplets / bubbles
+    ctx.fillStyle = '#e0f2fe';
+    for (let i = 0; i < 4; i++) {
+      const p = (time * 1.6 + i * 0.25) % 1;
+      const dx = (i % 2 === 0 ? -1 : 1) * (2.5 + (i >> 1) * 3.5);
+      const dy = bowlY - 4 - Math.sin(p * Math.PI) * 5.5;
+      const r = 1.1 * (1 - p * 0.35);
+      ctx.beginPath();
+      ctx.arc(cx + dx * (0.6 + p * 0.7), dy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
+
+  ctx.restore();
 }
 
 export function drawThrone(ctx, cx, cy, obj) {

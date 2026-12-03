@@ -1345,8 +1345,172 @@ export function drawLrs(ctx, cx, cy, time = 0) {
   ctx.restore();
 }
 
-export function drawPad(ctx, cx, cy) {
-  drawIsoBox(ctx, cx, cy, 24, 12, 24, '#a21caf', '#701a75', '#4a044e', '#1e1b4b');
-  drawPitchedRoof(ctx, cx, cy, 26, 13, 24, 16, '#ec4899', '#be185d');
-  drawBuildingSign(ctx, cx, cy - 48, "MCDOPE'S");
+export function drawPad(ctx, cx, cy, time = 0) {
+  const hw = 23;
+  const hh = 11.5;
+  const leftPt = (v, z) => [cx - v * hw, cy + (1 - v) * hh - z];
+  const rightPt = (u, z) => [cx + u * hw, cy + (1 - u) * hh - z];
+
+  ctx.save();
+
+  // 1. Ground shadow & pulsing neon floor spill
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 28, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const neonPulse = 0.65 + 0.35 * Math.sin(time * 3.5);
+  const spill = ctx.createRadialGradient(cx, cy + 3, 2, cx, cy + 3, 28);
+  spill.addColorStop(0, `rgba(236, 72, 153, ${(0.32 * neonPulse).toFixed(2)})`);
+  spill.addColorStop(1, 'rgba(236, 72, 153, 0)');
+  ctx.fillStyle = spill;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 3, 28, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Deep plum/indigo hideout walls (z = 0..22)
+  drawIsoBox(ctx, cx, cy, hw, hh, 22, '#581c87', '#4c1d95', '#3b0764', '#1e1b4b');
+
+  // 3. SW psychedelic lava-lamp window with beaded curtain & crooked shutter
+  const [w0x, w0y] = leftPt(0.22, 7);
+  const [w1x, w1y] = leftPt(0.78, 16);
+  const winGrad = ctx.createLinearGradient(w0x, w0y, w1x, w1y);
+  const shift = 0.5 + 0.5 * Math.sin(time * 2.4);
+  winGrad.addColorStop(0, '#ec4899');
+  winGrad.addColorStop(0.25 + shift * 0.45, '#22d3ee');
+  winGrad.addColorStop(1, '#facc15');
+
+  drawPolygon(
+    ctx,
+    [leftPt(0.20, 6.5), leftPt(0.80, 6.5), leftPt(0.80, 16.5), leftPt(0.20, 16.5)],
+    '#1e1b4b',
+    '#0f172a',
+    0.7
+  );
+  drawPolygon(
+    ctx,
+    [leftPt(0.24, 7.2), leftPt(0.76, 7.2), leftPt(0.76, 15.8), leftPt(0.24, 15.8)],
+    winGrad
+  );
+
+  // Vertical beaded-curtain strings
+  ctx.strokeStyle = 'rgba(30, 27, 75, 0.55)';
+  ctx.lineWidth = 0.75;
+  for (let bv = 0.30; bv <= 0.72; bv += 0.085) {
+    ctx.beginPath();
+    ctx.moveTo(...leftPt(bv, 15.8));
+    ctx.lineTo(...leftPt(bv, 7.4));
+    ctx.stroke();
+  }
+
+  // Crooked wooden shutter slat nailed to side of window
+  drawPolygon(
+    ctx,
+    [leftPt(0.11, 7.0), leftPt(0.20, 7.4), leftPt(0.22, 16.2), leftPt(0.13, 15.8)],
+    '#78350f',
+    '#29170a',
+    0.6
+  );
+
+  // 4. SE speakeasy door with sliding peephole, flickering neon bulb & spotted toadstool
+  drawPolygon(
+    ctx,
+    [rightPt(0.26, 0), rightPt(0.64, 0), rightPt(0.64, 16), rightPt(0.26, 16)],
+    '#2e1065',
+    '#0f172a',
+    0.8
+  );
+  drawPolygon(
+    ctx,
+    [rightPt(0.29, 0.5), rightPt(0.61, 0.5), rightPt(0.61, 15.4), rightPt(0.29, 15.4)],
+    '#451a03',
+    '#1c1917',
+    0.65
+  );
+  // Sliding peephole slot with two tiny peeking eyes
+  drawPolygon(
+    ctx,
+    [rightPt(0.35, 11.2), rightPt(0.55, 11.2), rightPt(0.55, 13.0), rightPt(0.35, 13.0)],
+    '#fef08a',
+    '#1c1917',
+    0.6
+  );
+  ctx.fillStyle = '#0f172a';
+  for (const eu of [0.41, 0.49]) {
+    const [ex, ey] = rightPt(eu, 12.1);
+    ctx.beginPath();
+    ctx.arc(ex, ey, 0.75, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Flickering cyan/pink neon bulb beside door
+  const [nx, ny] = rightPt(0.76, 14);
+  const bulbPink = Math.sin(time * 7) > -0.2;
+  const bulbCol = bulbPink ? '#f472b6' : '#22d3ee';
+  const bulbGlow = ctx.createRadialGradient(nx + 1, ny, 0.5, nx + 1, ny, 8);
+  bulbGlow.addColorStop(0, bulbPink ? 'rgba(244, 114, 182, 0.55)' : 'rgba(34, 211, 238, 0.55)');
+  bulbGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = bulbGlow;
+  ctx.beginPath();
+  ctx.arc(nx + 1, ny, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = bulbCol;
+  ctx.beginPath();
+  ctx.arc(nx + 1, ny, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tiny red-and-white spotted toadstool sprouting near the front corner
+  const [mx, my] = rightPt(0.12, 0.5);
+  ctx.fillStyle = '#fef3c7';
+  ctx.fillRect(mx - 1, my - 3.2, 2, 3.2);
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  ctx.ellipse(mx, my - 3.4, 3.2, 2.0, 0, Math.PI, 0, false);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(mx - 1.5, my - 4.7, 1, 1);
+  ctx.fillRect(mx + 0.6, my - 4.4, 1, 1);
+
+  // 5. Groovy striped pitched roof & crooked vent puffing purple smoke
+  drawPitchedRoof(ctx, cx, cy, 25, 12.5, 22, 15, '#c026d3', '#9d174d');
+
+  // Groovy cyan & gold stripes across roof slopes
+  const apexY = cy - 37;
+  for (const [t, col] of [[0.38, '#22d3ee'], [0.68, '#facc15']]) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.4;
+    const lx = cx - 28 * t;
+    const ly = apexY + (cy - 22 - apexY) * t;
+    const midY = apexY + (cy - 7.5 - apexY) * t;
+    const rx = cx + 28 * t;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(cx, midY);
+    ctx.lineTo(rx, ly);
+    ctx.stroke();
+  }
+
+  // Slightly crooked dark vent chimney puffing lavender-purple smoke
+  drawPolygon(
+    ctx,
+    [[cx + 7, cy - 28], [cx + 12, cy - 26], [cx + 13.5, cy - 37], [cx + 8.5, cy - 38]],
+    '#334155',
+    '#0f172a',
+    0.75
+  );
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 0.5 + i * 0.33) % 1;
+    const sx = cx + 11 + Math.sin(time * 2.2 + i * 2.1) * (2.5 + t * 3.5);
+    const sy = cy - 40 - t * 18;
+    const alpha = (1 - t) * 0.55;
+    ctx.fillStyle = `rgba(192, 132, 252, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.5 + t * 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 6. Sign
+  drawBuildingSign(ctx, cx, cy - 52, "MCDOPE'S", 'rgba(88,28,135,0.92)', '#f9a8d4');
+  ctx.restore();
 }
