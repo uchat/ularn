@@ -2,13 +2,93 @@ import { drawIsoDiamond, drawIsoBox, drawBuildingSign, drawPolygon } from '../pr
 import { OBJ } from '../../engine/constants.js';
 
 export function drawStairsDown(ctx, cx, cy) {
-  drawIsoDiamond(ctx, cx, cy, 22, 11, '#0f172a', '#94a3b8', 1.2);
-  for (let i = 0; i < 4; i++) {
-    const off = i * 4;
-    ctx.fillStyle = `rgb(${115 - i * 22}, ${125 - i * 22}, ${142 - i * 22})`;
-    ctx.fillRect(cx - 12 + off, cy - 5 + i * 2.5, 24 - off * 1.4, 3);
+  const isoPt = (u, v, z) => [cx + (u - v) * 21, cy + (u + v) * 10.5 - z];
+
+  ctx.save();
+
+  // Outer stone coping border framing the floor opening
+  drawIsoDiamond(ctx, cx, cy, 24, 12, '#475569', '#1e293b', 1.1);
+
+  // Inner stairwell opening path (used for background fill and clipping)
+  const traceOpening = () => {
+    ctx.beginPath();
+    ctx.moveTo(...isoPt(-0.5, -0.5, 0));
+    ctx.lineTo(...isoPt(0.5, -0.5, 0));
+    ctx.lineTo(...isoPt(0.5, 0.5, 0));
+    ctx.lineTo(...isoPt(-0.5, 0.5, 0));
+    ctx.closePath();
+  };
+
+  traceOpening();
+  ctx.fillStyle = '#020617';
+  ctx.fill();
+
+  ctx.save();
+  traceOpening();
+  ctx.clip();
+
+  // Recessed NE side wall (v = -0.5) visible beside the descending steps
+  drawPolygon(
+    ctx,
+    [isoPt(-0.5, -0.5, 0), isoPt(0.5, -0.5, 0), isoPt(0.5, -0.5, -16), isoPt(-0.5, -0.5, -16)],
+    '#3b4759',
+    '#0f172a',
+    0.6
+  );
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+  ctx.lineWidth = 0.65;
+  for (const cz of [-4, -8, -12]) {
+    ctx.beginPath();
+    ctx.moveTo(...isoPt(-0.5, -0.5, cz));
+    ctx.lineTo(...isoPt(0.5, -0.5, cz));
+    ctx.stroke();
   }
-  drawBuildingSign(ctx, cx, cy - 20, 'DOWN ▼', 'rgba(15,23,42,0.75)', '#93c5fd');
+
+  // 5 descending isometric stone steps (treads + front risers)
+  const treadColors = ['#94a3b8', '#78869a', '#5f6c80', '#455166', '#2c3647'];
+  const riserColors = ['#475569', '#384457', '#293445', '#1b2433', '#0f172a'];
+  for (let i = 0; i < 5; i++) {
+    const u0 = -0.5 + i * 0.2;
+    const u1 = u0 + 0.2;
+    const zTop = -i * 2.6;
+    const zBot = -(i + 1) * 2.6;
+
+    // Step tread
+    drawPolygon(
+      ctx,
+      [isoPt(u0, -0.5, zTop), isoPt(u1, -0.5, zTop), isoPt(u1, 0.5, zTop), isoPt(u0, 0.5, zTop)],
+      treadColors[i],
+      'rgba(15, 23, 42, 0.6)',
+      0.6
+    );
+    // Front riser
+    drawPolygon(
+      ctx,
+      [isoPt(u1, -0.5, zTop), isoPt(u1, 0.5, zTop), isoPt(u1, 0.5, zBot), isoPt(u1, -0.5, zBot)],
+      riserColors[i],
+      'rgba(2, 6, 23, 0.7)',
+      0.55
+    );
+  }
+
+  ctx.restore();
+
+  // Crisp inner stairwell rim & highlighted front floor lip
+  traceOpening();
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(...isoPt(0.5, -0.5, 0));
+  ctx.lineTo(...isoPt(0.5, 0.5, 0));
+  ctx.lineTo(...isoPt(-0.5, 0.5, 0));
+  ctx.stroke();
+
+  drawBuildingSign(ctx, cx, cy - 22, 'DOWN ▼', 'rgba(15,23,42,0.75)', '#93c5fd');
+  ctx.restore();
 }
 
 export function drawStairsUp(ctx, cx, cy) {
