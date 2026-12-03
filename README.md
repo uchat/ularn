@@ -4,7 +4,7 @@
 |:---:|:---:|:---:|
 | ![Ularn Isometric Web](imgs/screenshot_3.png) | ![Ularn Isometric Web](imgs/screenshot_2.png) | ![Ularn Isometric Web](imgs/screenshot_1.png) |
 
-A long while ago my CS professor asked us to figure out how to compile a C program on HP-UX.  That program was ularn.  I've been playing it on and off since, but I think it would be nice to play it on a phone while commune, so I ask AI to create the web version that works well with both large and small screen.  
+A long while ago my CS professor asked us to figure out how to compile a C program on HP-UX.  That program was ularn.  I've been playing it on and off since, but I think it would be nice to play it on a phone while Commute, so I ask AI to create the web version that works well with both large and small screen.  
 
 Originally intended for my own time-killing, but after a few iterations, it turns out to be quite enjoyable so I guess I would post it here so hopefully a few people can enjoy it too, and learn how brutal the old games were :)
 
