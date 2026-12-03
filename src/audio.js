@@ -104,6 +104,10 @@ class SoundEngine {
       case 'explosion':
         this.tone(120, 0.28, 'sawtooth', 0.11, 35);
         break;
+      case 'dart':
+        this.tone(920, 0.08, 'sawtooth', 0.07, 240);
+        this.tone(170, 0.11, 'triangle', 0.08, 70, 0.05);
+        break;
       case 'levelup':
         [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.07, null, i * 0.09));
         break;

@@ -348,9 +348,9 @@ test('blocked monsters stay put instead of pacing sideways or splitting', () => 
   g.enterLevel(1, 20, 8, true);
   const lv = g.currentLevel;
 
-  // Clear area around player so only our test wall/lemming setup exists
-  for (let x = 16; x <= 24; x++) {
-    for (let y = 5; y <= 11; y++) {
+  // Clear full moveMonsters window around player (x ± 5, y ± 3) so outside monsters cannot wander in
+  for (let x = 14; x <= 26; x++) {
+    for (let y = 4; y <= 12; y++) {
       lv.item[x][y] = 0;
       lv.mon[x][y] = 0;
       lv.hitp[x][y] = 0;
@@ -372,10 +372,33 @@ test('blocked monsters stay put instead of pacing sideways or splitting', () => 
   // Lemming must remain at (22, 8) and never split onto neighboring open tiles
   assert.equal(lv.mon[22][8], MON_ID.LEMMING);
   let totalLemmings = 0;
-  for (let x = 16; x <= 24; x++) {
-    for (let y = 5; y <= 11; y++) {
+  for (let x = 14; x <= 26; x++) {
+    for (let y = 4; y <= 12; y++) {
       if (lv.mon[x][y] === MON_ID.LEMMING) totalLemmings++;
     }
   }
   assert.equal(totalLemmings, 1);
+});
+
+test('dart trap emits dartTrap and dart sfx events and drains 1 STR above minimum', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'DartTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 50;
+  g.stats.hpMax = 50;
+  g.stats.str = 10;
+
+  g.currentLevel.item[g.px][g.py] = OBJ.ODARTRAP;
+  g.consumeEvents();
+  g.lookForObject();
+  const events = g.consumeEvents();
+
+  const dartEv = events.find((e) => e.type === 'dartTrap');
+  assert.ok(dartEv, 'Expected dartTrap event to be emitted');
+  assert.equal(dartEv.x, g.px);
+  assert.equal(dartEv.y, g.py);
+  assert.ok(dartEv.dmg >= 1 && dartEv.dmg <= 5);
+  assert.equal(dartEv.strLost, 1);
+  assert.equal(g.stats.str, 9);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'dart'));
 });

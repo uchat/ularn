@@ -704,10 +704,13 @@ export class UlarnGame {
         lv.item[this.px][this.py] = OBJ.ODARTRAP;
       case OBJ.ODARTRAP: {
         const dmg = rnd(5);
+        const strLost = this.stats.str > 3 ? 1 : 0;
+        if (strLost) this.stats.str--;
         this.addLog(`You are hit by a poison dart for ${dmg} damage!`, 'danger');
         this.lastNum = 'a dart trap';
+        this.emit('dartTrap', { x: this.px, y: this.py, dmg, strLost });
+        this.emit('sfx', { name: 'dart' });
         this.loseHp(dmg);
-        if (this.stats.str > 3) this.stats.str--;
         return;
       }
 

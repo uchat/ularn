@@ -40,6 +40,7 @@ export class IsoRenderer {
     this.monAnims = new Map();
     this.particles = [];
     this.explosions = [];
+    this.dartHits = [];
     this.projectiles = [];
     this.aoeRings = [];
     this.floatingTexts = [];
@@ -167,6 +168,7 @@ export class IsoRenderer {
         this.snapCameraToPlayer(game);
         this.particles = [];
         this.explosions = [];
+        this.dartHits = [];
         this.projectiles = [];
         this.aoeRings = [];
         this.wallAnim.fill(0);
@@ -244,6 +246,10 @@ export class IsoRenderer {
         this.shakeAmt = Math.max(this.shakeAmt, 7);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.noxious ? '#84cc16' : '#f97316', progress: 0 });
         this.spawnChestExplosion(ev.x, ev.y, Boolean(ev.noxious));
+      } else if (ev.type === 'dartTrap') {
+        this.shakeAmt = Math.max(this.shakeAmt, 4);
+        this.aoeRings.push({ x: ev.x, y: ev.y, color: '#84cc16', progress: 0 });
+        this.spawnDartTrap(ev.x, ev.y, ev.dmg, ev.strLost);
       } else if (ev.type === 'floatingText') {
         const iso = gridToIso(ev.x, ev.y);
         this.floatingTexts.push({
@@ -347,6 +353,56 @@ export class IsoRenderer {
         color: sparkCols[i % sparkCols.length],
         life,
         maxLife: life,
+      });
+    }
+  }
+
+  spawnDartTrap(gx, gy, dmg, strLost) {
+    const iso = gridToIso(gx, gy);
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    this.dartHits.push({
+      startX: iso.x - dir * 56,
+      startY: iso.y - 34,
+      endX: iso.x,
+      endY: iso.y - 18,
+      progress: 0,
+      duration: 0.34,
+    });
+
+    const poisonCols = ['#84cc16', '#4ade80', '#bef264'];
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 22 + Math.random() * 42;
+      const life = 0.28 + Math.random() * 0.18;
+      this.particles.push({
+        wx: iso.x,
+        wy: iso.y - 18,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.65 - 16,
+        gravity: 65,
+        size: 2 + Math.random() * 2,
+        color: poisonCols[i % poisonCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+
+    this.floatingTexts.push({
+      wx: iso.x,
+      wy: iso.y - 38,
+      text: `-${dmg}`,
+      color: '#ef4444',
+      life: 1.05,
+      maxLife: 1.05,
+    });
+    if (strLost > 0) {
+      this.floatingTexts.push({
+        wx: iso.x,
+        wy: iso.y - 54,
+        text: `-${strLost} STR`,
+        color: '#84cc16',
+        life: 1.25,
+        maxLife: 1.25,
       });
     }
   }
@@ -455,6 +511,11 @@ export class IsoRenderer {
       const ex = this.explosions[i];
       ex.progress += dt / ex.duration;
       if (ex.progress >= 1) this.explosions.splice(i, 1);
+    }
+    for (let i = this.dartHits.length - 1; i >= 0; i--) {
+      const dh = this.dartHits[i];
+      dh.progress += dt / dh.duration;
+      if (dh.progress >= 1) this.dartHits.splice(i, 1);
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       this.projectiles[i].progress += dt * 4.2;
@@ -804,6 +865,65 @@ export class IsoRenderer {
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(px, py, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const dh of this.dartHits) {
+      const flyT = Math.min(1, dh.progress / 0.52);
+      const ease = 1 - (1 - flyT) * (1 - flyT);
+      const dx = dh.endX - dh.startX;
+      const dy = dh.endY - dh.startY;
+      const x = dh.startX + dx * ease;
+      const y = dh.startY + dy * ease;
+      const alpha = dh.progress <= 0.52 ? 1 : Math.max(0, 1 - (dh.progress - 0.52) / 0.48);
+      const angle = Math.atan2(dy, dx);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Thin flight streak behind the dart
+      if (dh.progress < 0.55) {
+        const tailFrac = Math.max(0, ease - 0.35);
+        ctx.strokeStyle = 'rgba(190, 242, 100, 0.55)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(dh.startX + dx * tailFrac, dh.startY + dy * tailFrac);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+
+      // Brief flat impact spark cross
+      if (dh.progress >= 0.48 && dh.progress < 0.72) {
+        ctx.strokeStyle = '#bef264';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(dh.endX - 6, dh.endY - 6);
+        ctx.lineTo(dh.endX + 6, dh.endY + 6);
+        ctx.moveTo(dh.endX - 6, dh.endY + 6);
+        ctx.lineTo(dh.endX + 6, dh.endY - 6);
+        ctx.stroke();
+      }
+
+      // Flat dart body: shaft, fletching, lime-green poison tip
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-10, -1.2, 12, 2.4);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(-14, -3.5);
+      ctx.lineTo(-7, 0);
+      ctx.lineTo(-14, 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#84cc16';
+      ctx.beginPath();
+      ctx.moveTo(7, 0);
+      ctx.lineTo(1, -3);
+      ctx.lineTo(1, 3);
+      ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
