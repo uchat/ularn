@@ -916,8 +916,18 @@ export function drawArrowTrap(ctx, cx, cy) {
   ctx.fillText('^', cx, cy + 3);
 }
 
+const TELEPORTER_SPARKLES = [
+  { ox: -9, oy: 1, height: 32, speed: 0.95, phase: 0.05, color: '#fef08a' },
+  { ox: -5, oy: -2, height: 36, speed: 0.8, phase: 0.32, color: '#f5d0fe' },
+  { ox: -1, oy: 2, height: 38, speed: 1.15, phase: 0.61, color: '#bae6fd' },
+  { ox: 3, oy: -3, height: 30, speed: 0.88, phase: 0.19, color: '#ffffff' },
+  { ox: 6, oy: 1, height: 35, speed: 1.05, phase: 0.78, color: '#e9d5ff' },
+  { ox: 9, oy: -1, height: 28, speed: 0.75, phase: 0.46, color: '#fde047' },
+];
+
 export function drawTeleporter(ctx, cx, cy, time) {
-  const r = 13 + Math.sin(time * 5) * 2;
+  const t = time || 0;
+  const r = 13 + Math.sin(t * 5) * 2;
   ctx.strokeStyle = '#c084fc';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -925,6 +935,38 @@ export function drawTeleporter(ctx, cx, cy, time) {
   ctx.stroke();
   ctx.fillStyle = 'rgba(168,85,247,0.35)';
   ctx.fill();
+
+  // Rising Star Trek transporter sparkles shooting upward and fading out
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < TELEPORTER_SPARKLES.length; i++) {
+    const s = TELEPORTER_SPARKLES[i];
+    const p = ((t * s.speed + s.phase) % 1 + 1) % 1;
+    const x = cx + s.ox;
+    const y = cy + s.oy - p * s.height;
+    const fade = p < 0.15 ? p / 0.15 : (1 - p) / 0.85;
+    const twinkle = 0.7 + 0.3 * Math.sin(t * 18 + i * 2.3);
+    const alpha = Math.max(0, Math.min(1, fade * twinkle));
+    const arm = (3.1 - p * 0.8) * (0.85 + 0.15 * twinkle);
+
+    ctx.strokeStyle = s.color;
+    ctx.globalAlpha = alpha * 0.45;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 4);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x - arm, y);
+    ctx.lineTo(x + arm, y);
+    ctx.moveTo(x, y - arm);
+    ctx.lineTo(x, y + arm);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 export function drawAnnihilation(ctx, cx, cy, time) {
