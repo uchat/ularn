@@ -550,9 +550,15 @@ export class IsoRenderer {
             const xWalls = (isWall(gx - 1, gy) ? 1 : 0) + (isWall(gx + 1, gy) ? 1 : 0);
             const yWalls = (isWall(gx, gy - 1) ? 1 : 0) + (isWall(gx, gy + 1) ? 1 : 0);
             let doorAxis;
-            if (xWalls > yWalls) doorAxis = 'x';
-            else if (yWalls > xWalls) doorAxis = 'y';
-            else doorAxis = Math.abs(game.px - gx) >= Math.abs(game.py - gy) ? 'y' : 'x';
+            if (xWalls > yWalls) {
+              doorAxis = 'x';
+            } else if (yWalls > xWalls) {
+              doorAxis = 'y';
+            } else {
+              const xWalls2 = (isWall(gx - 2, gy) ? 1 : 0) + (isWall(gx + 2, gy) ? 1 : 0);
+              const yWalls2 = (isWall(gx, gy - 2) ? 1 : 0) + (isWall(gx, gy + 2) ? 1 : 0);
+              doorAxis = yWalls2 > xWalls2 ? 'y' : 'x';
+            }
             opts = { doorAxis };
           }
           drawables.push({

@@ -82,6 +82,7 @@ web/
     │   │   ├── drawTile.js    # Tile, building, fixture & item renderer dispatcher
     │   │   ├── terrain.js     # Floor and wall tile rendering
     │   │   ├── dungeonEntrance.js # Organic Dungeon entrance & exit portal
+    │   │   ├── volcano.js     # Organic Volcano crater & climb-out shaft
     │   │   ├── doors.js       # Wall-aligned isometric closed/open doors
     │   │   ├── buildings.js   # Town buildings & volcano entrances
     │   │   ├── fixtures.js    # Stairs, altars, fountains, thrones, traps & chests

@@ -1,11 +1,10 @@
 import { OBJ } from '../../engine/constants.js';
 import { drawFloorTile, drawWallTile } from './terrain.js';
 import { drawDungeonEntrance, drawDungeonExit } from './dungeonEntrance.js';
+import { drawVolcanoDown, drawVolcanoUp } from './volcano.js';
 import { drawDungeonDoor } from './doors.js';
 import {
   drawHome,
-  drawVolcanoDown,
-  drawVolcanoUp,
   drawDndStore,
   drawBank,
   drawSchool,
@@ -44,13 +43,13 @@ const OBJ_RENDERERS = {
   [OBJ.OHOME]: (ctx, cx, cy, { time }) => drawHome(ctx, cx, cy, time),
   [OBJ.OENTRANCE]: (ctx, cx, cy, { time }) => drawDungeonEntrance(ctx, cx, cy, time),
   [OBJ.OVOLDOWN]: (ctx, cx, cy, { time }) => drawVolcanoDown(ctx, cx, cy, time),
-  [OBJ.OVOLUP]: (ctx, cx, cy) => drawVolcanoUp(ctx, cx, cy),
+  [OBJ.OVOLUP]: (ctx, cx, cy, { time }) => drawVolcanoUp(ctx, cx, cy, time),
   [OBJ.ODNDSTORE]: (ctx, cx, cy) => drawDndStore(ctx, cx, cy),
   [OBJ.OBANK]: (ctx, cx, cy, { obj }) => drawBank(ctx, cx, cy, obj),
   [OBJ.OBANK2]: (ctx, cx, cy, { obj }) => drawBank(ctx, cx, cy, obj),
   [OBJ.OSCHOOL]: (ctx, cx, cy) => drawSchool(ctx, cx, cy),
   [OBJ.OTRADEPOST]: (ctx, cx, cy) => drawTradePost(ctx, cx, cy),
-  [OBJ.OLRS]: (ctx, cx, cy) => drawLrs(ctx, cx, cy),
+  [OBJ.OLRS]: (ctx, cx, cy, { time }) => drawLrs(ctx, cx, cy, time),
   [OBJ.OPAD]: (ctx, cx, cy) => drawPad(ctx, cx, cy),
   [OBJ.OCLOSEDDOOR]: (ctx, cx, cy, { opts }) => drawDungeonDoor(ctx, cx, cy, false, opts.doorAxis || 'x'),
   [OBJ.OOPENDOOR]: (ctx, cx, cy, { opts }) => drawDungeonDoor(ctx, cx, cy, true, opts.doorAxis || 'x'),
