@@ -5,6 +5,7 @@ import { IsoRenderer } from './render/renderer.js';
 import { UIController } from './ui/hud.js';
 import { showBuildingGallery } from './ui/buildingGallery.js';
 import { showMonsterGallery } from './ui/monsterGallery.js';
+import { showFixtureGallery } from './ui/fixtureGallery.js';
 import { sound } from './audio.js';
 import { MAXX, MAXY } from './engine/constants.js';
 
@@ -39,7 +40,12 @@ globalThis.show_monsters = function show_monsters() {
   return showMonsterGallery();
 };
 
-console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters().');
+/** Open a scrollable modal gallery displaying all dungeon fixture, door, and trap designs. */
+globalThis.show_fixtures = function show_fixtures() {
+  return showFixtureGallery();
+};
+
+console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters(), show_fixtures().');
 
 let walkQueue = [];
 let walkStepTimer = 0;
