@@ -1,4 +1,4 @@
-import { drawIsoDiamond, drawIsoBox, drawBuildingSign } from '../primitives.js';
+import { drawIsoDiamond, drawIsoBox, drawBuildingSign, drawPolygon } from '../primitives.js';
 import { OBJ } from '../../engine/constants.js';
 
 export function drawStairsDown(ctx, cx, cy) {
@@ -20,22 +20,187 @@ export function drawStairsUp(ctx, cx, cy) {
 
 export function drawElevator(ctx, cx, cy, obj) {
   const isUp = obj === OBJ.OELEVATORUP;
-  drawIsoBox(ctx, cx, cy, 18, 9, 8, '#eab308', '#ca8a04', '#a16207', '#422006');
-  drawBuildingSign(ctx, cx, cy - 22, isUp ? 'ELEV ▲' : 'ELEV ▼', 'rgba(66,32,6,0.9)', '#fde047');
+  const platY = isUp ? cy - 2 : cy + 1;
+  const topY = platY - 3.5;
+  const yokeY = isUp ? cy - 26 : cy - 22;
+
+  ctx.save();
+
+  // Dark stone-rimmed shaft opening
+  drawIsoDiamond(ctx, cx, cy, 22, 11, '#090d16', '#475569', 1.4);
+
+  // Back hoist ropes rising from north corner before platform
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(cx, topY - 7);
+  ctx.lineTo(cx, yokeY);
+  ctx.stroke();
+
+  // Thin planked wooden platform
+  drawIsoBox(ctx, cx, platY, 16, 8, 3.5, '#a16207', '#78350f', '#451a03', '#1c1917');
+
+  // Isometric plank seams & iron corner brackets on deck
+  ctx.strokeStyle = 'rgba(28, 25, 23, 0.55)';
+  ctx.lineWidth = 0.75;
+  ctx.beginPath();
+  for (const t of [-0.5, 0, 0.5]) {
+    ctx.moveTo(cx - 8 + t * 8, topY - 4 - t * 4);
+    ctx.lineTo(cx + 8 + t * 8, topY + 4 - t * 4);
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = '#334155';
+  for (const [bx, by] of [[cx - 14, topY], [cx + 14, topY], [cx, topY - 6.8], [cx, topY + 6.8]]) {
+    ctx.fillRect(bx - 1.2, by - 1.2, 2.4, 2.4);
+  }
+
+  // Front/side hoist ropes up to iron pulley yoke
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.15;
+  ctx.beginPath();
+  ctx.moveTo(cx - 14, topY);
+  ctx.lineTo(cx - 6, yokeY);
+  ctx.moveTo(cx + 14, topY);
+  ctx.lineTo(cx + 6, yokeY);
+  ctx.moveTo(cx, topY + 6.8);
+  ctx.lineTo(cx, yokeY);
+  ctx.stroke();
+
+  // Iron pulley yoke crossbar & central pulley ring
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 7, yokeY);
+  ctx.lineTo(cx + 7, yokeY);
+  ctx.moveTo(cx, yokeY);
+  ctx.lineTo(cx, yokeY - 4);
+  ctx.stroke();
+
+  ctx.fillStyle = '#64748b';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(cx, yokeY, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  drawBuildingSign(
+    ctx,
+    cx,
+    cy - 30,
+    isUp ? 'ELEV ▲' : 'ELEV ▼',
+    isUp ? 'rgba(20,83,45,0.88)' : 'rgba(66,32,6,0.9)',
+    isUp ? '#86efac' : '#fde047'
+  );
+  ctx.restore();
 }
 
 export function drawAltar(ctx, cx, cy, time) {
-  drawIsoBox(ctx, cx, cy, 18, 9, 14, '#f8fafc', '#cbd5e1', '#94a3b8', '#475569');
-  drawIsoDiamond(ctx, cx, cy - 14, 9, 4.5, '#f59e0b');
-  const flk = Math.sin(time * 9) * 1;
-  for (const ox of [-9, 9]) {
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(cx + ox - 1.5, cy - 21, 3, 7);
-    ctx.fillStyle = '#fb923c';
+  ctx.save();
+
+  // Soft ground shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 23, 11.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Stepped weathered limestone/marble altar table
+  drawIsoBox(ctx, cx, cy, 21, 10.5, 2.5, '#a6aeb8', '#7e8794', '#58606d', '#334155');
+  drawIsoBox(ctx, cx, cy - 2.5, 15, 7.5, 9, '#9ba4b0', '#7e8794', '#58606d', '#334155');
+  drawIsoBox(ctx, cx, cy - 11.5, 19, 9.5, 3, '#b0b8c2', '#8b95a3', '#64748b', '#334155');
+
+  // Draped crimson-and-gold altar cloth across tabletop & down the front-right edge
+  const topPt = (u, v) => [cx + (u - v) * 19, cy - 14.5 + (u + v) * 9.5];
+  const clothA = topPt(-0.5, -0.24);
+  const clothB = topPt(0.5, -0.24);
+  const clothC = topPt(0.5, 0.24);
+  const clothD = topPt(-0.5, 0.24);
+  drawPolygon(ctx, [clothA, clothB, clothC, clothD], '#991b1b', '#eab308', 0.75);
+  drawPolygon(
+    ctx,
+    [clothB, clothC, [clothC[0], clothC[1] + 6.5], [clothB[0], clothB[1] + 6.5]],
+    '#7f1d1d',
+    '#450a0a',
+    0.6
+  );
+  ctx.strokeStyle = '#eab308';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(clothB[0], clothB[1] + 5.7);
+  ctx.lineTo(clothC[0], clothC[1] + 5.7);
+  ctx.stroke();
+
+  // Gilded offering chalice centered on the tabletop
+  const chY = cy - 14.5;
+  ctx.fillStyle = '#ca8a04';
+  ctx.beginPath();
+  ctx.ellipse(cx, chY, 2.4, 1.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#854d0e';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(cx, chY);
+  ctx.lineTo(cx, chY - 2.6);
+  ctx.stroke();
+  ctx.fillStyle = '#eab308';
+  ctx.strokeStyle = '#854d0e';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(cx - 2.5, chY - 5.2);
+  ctx.lineTo(cx + 2.5, chY - 5.2);
+  ctx.lineTo(cx + 1.2, chY - 2.4);
+  ctx.lineTo(cx - 1.2, chY - 2.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.ellipse(cx, chY - 5.2, 2.3, 0.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Two slim ivory taper candles with brass holders, teardrop flames & warm halos
+  for (const [ox, phase] of [[-9, 0], [9, 1.9]]) {
+    const cX = cx + ox;
+    const cY = cy - 14.5;
+    const flk = Math.sin(time * 9 + phase) * 0.45;
+
+    const halo = ctx.createRadialGradient(cX, cY - 9, 0.8, cX, cY - 9, 9 + flk);
+    halo.addColorStop(0, 'rgba(251, 191, 36, 0.28)');
+    halo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(cx + ox, cy - 23 + flk * 0.4, 2.8, 0, Math.PI * 2);
+    ctx.arc(cX, cY - 9, 9 + flk, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass holder
+    ctx.fillStyle = '#ca8a04';
+    ctx.beginPath();
+    ctx.ellipse(cX, cY, 2.1, 1.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Slim ivory candle stick
+    ctx.fillStyle = '#fef3c7';
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 0.55;
+    ctx.fillRect(cX - 1, cY - 6.8, 2, 6.5);
+    ctx.strokeRect(cX - 1, cY - 6.8, 2, 6.5);
+
+    // Teardrop flame
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(cX, cY - 10.6 - flk * 0.5);
+    ctx.quadraticCurveTo(cX + 1.8, cY - 8.2, cX, cY - 7.1);
+    ctx.quadraticCurveTo(cX - 1.8, cY - 8.2, cX, cY - 10.6 - flk * 0.5);
+    ctx.fill();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(cX, cY - 8.2, 0.8, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  ctx.restore();
 }
 
 export function drawFountain(ctx, cx, cy, obj, time) {
@@ -60,36 +225,387 @@ export function drawFountain(ctx, cx, cy, obj, time) {
 
 export function drawThrone(ctx, cx, cy, obj) {
   const jeweled = obj !== OBJ.ODEADTHRONE;
-  const top = jeweled ? '#facc15' : '#94a3b8';
+  const top = jeweled ? '#eab308' : '#94a3b8';
   const left = jeweled ? '#ca8a04' : '#64748b';
-  const right = jeweled ? '#a16207' : '#475569';
-  drawIsoBox(ctx, cx, cy, 14, 7, 10, top, left, right, '#422006');
-  drawIsoBox(ctx, cx - 5, cy - 10, 10, 4, 18, top, left, right, '#422006');
-  if (jeweled) {
-    ctx.fillStyle = '#ef4444'; ctx.fillRect(cx - 7, cy - 23, 3, 3);
-    ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - 2, cy - 25, 3, 3);
+  const right = jeweled ? '#854d0e' : '#475569';
+  const stroke = jeweled ? '#422006' : '#1e293b';
+  const velvetTop = jeweled ? '#7e22ce' : '#475569';
+  const velvetFront = jeweled ? '#6b21a8' : '#334155';
+  const velvetSide = jeweled ? '#581c87' : '#1e293b';
+
+  const isoPt = (u, v, z) => [cx + (u - v) * 20, cy + (u + v) * 10 - z];
+  const drawThroneBox = (u0, u1, v0, v1, z0, z1, tCol, lCol, rCol, sCol = stroke) => {
+    // SW (+v) face
+    drawPolygon(ctx, [isoPt(u0, v1, z0), isoPt(u1, v1, z0), isoPt(u1, v1, z1), isoPt(u0, v1, z1)], lCol, sCol, 0.75);
+    // SE (+u) face
+    drawPolygon(ctx, [isoPt(u1, v0, z0), isoPt(u1, v1, z0), isoPt(u1, v1, z1), isoPt(u1, v0, z1)], rCol, sCol, 0.75);
+    // Top (+z) face
+    drawPolygon(ctx, [isoPt(u0, v0, z1), isoPt(u1, v0, z1), isoPt(u1, v1, z1), isoPt(u0, v1, z1)], tCol, sCol, 0.75);
+  };
+
+  ctx.save();
+
+  // 1. Soft ground shadow & stepped dais
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 21, 10.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawIsoBox(ctx, cx, cy, 19, 9.5, 2.5, jeweled ? '#b0b8c2' : '#94a3b8', jeweled ? '#7e8794' : '#64748b', jeweled ? '#58606d' : '#475569', stroke);
+
+  // 2. High crowned backrest (u = -0.54..-0.32, v = -0.50..0.50, z = 2.5..30)
+  drawThroneBox(-0.54, -0.32, -0.50, 0.50, 2.5, 30, top, left, right);
+
+  // Pointed royal crown pediment above backrest with 3D thickness
+  drawPolygon(
+    ctx,
+    [isoPt(-0.54, -0.32, 30), isoPt(-0.54, 0, 36), isoPt(-0.32, 0, 36), isoPt(-0.32, -0.32, 30)],
+    top,
+    stroke,
+    0.75
+  );
+  drawPolygon(
+    ctx,
+    [isoPt(-0.32, -0.32, 30), isoPt(-0.32, 0, 36), isoPt(-0.32, 0.32, 30)],
+    right,
+    stroke,
+    0.75
+  );
+  // Corner spire finials
+  for (const fv of [-0.46, 0.46]) {
+    const [fx, fy] = isoPt(-0.43, fv, 30);
+    ctx.fillStyle = top;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(fx - 1.6, fy);
+    ctx.lineTo(fx, fy - 4.2);
+    ctx.lineTo(fx + 1.6, fy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
+
+  // Inset royal-purple velvet backrest panel on front face (u = -0.32)
+  drawPolygon(
+    ctx,
+    [isoPt(-0.315, -0.34, 12), isoPt(-0.315, 0.34, 12), isoPt(-0.315, 0.34, 27), isoPt(-0.315, -0.34, 27)],
+    velvetFront,
+    stroke,
+    0.65
+  );
+
+  // 3. Far armrest (v = -0.50..-0.34)
+  drawThroneBox(-0.32, 0.42, -0.50, -0.34, 2.5, 15.5, top, left, right);
+
+  // 4. Seat base & plush velvet cushion (v = -0.34..0.34)
+  drawThroneBox(-0.32, 0.44, -0.34, 0.34, 2.5, 10, top, left, right);
+  drawThroneBox(-0.30, 0.42, -0.34, 0.34, 10, 12.2, velvetTop, velvetSide, velvetFront);
+
+  // 5. Near armrest (v = 0.34..0.50)
+  drawThroneBox(-0.32, 0.42, 0.34, 0.50, 2.5, 15.5, top, left, right);
+
+  // 6. Inlaid jewels (or empty sockets when ODEADTHRONE)
+  const drawGem = (u, v, z, col, r = 1.8) => {
+    const [gx, gy] = isoPt(u, v, z);
+    ctx.fillStyle = jeweled ? col : '#1e293b';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (jeweled) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.beginPath();
+      ctx.arc(gx - r * 0.32, gy - r * 0.32, r * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  drawGem(-0.31, 0, 31.2, '#ef4444', 2.1); // Crown Ruby
+  drawGem(-0.31, -0.26, 27.2, '#38bdf8', 1.6); // Left Sapphire
+  drawGem(-0.31, 0.26, 27.2, '#10b981', 1.6); // Right Emerald
+  drawGem(0.43, -0.42, 13.0, '#ef4444', 1.3); // Far armrest stud
+  drawGem(0.43, 0.42, 13.0, '#38bdf8', 1.3); // Near armrest stud
+
+  ctx.restore();
 }
 
 export function drawStatue(ctx, cx, cy) {
-  drawIsoBox(ctx, cx, cy, 13, 6.5, 8, '#cbd5e1', '#94a3b8', '#64748b');
-  ctx.fillStyle = '#e2e8f0';
+  ctx.save();
+
+  // Soft ground shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.beginPath();
-  ctx.roundRect(cx - 5, cy - 27, 10, 18, 3);
+  ctx.ellipse(cx, cy + 2, 15, 7.5, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // Muted marble pedestal with faint vein
+  drawIsoBox(ctx, cx, cy, 13, 6.5, 8, '#a6aeb8', '#7e8794', '#58606d', '#334155');
+  ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+  ctx.lineWidth = 0.75;
   ctx.beginPath();
-  ctx.arc(cx, cy - 31, 5.5, 0, Math.PI * 2);
+  ctx.moveTo(cx - 10, cy - 5);
+  ctx.lineTo(cx - 3, cy + 2);
+  ctx.stroke();
+
+  // Tapered robed figure with muted directional marble shading
+  const marbleGrad = ctx.createLinearGradient(cx - 7, cy - 34, cx + 7, cy - 10);
+  marbleGrad.addColorStop(0, '#bfc6ce');
+  marbleGrad.addColorStop(0.55, '#94a3b8');
+  marbleGrad.addColorStop(1, '#64748b');
+
+  ctx.fillStyle = marbleGrad;
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(cx - 6.5, cy - 9);
+  ctx.lineTo(cx - 5, cy - 25);
+  ctx.quadraticCurveTo(cx, cy - 27.5, cx + 5, cy - 25);
+  ctx.lineTo(cx + 6.5, cy - 9);
+  ctx.quadraticCurveTo(cx, cy - 7.5, cx - 6.5, cy - 9);
+  ctx.closePath();
   ctx.fill();
+  ctx.stroke();
+
+  // Soft diagonal robe fold & faint marble vein
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.4)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(cx - 3.5, cy - 22);
+  ctx.lineTo(cx + 3.5, cy - 12);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(cx + 2, cy - 23);
+  ctx.lineTo(cx - 2.5, cy - 11);
+  ctx.stroke();
+
+  // Shaded marble head
+  ctx.fillStyle = marbleGrad;
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.arc(cx, cy - 31, 5.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 export function drawMirror(ctx, cx, cy) {
-  drawIsoBox(ctx, cx, cy, 12, 4, 24, '#cbd5e1', '#38bdf8', '#7dd3fc', '#f8fafc');
+  ctx.save();
+
+  // Soft ground shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 11, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dark-wood splayed stand feet & twin upright posts
+  ctx.strokeStyle = '#451a03';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 8, cy + 2);
+  ctx.lineTo(cx - 7, cy - 1);
+  ctx.lineTo(cx - 7, cy - 17);
+  ctx.moveTo(cx + 8, cy + 2);
+  ctx.lineTo(cx + 7, cy - 1);
+  ctx.lineTo(cx + 7, cy - 17);
+  ctx.moveTo(cx - 7, cy - 2);
+  ctx.lineTo(cx + 7, cy - 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  // Slim tarnished-brass oval frame & top finial dot
+  const my = cy - 17;
+  ctx.fillStyle = '#ca8a04';
+  ctx.strokeStyle = '#422006';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(cx, my, 8.5, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.arc(cx, my - 13.8, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Silvered glass oval with diagonal reflection streaks
+  const glassGrad = ctx.createLinearGradient(cx - 6, my - 10, cx + 6, my + 10);
+  glassGrad.addColorStop(0, '#e2e8f0');
+  glassGrad.addColorStop(0.5, '#94a3b8');
+  glassGrad.addColorStop(1, '#64748b');
+  ctx.fillStyle = glassGrad;
+  ctx.beginPath();
+  ctx.ellipse(cx, my, 6.2, 10.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(cx - 6, my - 2);
+  ctx.lineTo(cx + 3, my - 11);
+  ctx.moveTo(cx - 4, my + 5);
+  ctx.lineTo(cx + 6, my - 5);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
 }
 
 export function drawChest(ctx, cx, cy) {
-  drawIsoBox(ctx, cx, cy, 13, 7, 11, '#b45309', '#92400e', '#78350f', '#29170a');
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(cx + 2, cy - 8, 4, 4);
+  const isoPt = (u, v, z) => [cx + (u - v) * 18, cy + (u + v) * 9 - z];
+  const uHalf = 0.36;
+  const vHalf = 0.58;
+  const baseH = 8;
+  const archR = 5.5;
+  const lidPt = (theta, v) => isoPt(-uHalf * Math.cos(theta), v, baseH + archR * Math.sin(theta));
+
+  ctx.save();
+
+  // 1. Soft ground shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 19, 9.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Rectangular oak base (SW side face + SE front face)
+  drawPolygon(
+    ctx,
+    [isoPt(-uHalf, vHalf, 0), isoPt(uHalf, vHalf, 0), isoPt(uHalf, vHalf, baseH), isoPt(-uHalf, vHalf, baseH)],
+    '#92400e',
+    '#29170a',
+    0.8
+  );
+  drawPolygon(
+    ctx,
+    [isoPt(uHalf, -vHalf, 0), isoPt(uHalf, vHalf, 0), isoPt(uHalf, vHalf, baseH), isoPt(uHalf, -vHalf, baseH)],
+    '#78350f',
+    '#29170a',
+    0.8
+  );
+
+  // Subtle horizontal wood plank seam on base
+  ctx.strokeStyle = 'rgba(41, 23, 10, 0.45)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(...isoPt(-uHalf, vHalf, 4));
+  ctx.lineTo(...isoPt(uHalf, vHalf, 4));
+  ctx.lineTo(...isoPt(uHalf, -vHalf, 4));
+  ctx.stroke();
+
+  // 3. Curved barrel-vaulted oak lid (back-to-front plank strips + SW arched end cap)
+  const lidSteps = 8;
+  const stripColors = ['#78350f', '#92400e', '#b45309', '#c25e0c', '#b45309', '#9a4810', '#853c0c', '#78350f'];
+  for (let i = 0; i < lidSteps; i++) {
+    const t0 = (Math.PI * i) / lidSteps;
+    const t1 = (Math.PI * (i + 1)) / lidSteps;
+    drawPolygon(
+      ctx,
+      [lidPt(t0, -vHalf), lidPt(t1, -vHalf), lidPt(t1, vHalf), lidPt(t0, vHalf)],
+      stripColors[i],
+      'rgba(41, 23, 10, 0.32)',
+      0.55
+    );
+  }
+
+  // SW arched end cap of lid
+  ctx.beginPath();
+  ctx.moveTo(...lidPt(0, vHalf));
+  for (let i = 1; i <= lidSteps; i++) {
+    ctx.lineTo(...lidPt((Math.PI * i) / lidSteps, vHalf));
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#92400e';
+  ctx.fill();
+  ctx.strokeStyle = '#29170a';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  // Crisp dark lid-seam line at z = baseH
+  ctx.strokeStyle = '#1c0f06';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(...isoPt(-uHalf, vHalf, baseH));
+  ctx.lineTo(...isoPt(uHalf, vHalf, baseH));
+  ctx.lineTo(...isoPt(uHalf, -vHalf, baseH));
+  ctx.stroke();
+
+  // 4. Dark-iron reinforcement bands curving over the lid & down the front face
+  for (const [bv0, bv1] of [[-0.40, -0.29], [0.29, 0.40]]) {
+    // Band over curved barrel lid
+    ctx.beginPath();
+    ctx.moveTo(...lidPt(0, bv0));
+    for (let i = 1; i <= lidSteps; i++) {
+      ctx.lineTo(...lidPt((Math.PI * i) / lidSteps, bv0));
+    }
+    for (let i = lidSteps; i >= 0; i--) {
+      ctx.lineTo(...lidPt((Math.PI * i) / lidSteps, bv1));
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#334155';
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.65;
+    ctx.stroke();
+
+    // Band down the SE front face
+    drawPolygon(
+      ctx,
+      [isoPt(uHalf, bv0, 0), isoPt(uHalf, bv1, 0), isoPt(uHalf, bv1, baseH), isoPt(uHalf, bv0, baseH)],
+      '#1e293b',
+      '#0f172a',
+      0.65
+    );
+  }
+
+  // Iron rim along SW arched edge & corner trim
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(...lidPt(0, vHalf));
+  for (let i = 1; i <= lidSteps; i++) {
+    ctx.lineTo(...lidPt((Math.PI * i) / lidSteps, vHalf));
+  }
+  ctx.stroke();
+  drawPolygon(
+    ctx,
+    [isoPt(uHalf, vHalf - 0.08, 0), isoPt(uHalf, vHalf, 0), isoPt(uHalf, vHalf, baseH), isoPt(uHalf, vHalf - 0.08, baseH)],
+    '#1e293b',
+    '#0f172a',
+    0.55
+  );
+
+  // 5. Centered brass lock plate & keyhole spanning the lid seam
+  drawPolygon(
+    ctx,
+    [isoPt(uHalf + 0.01, -0.09, 5.2), isoPt(uHalf + 0.01, 0.09, 5.2), isoPt(uHalf + 0.01, 0.09, 9.4), isoPt(uHalf + 0.01, -0.09, 9.4)],
+    '#eab308',
+    '#854d0e',
+    0.75
+  );
+  const [khX, khY] = isoPt(uHalf + 0.015, 0, 7.1);
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(khX, khY, 0.85, 0, Math.PI * 2);
+  ctx.fill();
+  const [spX, spY] = isoPt(uHalf + 0.015, -0.04, 8.6);
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.arc(spX, spY, 0.55, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
 }
 
 export function drawPit(ctx, cx, cy) {

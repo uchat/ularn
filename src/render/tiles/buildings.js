@@ -26,19 +26,214 @@ function drawPitchedRoof(ctx, cx, cy, hw, hh, baseH, peakH, colLeft, colRight) {
 }
 
 export function drawHome(ctx, cx, cy, time) {
-  drawIsoBox(ctx, cx, cy, 26, 13, 28, '#e7d5b8', '#d6c19e', '#b59d78', 'rgba(40,25,15,0.6)');
-  drawPitchedRoof(ctx, cx, cy, 28, 14, 28, 22, '#b91c1c', '#991b1b');
-  ctx.fillStyle = '#fde047';
-  ctx.fillRect(cx - 16, cy - 16, 7, 7);
-  ctx.fillStyle = '#5c3317';
-  ctx.fillRect(cx + 6, cy - 14, 7, 13);
-  drawIsoBox(ctx, cx + 10, cy - 35, 5, 2.5, 12, '#78716c', '#57534e', '#44403c');
-  const puffY = ((time * 14) % 18);
-  ctx.fillStyle = `rgba(226,232,240,${(0.45 * (1 - puffY / 18)).toFixed(2)})`;
+  const hw = 24;
+  const hh = 12;
+  const leftPt = (v, z) => [cx - v * hw, cy + (1 - v) * hh - z];
+  const rightPt = (u, z) => [cx + u * hw, cy + (1 - u) * hh - z];
+
+  ctx.save();
+
+  // 1. Soft ground shadow & flagstone stepping stones outside SE doorway
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
   ctx.beginPath();
-  ctx.arc(cx + 10 + Math.sin(time * 2) * 3, cy - 50 - puffY, 4 + puffY * 0.2, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + 2, 29, 14.5, 0, 0, Math.PI * 2);
   ctx.fill();
-  drawBuildingSign(ctx, cx, cy - 60, 'HOME');
+
+  const [doorBaseX, doorBaseY] = rightPt(0.40, 0);
+  for (const [ox, oy, rx, ry] of [[4.5, 2.2, 3.2, 1.6], [10.5, 5.2, 2.7, 1.4]]) {
+    ctx.fillStyle = '#a8a29e';
+    ctx.strokeStyle = '#57534e';
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.ellipse(doorBaseX + ox, doorBaseY + oy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 2. Fieldstone foundation (z = 0..4) & modest warm plaster walls (z = 4..22)
+  drawIsoBox(ctx, cx, cy, 25, 12.5, 4, '#94a3b8', '#78716c', '#57534e', '#292524');
+  // Subtle stone foundation joints
+  ctx.strokeStyle = 'rgba(28, 25, 23, 0.45)';
+  ctx.lineWidth = 0.6;
+  for (const t of [0.25, 0.5, 0.75]) {
+    ctx.beginPath();
+    ctx.moveTo(...leftPt(t, 0.2));
+    ctx.lineTo(...leftPt(t, 3.8));
+    ctx.moveTo(...rightPt(t, 0.2));
+    ctx.lineTo(...rightPt(t, 3.8));
+    ctx.stroke();
+  }
+
+  drawIsoBox(ctx, cx, cy - 4, hw, hh, 18, '#f5e6c8', '#eed9b7', '#d8be96', '#5c3d28');
+
+  // Warm timber corner posts
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 1.4;
+  for (const pt of [leftPt(0, 4), leftPt(1, 4), rightPt(1, 4)]) {
+    ctx.beginPath();
+    ctx.moveTo(pt[0], pt[1]);
+    ctx.lineTo(pt[0], pt[1] - 18);
+    ctx.stroke();
+  }
+
+  // Cozy green garden bush with tiny blossoms at SW corner
+  const [shX, shY] = leftPt(0.92, 0.5);
+  for (const [ox, oy, r, col] of [[-2, 0, 3.5, '#15803d'], [1.5, 0.5, 3.0, '#166534'], [0, -1.8, 2.8, '#22c55e']]) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(shX + ox, shY + oy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#fda4af';
+  ctx.fillRect(shX - 1.5, shY - 2, 1.4, 1.4);
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(shX + 1.2, shY - 0.5, 1.3, 1.3);
+
+  // 3. SW glowing hearth window, shutters & cedar flower box
+  const [winGlowX, winGlowY] = leftPt(0.50, 13);
+  const winGlow = ctx.createRadialGradient(winGlowX, winGlowY, 1, winGlowX, winGlowY, 12);
+  winGlow.addColorStop(0, 'rgba(253, 224, 71, 0.28)');
+  winGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+  ctx.fillStyle = winGlow;
+  ctx.beginPath();
+  ctx.arc(winGlowX, winGlowY, 12, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawPolygon(
+    ctx,
+    [leftPt(0.28, 9), leftPt(0.72, 9), leftPt(0.72, 17.5), leftPt(0.28, 17.5)],
+    '#78350f',
+    '#451a03',
+    0.7
+  );
+  drawPolygon(
+    ctx,
+    [leftPt(0.32, 9.7), leftPt(0.68, 9.7), leftPt(0.68, 16.8), leftPt(0.32, 16.8)],
+    '#fde68a'
+  );
+  // Warm cross muntins
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(...leftPt(0.50, 9.7));
+  ctx.lineTo(...leftPt(0.50, 16.8));
+  ctx.moveTo(...leftPt(0.32, 13.2));
+  ctx.lineTo(...leftPt(0.68, 13.2));
+  ctx.stroke();
+
+  // Hinged shutters
+  drawPolygon(ctx, [leftPt(0.18, 9.2), leftPt(0.28, 9.2), leftPt(0.28, 17.3), leftPt(0.18, 17.3)], '#92400e', '#451a03', 0.55);
+  drawPolygon(ctx, [leftPt(0.72, 9.2), leftPt(0.82, 9.2), leftPt(0.82, 17.3), leftPt(0.72, 17.3)], '#78350f', '#451a03', 0.55);
+
+  // Cedar flower box dotted with green foliage & blossoms
+  drawPolygon(
+    ctx,
+    [leftPt(0.26, 7.2), leftPt(0.74, 7.2), leftPt(0.74, 9.1), leftPt(0.26, 9.1)],
+    '#9a6536',
+    '#451a03',
+    0.6
+  );
+  for (const [fv, col] of [[0.33, '#15803d'], [0.42, '#22c55e'], [0.50, '#16a34a'], [0.58, '#22c55e'], [0.66, '#15803d']]) {
+    const [fx, fy] = leftPt(fv, 9.5);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const [fv, col] of [[0.36, '#f43f5e'], [0.49, '#fde047'], [0.62, '#f43f5e']]) {
+    const [fx, fy] = leftPt(fv, 10.1);
+    ctx.fillStyle = col;
+    ctx.fillRect(fx - 0.8, fy - 0.8, 1.6, 1.6);
+  }
+
+  // 4. SE welcoming arched oak door, porch lantern & small side window
+  drawSchoolArch(ctx, rightPt, 0.22, 0.58, 4, 12.5, 4.4, '#451a03', '#29170a', 0.7);
+  drawSchoolArch(ctx, rightPt, 0.25, 0.55, 4.2, 12.2, 3.8, '#7c3a14', '#29170a', 0.6);
+  ctx.strokeStyle = 'rgba(41, 23, 10, 0.6)';
+  ctx.lineWidth = 0.65;
+  for (const du of [0.35, 0.45]) {
+    ctx.beginPath();
+    ctx.moveTo(...rightPt(du, 4.3));
+    ctx.lineTo(...rightPt(du, 15.2));
+    ctx.stroke();
+  }
+  const [dkX, dkY] = rightPt(0.49, 9.5);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.arc(dkX, dkY, 1.0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Small warm pulsing porch wall lantern beside door
+  const [lx, ly] = rightPt(0.63, 14.5);
+  const flk = 0.85 + 0.15 * Math.sin(time * 8);
+  const lGlow = ctx.createRadialGradient(lx + 1, ly + 1, 0.5, lx + 1, ly + 1, 8.5 * flk);
+  lGlow.addColorStop(0, 'rgba(251, 191, 36, 0.45)');
+  lGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  ctx.fillStyle = lGlow;
+  ctx.beginPath();
+  ctx.arc(lx + 1, ly + 1, 8.5 * flk, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(lx, ly - 1.2, 2.2, 2.8);
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.arc(lx + 1.1, ly + 0.3, 1.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cozy small glowing side window on SE wall
+  drawPolygon(ctx, [rightPt(0.70, 9.5), rightPt(0.88, 9.5), rightPt(0.88, 15.5), rightPt(0.70, 15.5)], '#78350f', '#451a03', 0.65);
+  drawPolygon(ctx, [rightPt(0.72, 10.1), rightPt(0.86, 10.1), rightPt(0.86, 14.9), rightPt(0.72, 14.9)], '#fde68a');
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(...rightPt(0.79, 10.1));
+  ctx.lineTo(...rightPt(0.79, 14.9));
+  ctx.moveTo(...rightPt(0.72, 12.5));
+  ctx.lineTo(...rightPt(0.86, 12.5));
+  ctx.stroke();
+
+  // 5. Terracotta-red shingled roof, cobblestone chimney & gentle rising smoke
+  drawPitchedRoof(ctx, cx, cy, 27, 13.5, 22, 18, '#b91c1c', '#991b1b');
+  ctx.strokeStyle = 'rgba(69, 10, 10, 0.35)';
+  ctx.lineWidth = 0.75;
+  const apexY = cy - 40;
+  for (const t of [0.32, 0.65]) {
+    const lx = cx + (-30) * t;
+    const ly = apexY + (cy - 22 - apexY) * t;
+    const mx = cx;
+    const my = apexY + (cy - 6.5 - apexY) * t;
+    const rx = cx + 30 * t;
+    const ry = apexY + (cy - 22 - apexY) * t;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(mx, my);
+    ctx.lineTo(rx, ry);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(254, 202, 202, 0.32)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(cx, apexY);
+  ctx.lineTo(cx, cy - 6.5);
+  ctx.stroke();
+
+  // Cobblestone chimney with cap & 3 staggered soft smoke puffs
+  drawIsoBox(ctx, cx + 10, cy - 31, 5, 2.5, 12, '#78716c', '#57534e', '#44403c', '#292524');
+  drawIsoBox(ctx, cx + 10, cy - 43, 5.8, 2.9, 2, '#a8a29e', '#78716c', '#57534e', '#292524');
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 0.45 + i * 0.33) % 1;
+    const px = cx + 10 + Math.sin(time * 1.8 + i * 2) * (1.8 + t * 2.8);
+    const py = cy - 46 - t * 20;
+    const alpha = (1 - t) * 0.42;
+    ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(px, py, 2.8 + t * 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 6. Sign
+  drawBuildingSign(ctx, cx, cy - 58, 'HOME', 'rgba(69,26,3,0.88)', '#fef3c7');
+  ctx.restore();
 }
 
 export function drawDndStore(ctx, cx, cy) {
@@ -748,9 +943,229 @@ export function drawSchool(ctx, cx, cy) {
 }
 
 export function drawTradePost(ctx, cx, cy) {
-  drawIsoBox(ctx, cx, cy, 25, 12.5, 24, '#d4a373', '#a98467', '#7f5539', '#2b1d12');
-  drawPitchedRoof(ctx, cx, cy, 27, 13.5, 24, 16, '#15803d', '#166534');
-  drawBuildingSign(ctx, cx, cy - 48, 'TRADING');
+  const dw = 28;
+  const dh = 14;
+  const deckLeft = (v, z) => [cx - v * dw, cy + (1 - v) * dh - z];
+  const deckRight = (u, z) => [cx + u * dw, cy + (1 - u) * dh - z];
+
+  const hx = cx - 3;
+  const hyBase = cy - 1.5;
+  const hw = 22;
+  const hh = 11;
+  const hLeft = (v, z) => [hx - v * hw, hyBase + (1 - v) * hh - z];
+  const hRight = (u, z) => [hx + u * hw, hyBase + (1 - u) * hh - z];
+
+  ctx.save();
+
+  // 1. Ground shadow & raised wooden loading deck (z = 0..3)
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 32, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawIsoBox(ctx, cx, cy, dw, dh, 3, '#a98467', '#8b684c', '#6f4e37', '#2b1d12');
+  // Isometric deck plank lines on visible SE front porch strip
+  ctx.strokeStyle = 'rgba(43, 29, 18, 0.35)';
+  ctx.lineWidth = 0.65;
+  for (let u = 0.15; u < 0.95; u += 0.16) {
+    const [px, py] = deckRight(u, 3);
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px - 6, py - 3);
+    ctx.stroke();
+  }
+
+  // 2. Main log-and-plank timber hall (z = 3..25)
+  drawIsoBox(ctx, hx, hyBase - 3, hw, hh, 22, '#d4a373', '#b08968', '#8d6546', '#2b1d12');
+
+  // Horizontal log / plank lines & dark corner posts
+  ctx.strokeStyle = 'rgba(74, 44, 22, 0.38)';
+  ctx.lineWidth = 0.7;
+  for (let z = 7; z <= 22; z += 3.5) {
+    ctx.beginPath();
+    ctx.moveTo(...hLeft(0, z));
+    ctx.lineTo(...hLeft(1, z));
+    ctx.moveTo(...hRight(0, z));
+    ctx.lineTo(...hRight(1, z));
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#4a2c16';
+  ctx.lineWidth = 1.6;
+  for (const pt of [hLeft(0, 3), hLeft(1, 3), hRight(1, 3)]) {
+    ctx.beginPath();
+    ctx.moveTo(pt[0], pt[1]);
+    ctx.lineTo(pt[0], pt[1] - 22);
+    ctx.stroke();
+  }
+
+  // 3. SW shuttered barter window & brass balance scale
+  drawPolygon(
+    ctx,
+    [hLeft(0.26, 10), hLeft(0.74, 10), hLeft(0.74, 19), hLeft(0.26, 19)],
+    '#4a2c16',
+    '#2b1d12',
+    0.7
+  );
+  drawPolygon(
+    ctx,
+    [hLeft(0.30, 10.8), hLeft(0.70, 10.8), hLeft(0.70, 18.2), hLeft(0.30, 18.2)],
+    '#fef3c7'
+  );
+  // Hinged forest-green wooden shutters
+  drawPolygon(
+    ctx,
+    [hLeft(0.14, 10.2), hLeft(0.26, 10.2), hLeft(0.26, 18.8), hLeft(0.14, 18.8)],
+    '#15803d',
+    '#052e16',
+    0.6
+  );
+  drawPolygon(
+    ctx,
+    [hLeft(0.74, 10.2), hLeft(0.86, 10.2), hLeft(0.86, 18.8), hLeft(0.74, 18.8)],
+    '#166534',
+    '#052e16',
+    0.6
+  );
+  // Counter sill & miniature brass balance scale
+  drawPolygon(
+    ctx,
+    [hLeft(0.22, 8.8), hLeft(0.78, 8.8), hLeft(0.78, 10.4), hLeft(0.22, 10.4)],
+    '#8d6546',
+    '#2b1d12',
+    0.6
+  );
+  const [scX, scY] = hLeft(0.50, 10.6);
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(scX, scY);
+  ctx.lineTo(scX, scY - 3.6);
+  ctx.moveTo(scX - 2.6, scY - 3.0);
+  ctx.lineTo(scX + 2.6, scY - 4.0);
+  ctx.stroke();
+
+  // 4. SE barn-style double cargo doors
+  drawPolygon(
+    ctx,
+    [hRight(0.20, 3), hRight(0.64, 3), hRight(0.64, 18), hRight(0.20, 18)],
+    '#5c3317',
+    '#2b1d12',
+    0.75
+  );
+  // Center seam & X-brace planking
+  ctx.strokeStyle = '#2b1d12';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(...hRight(0.42, 3));
+  ctx.lineTo(...hRight(0.42, 18));
+  ctx.moveTo(...hRight(0.22, 3.5));
+  ctx.lineTo(...hRight(0.41, 10.5));
+  ctx.moveTo(...hRight(0.41, 3.5));
+  ctx.lineTo(...hRight(0.22, 10.5));
+  ctx.moveTo(...hRight(0.43, 3.5));
+  ctx.lineTo(...hRight(0.62, 10.5));
+  ctx.moveTo(...hRight(0.62, 3.5));
+  ctx.lineTo(...hRight(0.43, 10.5));
+  ctx.stroke();
+  // Iron hinges
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  for (const hz of [6.5, 14.5]) {
+    ctx.beginPath();
+    ctx.moveTo(...hRight(0.21, hz));
+    ctx.lineTo(...hRight(0.30, hz));
+    ctx.moveTo(...hRight(0.54, hz));
+    ctx.lineTo(...hRight(0.63, hz));
+    ctx.stroke();
+  }
+
+  // 5. Loading porch cargo props (stacked crates & bulging loot sacks)
+  const [c1x, c1y] = deckRight(0.76, 3);
+  drawIsoBox(ctx, c1x - 2.5, c1y - 1.2, 4.5, 2.25, 4.5, '#b45309', '#92400e', '#78350f', '#29170a');
+  drawIsoBox(ctx, c1x - 2.8, c1y - 5.7, 3.4, 1.7, 3.5, '#d97706', '#b45309', '#92400e', '#29170a');
+
+  for (const [sv, ox, oy] of [[0.14, 2.5, 1.2], [0.24, 3.5, 1.8]]) {
+    const [sx, sy] = deckLeft(sv, 3);
+    ctx.fillStyle = '#d6c19e';
+    ctx.strokeStyle = '#5c3317';
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.ellipse(sx + ox, sy + oy - 2, 2.6, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#a98467';
+    ctx.fillRect(sx + ox - 0.8, sy + oy - 5.1, 1.6, 1.2);
+  }
+
+  // 6. Covered porch timber posts, lean-to green veranda roof & hanging guild banner
+  const postPts = [0.06, 0.50, 0.94].map((u) => {
+    const [px, py] = deckRight(u, 3);
+    return [px - 1.5, py - 0.75];
+  });
+  ctx.strokeStyle = '#4a2c16';
+  ctx.lineWidth = 2;
+  for (const [px, py] of postPts) {
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px, py - 15.5);
+    ctx.stroke();
+  }
+
+  // Sloped forest-green veranda roof connecting hall SE eaves (z = 23) to porch eaves
+  const eavesL = hRight(-0.04, 23);
+  const eavesR = hRight(1.04, 23);
+  const porchL = [postPts[0][0] - 2.2, postPts[0][1] - 15.0];
+  const porchR = [postPts[2][0] + 2.2, postPts[2][1] - 16.0];
+  drawPolygon(ctx, [eavesL, eavesR, porchR, porchL], '#166534', '#052e16', 0.8);
+  // Veranda shingle line
+  ctx.strokeStyle = 'rgba(5, 46, 22, 0.4)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo((eavesL[0] + porchL[0]) / 2, (eavesL[1] + porchL[1]) / 2);
+  ctx.lineTo((eavesR[0] + porchR[0]) / 2, (eavesR[1] + porchR[1]) / 2);
+  ctx.stroke();
+
+  // Green-and-gold merchant guild banner hanging from front porch post
+  const [bx, by] = postPts[0];
+  drawPolygon(
+    ctx,
+    [[bx - 2.2, by - 14.5], [bx + 2.2, by - 14.5], [bx + 2.2, by - 8.5], [bx, by - 6.8], [bx - 2.2, by - 8.5]],
+    '#15803d',
+    '#facc15',
+    0.75
+  );
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.arc(bx, by - 11.2, 1.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 7. Main forest-green shingled pitched roof & sign
+  drawPitchedRoof(ctx, hx, hyBase, 24, 12, 25, 16, '#15803d', '#166534');
+  ctx.strokeStyle = 'rgba(5, 46, 22, 0.35)';
+  ctx.lineWidth = 0.75;
+  const apexY = hyBase - 41;
+  for (const t of [0.35, 0.68]) {
+    const lx = hx + (-27) * t;
+    const ly = apexY + (hyBase - 25 - apexY) * t;
+    const mx = hx;
+    const my = apexY + (hyBase - 11 - apexY) * t;
+    const rx = hx + 27 * t;
+    const ry = apexY + (hyBase - 25 - apexY) * t;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(mx, my);
+    ctx.lineTo(rx, ry);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(134, 239, 172, 0.35)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(hx, apexY);
+  ctx.lineTo(hx, hyBase - 11);
+  ctx.stroke();
+
+  drawBuildingSign(ctx, cx, cy - 50, 'TRADING', 'rgba(20,83,45,0.9)', '#fef08a');
+  ctx.restore();
 }
 
 export function drawLrs(ctx, cx, cy, time = 0) {
