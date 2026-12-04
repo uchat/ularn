@@ -77,6 +77,7 @@ const ui = new UIController(game, renderer, {
     walkQueue = [];
     deathDialogTimer = 0;
     ui.deferEndgameDialog = false;
+    ui.resetStatTracking();
     game.startNewGame(classId, name, difficulty, balanceMode);
     renderer.snapCameraToPlayer(game);
     flushEventsAndSync();
@@ -86,6 +87,7 @@ const ui = new UIController(game, renderer, {
       walkQueue = [];
       deathDialogTimer = 0;
       ui.deferEndgameDialog = false;
+      ui.resetStatTracking();
       renderer.snapCameraToPlayer(game);
       flushEventsAndSync();
     }

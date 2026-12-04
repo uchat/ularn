@@ -18,6 +18,8 @@ export class UIController {
     this.deferEndgameDialog = false;
     this.lastSeenLogEntry = null;
     this.logToastTimer = null;
+    this.prevHudStats = null;
+    this.statValEls = {};
 
     this.els = {
       titleOverlay: document.getElementById('title-overlay'),
@@ -61,7 +63,44 @@ export class UIController {
     };
 
     this.initTitleScreen();
+    this.initStatsStrip();
     this.bindHudButtons();
+  }
+
+  initStatsStrip() {
+    const defs = [
+      ['str', 'STR', false],
+      ['int', 'INT', false],
+      ['wis', 'WIS', false],
+      ['con', 'CON', false],
+      ['dex', 'DEX', false],
+      ['cha', 'CHA', false],
+      ['ac', 'AC', true],
+      ['wc', 'WC', true],
+      ['xp', 'XP', false],
+    ];
+    this.els.statsStrip.innerHTML = defs
+      .map(([key, label, hi]) => `<span${hi ? ' class="stat-hi"' : ''}><b>${label}</b> <span class="stat-num" data-stat="${key}">0</span></span>`)
+      .join('');
+    for (const [key] of defs) {
+      this.statValEls[key] = this.els.statsStrip.querySelector(`[data-stat="${key}"]`);
+    }
+  }
+
+  resetStatTracking() {
+    this.prevHudStats = null;
+    const clear = (el) => el?.classList.remove('stat-flash-up', 'stat-flash-down');
+    clear(this.els.heroLevelRank);
+    clear(this.els.hpText);
+    clear(this.els.spText);
+    for (const el of Object.values(this.statValEls)) clear(el);
+  }
+
+  flashStat(el, dir) {
+    if (!el || !dir) return;
+    el.classList.remove('stat-flash-up', 'stat-flash-down');
+    void el.offsetWidth;
+    el.classList.add(dir > 0 ? 'stat-flash-up' : 'stat-flash-down');
   }
 
   initTitleScreen() {
@@ -263,6 +302,7 @@ export class UIController {
     this.els.titleOverlay.classList.toggle('hidden', !isTitle);
     this.els.hud.classList.toggle('hidden', isTitle);
     if (isTitle) {
+      this.resetStatTracking();
       this.lastSeenLogEntry = null;
       if (this.logToastTimer) {
         clearTimeout(this.logToastTimer);
@@ -319,18 +359,48 @@ export class UIController {
     if (g.balanceMode === 'casual') buffs.push(['CASUAL', 'buff-good']);
     this.els.buffStrip.innerHTML = buffs.map(([lbl, cls]) => `<span class="buff-pill ${cls}">${lbl}</span>`).join('');
 
-    // Bottom stats strip
-    this.els.statsStrip.innerHTML = `
-      <span><b>STR</b> ${s.str + s.strExtra}</span>
-      <span><b>INT</b> ${s.int}</span>
-      <span><b>WIS</b> ${s.wis}</span>
-      <span><b>CON</b> ${s.con}</span>
-      <span><b>DEX</b> ${s.dex}</span>
-      <span><b>CHA</b> ${s.cha}</span>
-      <span class="stat-hi"><b>AC</b> ${s.ac}</span>
-      <span class="stat-hi"><b>WC</b> ${s.wc}</span>
-      <span><b>XP</b> ${s.xp.toLocaleString()}</span>
-    `;
+    // Bottom stats strip (preserve DOM nodes so CSS flash animations complete across turns)
+    const curr = {
+      level: s.level,
+      hp: s.hp,
+      hpMax: s.hpMax,
+      spells: s.spells,
+      spellMax: s.spellMax,
+      str: s.str + s.strExtra,
+      int: s.int,
+      wis: s.wis,
+      con: s.con,
+      dex: s.dex,
+      cha: s.cha,
+      ac: s.ac,
+      wc: s.wc,
+      xp: s.xp,
+    };
+    for (const key of ['str', 'int', 'wis', 'con', 'dex', 'cha', 'ac', 'wc', 'xp']) {
+      const el = this.statValEls[key];
+      if (el) el.textContent = key === 'xp' ? curr.xp.toLocaleString() : String(curr[key]);
+    }
+
+    if (this.prevHudStats) {
+      const prev = this.prevHudStats;
+      if (curr.level !== prev.level) {
+        this.flashStat(this.els.heroLevelRank, curr.level - prev.level);
+      }
+      if (curr.hp !== prev.hp || curr.hpMax !== prev.hpMax) {
+        const hpDir = curr.hp !== prev.hp ? curr.hp - prev.hp : curr.hpMax - prev.hpMax;
+        this.flashStat(this.els.hpText, hpDir);
+      }
+      if (curr.spells !== prev.spells || curr.spellMax !== prev.spellMax) {
+        const spDir = curr.spells !== prev.spells ? curr.spells - prev.spells : curr.spellMax - prev.spellMax;
+        this.flashStat(this.els.spText, spDir);
+      }
+      for (const key of ['str', 'int', 'wis', 'con', 'dex', 'cha', 'ac', 'wc', 'xp']) {
+        if (curr[key] !== prev[key]) {
+          this.flashStat(this.statValEls[key], curr[key] - prev[key]);
+        }
+      }
+    }
+    this.prevHudStats = curr;
 
     // Adventure log (last 8 entries)
     const recent = g.log.slice(-8);

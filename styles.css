@@ -269,9 +269,12 @@ html, body {
 .floor-badge.volcano { background: rgba(220, 38, 38, 0.3); color: #fca5a5; }
 
 .rank-line {
+  display: inline-block;
   font-size: 11.5px;
   color: var(--muted);
   margin: 3px 0 7px;
+  padding: 0 3px;
+  border-radius: 4px;
 }
 
 .bar-row {
@@ -294,7 +297,7 @@ html, body {
 .bar-fill { height: 100%; transition: width 0.2s; }
 .bar-fill.hp { background: linear-gradient(90deg, #dc2626, #22c55e); }
 .bar-fill.sp { background: linear-gradient(90deg, #6366f1, #38bdf8); }
-.bar-val { text-align: right; font-family: ui-monospace, monospace; font-size: 11px; }
+.bar-val { text-align: right; font-family: ui-monospace, monospace; font-size: 11px; padding: 0 3px; border-radius: 4px; }
 
 .resource-row {
   display: flex;
@@ -420,6 +423,18 @@ kbd {
 }
 .stats-strip b { color: var(--muted); }
 .stats-strip .stat-hi { color: var(--gold); }
+.stats-strip .stat-num { display: inline-block; padding: 0 3px; border-radius: 4px; }
+
+@keyframes stat-flash-up {
+  0% { background-color: rgba(34, 197, 94, 0.45); }
+  100% { background-color: transparent; }
+}
+@keyframes stat-flash-down {
+  0% { background-color: rgba(239, 68, 68, 0.45); }
+  100% { background-color: transparent; }
+}
+.stat-flash-up { animation: stat-flash-up 700ms ease-out; }
+.stat-flash-down { animation: stat-flash-down 700ms ease-out; }
 
 /* Floating Context Prompt & Aim Banner */
 .prompt-card {
