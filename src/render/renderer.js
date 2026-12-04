@@ -612,23 +612,23 @@ export class IsoRenderer {
       seed: Math.random() * 100,
     });
 
-    const sparkCols = ['#38bdf8', '#e0f2fe', '#fde047', '#ffffff'];
-    for (let i = 0; i < 10; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const spd = 30 + Math.random() * 48;
-      const life = 0.22 + Math.random() * 0.2;
-      this.particles.push({
-        wx: toIso.x,
-        wy: toIso.y - 20,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd * 0.65 - 18,
-        gravity: 85,
-        size: 1.6 + Math.random() * 1.6,
-        color: sparkCols[i % sparkCols.length],
-        life,
-        maxLife: life,
-      });
-    }
+    // const sparkCols = ['#38bdf8', '#e0f2fe', '#fde047', '#ffffff'];
+    // for (let i = 0; i < 10; i++) {
+    //   const a = Math.random() * Math.PI * 2;
+    //   const spd = 30 + Math.random() * 48;
+    //   const life = 0.22 + Math.random() * 0.2;
+    //   this.particles.push({
+    //     wx: toIso.x,
+    //     wy: toIso.y - 20,
+    //     vx: Math.cos(a) * spd,
+    //     vy: Math.sin(a) * spd * 0.65 - 18,
+    //     gravity: 85,
+    //     size: 1.6 + Math.random() * 1.6,
+    //     color: sparkCols[i % sparkCols.length],
+    //     life,
+    //     maxLife: life,
+    //   });
+    // }
 
     this.floatingTexts.push({
       wx: toIso.x,
@@ -1230,19 +1230,19 @@ export class IsoRenderer {
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      const crackles = [
-        { col: '#7dd3fc', ox1: -14, oy1: -10, ox2: 12, oy2: 9, k: 11 },
-        { col: '#fde047', ox1: 13, oy1: -12, ox2: -11, oy2: 11, k: 23 },
-      ];
-      for (const cr of crackles) {
-        ctx.beginPath();
-        ctx.moveTo(sh.endX + cr.ox1 + jitter(cr.k) * 3, sh.endY + cr.oy1 + jitter(cr.k + 1) * 3);
-        ctx.lineTo(sh.endX + jitter(cr.k + 2) * 5, sh.endY + jitter(cr.k + 3) * 5);
-        ctx.lineTo(sh.endX + cr.ox2 + jitter(cr.k + 4) * 3, sh.endY + cr.oy2 + jitter(cr.k + 5) * 3);
-        ctx.strokeStyle = cr.col;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-      }
+      // const crackles = [
+      //   { col: '#7dd3fc', ox1: -14, oy1: -10, ox2: 12, oy2: 9, k: 11 },
+      //   { col: '#fde047', ox1: 13, oy1: -12, ox2: -11, oy2: 11, k: 23 },
+      // ];
+      // for (const cr of crackles) {
+      //   ctx.beginPath();
+      //   ctx.moveTo(sh.endX + cr.ox1 + jitter(cr.k) * 3, sh.endY + cr.oy1 + jitter(cr.k + 1) * 3);
+      //   ctx.lineTo(sh.endX + jitter(cr.k + 2) * 5, sh.endY + jitter(cr.k + 3) * 5);
+      //   ctx.lineTo(sh.endX + cr.ox2 + jitter(cr.k + 4) * 3, sh.endY + cr.oy2 + jitter(cr.k + 5) * 3);
+      //   ctx.strokeStyle = cr.col;
+      //   ctx.lineWidth = 1.6;
+      //   ctx.stroke();
+      // }
 
       ctx.restore();
     }
