@@ -1,6 +1,6 @@
 import { drawRodent, drawBeast, drawInsect, drawSerpent, drawRustMonster } from './creatures.js';
 import { drawHumanoid, drawGnomeKing } from './humanoids.js';
-import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord } from './mystics.js';
+import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord, drawDisenchantress } from './mystics.js';
 import { drawDragon, drawDemon, drawLucifer } from './bosses.js';
 
 const KIND_RENDERERS = {
@@ -20,6 +20,7 @@ const KIND_RENDERERS = {
   beast: drawBeast,
   insect: drawInsect,
   rust_monster: drawRustMonster,
+  disenchantress: drawDisenchantress,
 };
 
 export function drawMonster(ctx, sx, sy, opts) {

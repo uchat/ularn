@@ -1,4 +1,4 @@
-// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost
+// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress
 
 export function drawOrbOrVortex(ctx, { mon, col, time }) {
   const floatY = -18 + Math.sin(time * 4.5 + mon.id) * 4;
@@ -189,4 +189,108 @@ export function drawWaterLord(ctx, { mon, col, time }) {
   ctx.stroke();
 
   ctx.restore();
+}
+
+export function drawDisenchantress(ctx, { col, bob, stride, time }) {
+  const floatY = bob * 0.5;
+  const sway = Math.sin(time * 4.2) * 1.4;
+  const pulse = 0.78 + 0.22 * Math.sin(time * 6.4);
+
+  ctx.lineCap = 'round';
+
+  // 1. Flowing monolithic magenta robe
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-6.5, -23 - floatY);
+  ctx.lineTo(6.5, -23 - floatY);
+  ctx.lineTo(9.5 + sway * 0.4, -1);
+  ctx.quadraticCurveTo(sway * 0.4, 2, -10.5 + sway * 0.4, -1);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle vertical drape fold
+  // ctx.save();
+  // ctx.globalAlpha = 0.35;
+  // ctx.fillStyle = '#c026d3';
+  // ctx.beginPath();
+  // ctx.moveTo(-1.5, -22 - floatY);
+  // ctx.lineTo(2, -22 - floatY);
+  // ctx.lineTo(3 + sway * 0.4, 0.5);
+  // ctx.lineTo(-2.5 + sway * 0.4, 0.5);
+  // ctx.closePath();
+  // ctx.fill();
+  // ctx.restore();
+
+  // 2. Draped left sleeve & outstretched right sleeve
+  const handX = 11.5 - stride * 0.35;
+  const handY = -18 - floatY;
+
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-6, -21 - floatY);
+  ctx.lineTo(-8.5 + stride * 0.25, -13 - floatY);
+  ctx.moveTo(6, -21 - floatY);
+  ctx.lineTo(handX, handY);
+  ctx.stroke();
+
+  // 3. Sweeping pointed hood & shadowed face (peaking at -33 - floatY, clearing HP bar)
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-3.5, -33 - floatY);
+  ctx.quadraticCurveTo(6.5, -31 - floatY, 7, -23 - floatY);
+  ctx.lineTo(-7, -23 - floatY);
+  ctx.quadraticCurveTo(-8.5, -28 - floatY, -3.5, -33 - floatY);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#111111';
+  ctx.beginPath();
+  ctx.ellipse(1.5, -26 - floatY, 5.2, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#777777';
+  ctx.fillRect(0.2, -26.8 - floatY, 2.0, 1.8);
+  ctx.fillRect(3.2, -26.8 - floatY, 2.0, 1.8);
+
+  // 4. Arcane wand, glowing orb & crackling violet sparks
+  const orbX = handX + 4;
+  const orbY = -26 - floatY;
+
+  ctx.strokeStyle = '#7e22ce';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(handX - 1, handY + 2);
+  ctx.lineTo(orbX, orbY);
+  ctx.stroke();
+
+  ctx.fillStyle = `rgba(192, 132, 252, ${(0.35 * pulse).toFixed(2)})`;
+  ctx.beginPath();
+  ctx.arc(orbX, orbY, 6.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#c084fc';
+  ctx.beginPath();
+  ctx.arc(orbX, orbY, 3.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fdf4ff';
+  ctx.beginPath();
+  ctx.arc(orbX, orbY, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 3 crackling violet sparks around the orb
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < 3; i++) {
+    const a = time * 4.5 + i * ((Math.PI * 2) / 3);
+    const r = 4.6 + Math.sin(time * 11 + i * 2.1) * 1.2;
+    const sx = orbX + Math.cos(a) * r;
+    const sy = orbY + Math.sin(a) * r;
+    ctx.strokeStyle = i % 2 === 0 ? '#e879f9' : '#fdf4ff';
+    ctx.beginPath();
+    ctx.moveTo(sx - 1.5, sy - 0.8);
+    ctx.lineTo(sx, sy);
+    ctx.lineTo(sx + 1.3, sy - 1.4);
+    ctx.stroke();
+  }
 }
