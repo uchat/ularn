@@ -50,6 +50,38 @@ class SoundEngine {
     osc.stop(t0 + dur + 0.02);
   }
 
+  noise(dur, filterFreq, slideFreq = null, vol = 0.08, delay = 0, q = 1.5) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t0 = ctx.currentTime + delay;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(filterFreq, t0);
+    if (slideFreq !== null) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, slideFreq), t0 + dur);
+    }
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(t0);
+    src.stop(t0 + dur + 0.02);
+  }
+
   play(name) {
     if (this.muted) return;
     switch (name) {
@@ -108,6 +140,10 @@ class SoundEngine {
         break;
       case 'explosion':
         this.tone(120, 0.28, 'sawtooth', 0.11, 35);
+        break;
+      case 'fire':
+        this.noise(0.38, 900, 320, 0.12, 0, 1.4);
+        this.tone(140, 0.30, 'sawtooth', 0.055, 55, 0.02);
         break;
       case 'dart':
         this.tone(920, 0.08, 'sawtooth', 0.07, 240);

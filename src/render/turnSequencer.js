@@ -2,7 +2,7 @@ export const PLAYER_TO_MONSTER_DELAY = 0.16;
 export const MONSTER_STAGGER_DELAY = 0.08;
 export const MAX_MONSTER_BEATS = 3;
 
-const MONSTER_ATTACK_TYPES = new Set(['monsterAttack', 'monsterLunge', 'monsterTheft']);
+const MONSTER_ATTACK_TYPES = new Set(['monsterAttack', 'monsterLunge', 'monsterTheft', 'monsterBreath']);
 const PLAYER_ACTION_TYPES = new Set(['playerAttack', 'playerMove', 'spellCast', 'projectile', 'aoe']);
 
 /**

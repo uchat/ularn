@@ -36,6 +36,7 @@ const SPECIAL_NAMES = {
 
 const QUICK_PRESETS = [
   { label: 'Fire Breath', monId: MON_ID.REDDRAGON },
+  { label: 'Light Fire (Hell Hound)', monId: MON_ID.HELLHOUND },
   { label: 'Frost Breath', monId: MON_ID.WHITEDRAGON },
   { label: 'Water Gusher', monId: MON_ID.WATERLORD },
   { label: 'Psionics', monId: MON_ID.PLATINUMDRAGON },
@@ -70,6 +71,8 @@ function formatEventTag(ev) {
       return `monsterAttack(${ev.hit ? (ev.dmg > 0 ? `-${ev.dmg}` : 'block') : 'miss'})`;
     case 'monsterLunge':
       return `monsterLunge(att:${ev.att})`;
+    case 'monsterBreath':
+      return `monsterBreath(${ev.element}${ev.dmg > 0 ? ` -${ev.dmg}` : ''})`;
     case 'monsterTheft':
       return `monsterTheft(${ev.label || 'vanish'})`;
     case 'playerDebuff':
@@ -135,6 +138,7 @@ function prepareStage({ monId = selectedMonId, fixtureAtMon = 0, fixtureAtHero =
   r.playerAnim.deathAmt = 0;
   r.playerAnim.thudDone = false;
   r.playerAnim.hurtFlash = 0;
+  r.playerAnim.hurtFlashColor = '#ffffff';
   r.playerAnim.gx = HERO_X;
   r.playerAnim.gy = HERO_Y;
   r.playerAnim.fromX = HERO_X;

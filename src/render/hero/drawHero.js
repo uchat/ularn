@@ -633,6 +633,7 @@ export function drawHero(ctx, sx, sy, opts) {
     time = 0,
     scale = 1,
     hurtFlash = 0,
+    hurtFlashColor = '#ffffff',
     skipGround = false,
   } = opts;
 
@@ -1353,7 +1354,7 @@ export function drawHero(ctx, sx, sy, opts) {
     sctx.clearRect(0, 0, 128, 128);
     drawHero(sctx, 64, 96, { ...opts, hurtFlash: 0, skipGround: true, scale: 1 });
     sctx.globalCompositeOperation = 'source-atop';
-    sctx.fillStyle = '#ffffff';
+    sctx.fillStyle = hurtFlashColor;
     sctx.fillRect(0, 0, 128, 128);
     sctx.restore();
 

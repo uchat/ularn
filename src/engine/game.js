@@ -2754,14 +2754,24 @@ export class UlarnGame {
       }
       case 2: // light fire
       case 3: { // dragon fire
-        lunge(this.timers.fireResist > 0 ? 0.65 : 1);
+        const heavy = att === 3;
         if (this.timers.fireResist > 0) {
           this.addLog(`The ${mon.name}'s flames don't faze you!`, 'info');
+          this.emit('monsterBreath', {
+            fromX: x, fromY: y, toX: this.px, toY: this.py,
+            element: 'fire', heavy, dmg: 0, resisted: true, monName: mon.name, monId: m,
+          });
+          this.emit('sfx', { name: 'fire' });
           return false;
         }
         const dmg = Math.max(0, (att === 2 ? rnd(15) + 8 : rnd(20) + 25) - s.ac);
         this.addLog(`The ${mon.name} breathes fire for ${dmg} damage!`, 'danger');
-        if (dmg > 0) this.loseHp(dmg);
+        this.emit('monsterBreath', {
+          fromX: x, fromY: y, toX: this.px, toY: this.py,
+          element: 'fire', heavy, dmg, resisted: false, monName: mon.name, monId: m,
+        });
+        this.emit('sfx', { name: 'fire' });
+        if (dmg > 0) this.loseHp(dmg, { customFx: true });
         return false;
       }
       case 4: // sting strength

@@ -1079,3 +1079,100 @@ test('door STR latch trap drains 1 STR and emits playerDebuff and hurt sfx', () 
   }
   assert.ok(latched, 'Door STR latch trap should trigger within 40 attempts (6/11 chance each)');
 });
+
+test('fire breath emits monsterBreath and fire sfx for heavy, light, and resisted fire and sequences on Beat 2', () => {
+  // 1. Red Dragon (att: 3) heavy fire breath
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'FireTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    g.stats.ac = 0;
+
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.REDDRAGON;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.REDDRAGON].hp;
+
+    g.consumeEvents();
+    g.specialAttack(3, mx, my, MONSTERS[MON_ID.REDDRAGON]);
+    const events = g.consumeEvents();
+
+    const expectedDmg = 100 - g.stats.hp;
+    assert.ok(expectedDmg > 0);
+    const breathEv = events.find((e) => e.type === 'monsterBreath');
+    assert.ok(breathEv, 'Expected monsterBreath for Red Dragon');
+    assert.equal(breathEv.element, 'fire');
+    assert.equal(breathEv.heavy, true);
+    assert.equal(breathEv.resisted, false);
+    assert.equal(breathEv.dmg, expectedDmg);
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'fire'));
+    assert.ok(!events.some((e) => e.type === 'monsterLunge'));
+    assert.ok(!events.some((e) => e.type === 'playerHurt'));
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+  }
+
+  // 2. Hell Hound (att: 2) light fire breath
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'HoundTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    g.stats.ac = 0;
+
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.HELLHOUND;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.HELLHOUND].hp;
+
+    g.consumeEvents();
+    g.specialAttack(2, mx, my, MONSTERS[MON_ID.HELLHOUND]);
+    const events = g.consumeEvents();
+    const breathEv = events.find((e) => e.type === 'monsterBreath');
+    assert.ok(breathEv);
+    assert.equal(breathEv.element, 'fire');
+    assert.equal(breathEv.heavy, false);
+    assert.equal(breathEv.resisted, false);
+  }
+
+  // 3. Fire Resistance emits resisted monsterBreath + fire sfx and preserves HP
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'FireResTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    g.timers.fireResist = 50;
+
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.REDDRAGON;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.REDDRAGON].hp;
+
+    g.consumeEvents();
+    g.specialAttack(3, mx, my, MONSTERS[MON_ID.REDDRAGON]);
+    const events = g.consumeEvents();
+    assert.equal(g.stats.hp, 100);
+    const breathEv = events.find((e) => e.type === 'monsterBreath');
+    assert.ok(breathEv);
+    assert.equal(breathEv.resisted, true);
+    assert.equal(breathEv.dmg, 0);
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'fire'));
+  }
+
+  // 4. splitTurnEvents sequences monsterBreath on Beat 2 after playerAttack
+  {
+    const beats = splitTurnEvents([
+      { type: 'playerAttack', x: 20, y: 8, targetX: 21, targetY: 8, hit: true, dmg: 12, killed: false },
+      { type: 'sfx', name: 'hit' },
+      { type: 'monsterBreath', fromX: 21, fromY: 8, toX: 20, toY: 8, element: 'fire', heavy: true, dmg: 30, resisted: false },
+      { type: 'sfx', name: 'fire' },
+    ]);
+    assert.equal(beats.length, 2);
+    assert.equal(beats[0].delay, 0);
+    assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.equal(beats[1].events[0].type, 'monsterBreath');
+  }
+});

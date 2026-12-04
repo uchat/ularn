@@ -35,12 +35,14 @@ export class IsoRenderer {
       deathAmt: 0,
       thudDone: false,
       hurtFlash: 0,
+      hurtFlashColor: '#ffffff',
     };
 
     // Smooth walking animation state for monsters keyed by current tile `${x},${y}`
     this.monAnims = new Map();
     this.particles = [];
     this.explosions = [];
+    this.breathCones = [];
     this.dartHits = [];
     this.electricShocks = [];
     this.projectiles = [];
@@ -153,6 +155,7 @@ export class IsoRenderer {
     this.playerAnim.deathAmt = 0;
     this.playerAnim.thudDone = false;
     this.playerAnim.hurtFlash = 0;
+    this.playerAnim.hurtFlashColor = '#ffffff';
     this.monAnims.clear();
     const iso = gridToIso(game.px, game.py);
     this.cam.x = iso.x;
@@ -171,6 +174,7 @@ export class IsoRenderer {
         this.snapCameraToPlayer(game);
         this.particles = [];
         this.explosions = [];
+        this.breathCones = [];
         this.dartHits = [];
         this.electricShocks = [];
         this.projectiles = [];
@@ -231,6 +235,7 @@ export class IsoRenderer {
         this.triggerMonsterLunge(ev.fromX, ev.fromY, ev.toX ?? game.px, ev.toY ?? game.py, strength);
         if (ev.hit && ev.dmg > 0) {
           this.playerAnim.hurtFlash = 0.22;
+          this.playerAnim.hurtFlashColor = '#ffffff';
           this.shakeAmt = Math.max(this.shakeAmt, 5);
           this.spawnSparks(game.px, game.py, '#ef4444', 8);
         } else if (ev.hit && ev.dmg === 0) {
@@ -238,17 +243,29 @@ export class IsoRenderer {
         }
       } else if (ev.type === 'monsterLunge') {
         this.triggerMonsterLunge(ev.fromX, ev.fromY, ev.toX ?? game.px, ev.toY ?? game.py, ev.strength ?? 1);
+      } else if (ev.type === 'monsterBreath') {
+        const toX = ev.toX ?? game.px;
+        const toY = ev.toY ?? game.py;
+        this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.25);
+        if (!ev.resisted && ev.dmg > 0) {
+          this.playerAnim.hurtFlash = 0.28;
+          this.playerAnim.hurtFlashColor = '#09090b';
+          this.shakeAmt = Math.max(this.shakeAmt, ev.heavy ? 6.5 : 5);
+        }
+        this.spawnMonsterBreath(ev.fromX, ev.fromY, toX, toY, ev);
       } else if (ev.type === 'monsterTheft') {
         this.shakeAmt = Math.max(this.shakeAmt, 2.5);
         this.spawnMonsterTheft(ev.fromX, ev.fromY, ev.x, ev.y, ev.label || '');
       } else if (ev.type === 'playerHurt') {
         this.playerAnim.hurtFlash = 0.22;
+        this.playerAnim.hurtFlashColor = '#ffffff';
         this.shakeAmt = Math.max(this.shakeAmt, 5);
         this.spawnSparks(ev.x, ev.y, '#ef4444', 8);
         const iso = gridToIso(ev.x, ev.y);
         this.pushFloatingText(iso.x + (Math.random() - 0.5) * 14, iso.y - 38, `-${ev.dmg}`, '#ef4444', 1.05);
       } else if (ev.type === 'playerDebuff') {
         this.playerAnim.hurtFlash = 0.22;
+        this.playerAnim.hurtFlashColor = '#ffffff';
         this.shakeAmt = Math.max(this.shakeAmt, 4);
         const col = ev.color || '#a855f7';
         this.spawnSparks(ev.x, ev.y, col, 7);
@@ -258,7 +275,10 @@ export class IsoRenderer {
         }
       } else if (ev.type === 'playerFall') {
         this.shakeAmt = Math.max(this.shakeAmt, ev.dmg > 0 ? 6 : 3.5);
-        if (ev.dmg > 0) this.playerAnim.hurtFlash = 0.22;
+        if (ev.dmg > 0) {
+          this.playerAnim.hurtFlash = 0.22;
+          this.playerAnim.hurtFlashColor = '#ffffff';
+        }
         this.spawnPlayerFall(ev.x, ev.y, ev.dmg || 0);
       } else if (ev.type === 'playerDied') {
         this.playerAnim.dying = true;
@@ -282,21 +302,25 @@ export class IsoRenderer {
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
       } else if (ev.type === 'chestExplosion') {
         this.playerAnim.hurtFlash = 0.22;
+        this.playerAnim.hurtFlashColor = '#ffffff';
         this.shakeAmt = Math.max(this.shakeAmt, 7);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.noxious ? '#84cc16' : '#f97316', progress: 0 });
         this.spawnChestExplosion(ev.x, ev.y, Boolean(ev.noxious), ev.dmg);
       } else if (ev.type === 'dartTrap') {
         this.playerAnim.hurtFlash = 0.22;
+        this.playerAnim.hurtFlashColor = '#ffffff';
         this.shakeAmt = Math.max(this.shakeAmt, 4);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: '#84cc16', progress: 0 });
         this.spawnDartTrap(ev.x, ev.y, ev.dmg, ev.strLost, true);
       } else if (ev.type === 'arrowTrap') {
         this.playerAnim.hurtFlash = 0.22;
+        this.playerAnim.hurtFlashColor = '#ffffff';
         this.shakeAmt = Math.max(this.shakeAmt, 4);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: '#ef4444', progress: 0 });
         this.spawnDartTrap(ev.x, ev.y, ev.dmg, 0, false);
       } else if (ev.type === 'electricShock') {
         this.playerAnim.hurtFlash = 0.22;
+        this.playerAnim.hurtFlashColor = '#ffffff';
         this.shakeAmt = Math.max(this.shakeAmt, 5);
         this.spawnElectricShock(ev.fromX, ev.fromY, ev.x, ev.y, ev.dmg);
       } else if (ev.type === 'floatingText') {
@@ -430,6 +454,64 @@ export class IsoRenderer {
     }
   }
 
+  spawnMonsterBreath(fromGx, fromGy, toGx, toGy, ev) {
+    const fromIso = gridToIso(fromGx, fromGy);
+    const toIso = gridToIso(toGx, toGy);
+    const isHuge = ev.monId ? isHugeMonster(MONSTERS[ev.monId]) : Boolean(ev.heavy);
+    const rawStartX = fromIso.x;
+    const rawStartY = fromIso.y - (isHuge ? 26 : 18);
+    const rawEndX = toIso.x;
+    const rawEndY = toIso.y - 18;
+    const dx = rawEndX - rawStartX;
+    const dy = rawEndY - rawStartY;
+    const startX = rawStartX + dx * 0.12;
+    const startY = rawStartY + dy * 0.12;
+    const endX = rawStartX + dx * 1.15;
+    const endY = rawStartY + dy * 1.15;
+
+    this.breathCones.push({
+      startX,
+      startY,
+      endX,
+      endY,
+      element: ev.element || 'fire',
+      heavy: Boolean(ev.heavy),
+      progress: 0,
+      duration: 0.42,
+      seed: Math.random() * 100,
+    });
+
+    // Dark smoke puffs only (no flame puffs or embers)
+    const smokeCount = ev.heavy ? 10 : 7;
+    const smokeRgb = ['68, 64, 60', '41, 37, 36', '87, 83, 78', '28, 25, 23'];
+    for (let i = 0; i < smokeCount; i++) {
+      const t = 0.55 + Math.random() * 0.5;
+      const sx = startX + (endX - startX) * t + (Math.random() - 0.5) * 14;
+      const sy = startY + (endY - startY) * t + (Math.random() - 0.5) * 10;
+      const life = 0.75 + Math.random() * 0.45;
+      this.particles.push({
+        wx: sx,
+        wy: sy,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -12 - Math.random() * 14,
+        gravity: -10,
+        drag: 2.2,
+        size: 6 + Math.random() * 5,
+        grow: 9 + Math.random() * 5,
+        soft: true,
+        alpha: 0.62,
+        rgb: smokeRgb[i % smokeRgb.length],
+        color: '#44403c',
+        life,
+        maxLife: life,
+      });
+    }
+
+    if (!ev.resisted && ev.dmg > 0) {
+      this.pushFloatingText(toIso.x, toIso.y - 38, `-${ev.dmg}`, '#ef4444', 1.05);
+    }
+  }
+
   pushFloatingText(wx, wy, text, color, life = 1.05) {
     let y = wy;
     for (let i = 0; i < 4; i++) {
@@ -543,6 +625,64 @@ export class IsoRenderer {
 
     if (dmg > 0) {
       this.pushFloatingText(iso.x, iso.y - 38, `-${dmg}`, '#ef4444', 1.05);
+    }
+  }
+
+  spawnMonsterBreath(fromGx, fromGy, toGx, toGy, ev) {
+    const fromIso = gridToIso(fromGx, fromGy);
+    const toIso = gridToIso(toGx, toGy);
+    const isHuge = ev.monId ? isHugeMonster(MONSTERS[ev.monId]) : Boolean(ev.heavy);
+    const rawStartX = fromIso.x;
+    const rawStartY = fromIso.y - (isHuge ? 26 : 18);
+    const rawEndX = toIso.x;
+    const rawEndY = toIso.y - 18;
+    const dx = rawEndX - rawStartX;
+    const dy = rawEndY - rawStartY;
+    const startX = rawStartX + dx * 0.12;
+    const startY = rawStartY + dy * 0.12;
+    const endX = rawStartX + dx * 1.15;
+    const endY = rawStartY + dy * 1.15;
+
+    this.breathCones.push({
+      startX,
+      startY,
+      endX,
+      endY,
+      element: ev.element || 'fire',
+      heavy: Boolean(ev.heavy),
+      progress: 0,
+      duration: 0.42,
+      seed: Math.random() * 100,
+    });
+
+    // Dark smoke puffs only (no flame puffs or embers)
+    const smokeCount = ev.heavy ? 10 : 7;
+    const smokeRgb = ['68, 64, 60', '41, 37, 36', '87, 83, 78', '28, 25, 23'];
+    for (let i = 0; i < smokeCount; i++) {
+      const t = 0.55 + Math.random() * 0.5;
+      const sx = startX + (endX - startX) * t + (Math.random() - 0.5) * 14;
+      const sy = startY + (endY - startY) * t + (Math.random() - 0.5) * 10;
+      const life = 0.75 + Math.random() * 0.45;
+      this.particles.push({
+        wx: sx,
+        wy: sy,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -12 - Math.random() * 14,
+        gravity: -10,
+        drag: 2.2,
+        size: 6 + Math.random() * 5,
+        grow: 9 + Math.random() * 5,
+        soft: true,
+        alpha: 0.62,
+        rgb: smokeRgb[i % smokeRgb.length],
+        color: '#44403c',
+        life,
+        maxLife: life,
+      });
+    }
+
+    if (!ev.resisted && ev.dmg > 0) {
+      this.pushFloatingText(toIso.x, toIso.y - 38, `-${ev.dmg}`, '#ef4444', 1.05);
     }
   }
 
@@ -749,6 +889,11 @@ export class IsoRenderer {
       const ex = this.explosions[i];
       ex.progress += dt / ex.duration;
       if (ex.progress >= 1) this.explosions.splice(i, 1);
+    }
+    for (let i = this.breathCones.length - 1; i >= 0; i--) {
+      const bc = this.breathCones[i];
+      bc.progress += dt / bc.duration;
+      if (bc.progress >= 1) this.breathCones.splice(i, 1);
     }
     for (let i = this.dartHits.length - 1; i >= 0; i--) {
       const dh = this.dartHits[i];
@@ -1021,6 +1166,7 @@ export class IsoRenderer {
             timers: game.timers,
             time: this.time,
             hurtFlash: pa.hurtFlash,
+            hurtFlashColor: pa.hurtFlashColor,
           });
         },
       });
@@ -1096,6 +1242,44 @@ export class IsoRenderer {
       ctx.beginPath();
       ctx.arc(ex.wx, ex.wy, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+
+    for (const bc of this.breathCones) {
+      const dx = bc.endX - bc.startX;
+      const dy = bc.endY - bc.startY;
+      const fullLen = Math.hypot(dx, dy) || 1;
+      const angle = Math.atan2(dy, dx);
+      const extend = bc.progress < 0.28 ? 1 - (1 - bc.progress / 0.28) ** 2 : 1;
+      const alpha = bc.progress < 0.68 ? 1 : Math.max(0, 1 - (bc.progress - 0.68) / 0.32);
+      const wScale = bc.heavy ? 1 : 0.72;
+
+      const drawFlameTongue = (len, nozzleHalf, tipHalf, color, phaseOff) => {
+        const flick = (k) => Math.sin(bc.seed + bc.progress * 28 + phaseOff + k * 2.3);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, -nozzleHalf);
+        ctx.lineTo(len * 0.45, -nozzleHalf - (tipHalf - nozzleHalf) * 0.46 + flick(1) * 2.2);
+        ctx.lineTo(len * 0.78, -nozzleHalf - (tipHalf - nozzleHalf) * 0.84 + flick(2) * 2.6);
+        ctx.lineTo(len + flick(3) * 3.5, -tipHalf * 0.55);
+        ctx.lineTo(len * 0.86, -tipHalf * 0.18);
+        ctx.lineTo(len * 1.04 + flick(4) * 3.5, flick(5) * 1.5);
+        ctx.lineTo(len * 0.86, tipHalf * 0.18);
+        ctx.lineTo(len + flick(6) * 3.5, tipHalf * 0.55);
+        ctx.lineTo(len * 0.78, nozzleHalf + (tipHalf - nozzleHalf) * 0.84 + flick(7) * 2.6);
+        ctx.lineTo(len * 0.45, nozzleHalf + (tipHalf - nozzleHalf) * 0.46 + flick(8) * 2.2);
+        ctx.lineTo(0, nozzleHalf);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(bc.startX, bc.startY);
+      ctx.rotate(angle);
+      drawFlameTongue(fullLen * extend, 3.5 * wScale, 15 * wScale, '#dc2626', 0);
+      drawFlameTongue(fullLen * extend * 0.9, 2.4 * wScale, 10.5 * wScale, '#f97316', 2.1);
+      drawFlameTongue(fullLen * extend * 0.66, 1.4 * wScale, 5.5 * wScale, '#fef08a', 4.3);
       ctx.restore();
     }
 
