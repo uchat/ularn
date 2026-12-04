@@ -1,4 +1,4 @@
-// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic
+// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic, xorn
 
 export function drawOrbOrVortex(ctx, { mon, col, time }) {
   const floatY = -18 + Math.sin(time * 4.5 + mon.id) * 4;
@@ -375,4 +375,114 @@ export function drawMimic(ctx, { col, walkPhase, walkAmt, time }) {
   ctx.fillRect(w - 2.2, -3.2, 2.6, 2.6);
 
   ctx.restore();
+}
+
+export function drawXorn(ctx, { col, bob, stride, time }) {
+  const floatY = bob * 0.45;
+  const chomp = 0.5 + 0.5 * Math.sin(time * 4.2);
+
+  ctx.lineCap = 'round';
+
+  const drawClaws = (hx, hy, dirX, dirY, color = '#d6d3d1') => {
+    ctx.fillStyle = color;
+    for (const offset of [-1.4, 1.4]) {
+      ctx.beginPath();
+      ctx.moveTo(hx - dirY * offset, hy + dirX * offset);
+      ctx.lineTo(hx + dirX * 3.8 - dirY * offset * 0.5, hy + dirY * 3.8 + dirX * offset * 0.5);
+      ctx.lineTo(hx + dirY * 1.1, hy - dirX * 1.1);
+      ctx.closePath();
+      ctx.fill();
+    }
+  };
+
+  // 1. Three squat tripod stone legs
+  ctx.lineWidth = 5.0;
+  ctx.strokeStyle = '#57534e';
+  ctx.beginPath();
+  ctx.moveTo(-9, -9 - floatY); ctx.lineTo(-12 - stride * 0.7, 1);
+  ctx.moveTo(9, -9 - floatY); ctx.lineTo(12 + stride * 0.7, 1);
+  ctx.stroke();
+
+  ctx.strokeStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(0, -8 - floatY);
+  ctx.lineTo(stride * 0.4, 3.5);
+  ctx.stroke();
+
+  // 2. Left & right radial stone arms
+  // const sideArms = [
+  //   { sx: -11, sy: -19 - floatY, hx: -21, hy: -16 - floatY + stride * 0.4, dir: -1 },
+  //   { sx: 11,  sy: -19 - floatY, hx: 21,  hy: -16 - floatY - stride * 0.4, dir: 1 },
+  // ];
+  // ctx.strokeStyle = col;
+  // ctx.lineWidth = 4.6;
+  // for (const a of sideArms) {
+  //   ctx.beginPath();
+  //   ctx.moveTo(a.sx, a.sy);
+  //   ctx.lineTo(a.hx, a.hy);
+  //   ctx.stroke();
+  //   drawClaws(a.hx, a.hy, a.dir, 0.2);
+  // }
+
+  // 3. Squat radial faceted stone body
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(0, -18 - floatY, 14, 11.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ctx.fillStyle = '#a8a29e';
+  // ctx.beginPath();
+  // ctx.ellipse(-6.5, -23.5 - floatY, 4.2, 2.2, -0.35, 0, Math.PI * 2);
+  // ctx.ellipse(6.5, -23.5 - floatY, 4.2, 2.2, 0.35, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // 4. Jagged toothed mouth on top
+  // const mawY = -28 - floatY;
+  const mawY = -20 - floatY;
+  const mawRy = 3.0 + chomp * 1.3;
+  ctx.fillStyle = '#292524';
+  ctx.beginPath();
+  ctx.ellipse(0, mawY, 9.5, mawRy, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#e7e5e4';
+  for (const tx of [-6.0, -2.0, 2.0, 6.0]) {
+    ctx.beginPath();
+    ctx.moveTo(tx - 1.5, mawY - mawRy + 0.5);
+    ctx.lineTo(tx, mawY - mawRy + 3.2);
+    ctx.lineTo(tx + 1.5, mawY - mawRy + 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  for (const tx of [-4.2, 0, 4.2]) {
+    ctx.beginPath();
+    ctx.moveTo(tx - 1.5, mawY + mawRy - 0.5);
+    ctx.lineTo(tx, mawY + mawRy - 3.2);
+    ctx.lineTo(tx + 1.5, mawY + mawRy - 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 5. Three glowing yellow eyes around the waist
+  // for (const [ex, ey] of [[-8, -19.5], [0, -18.2], [8, -19.5]]) {
+  //   ctx.fillStyle = '#44403c';
+  //   ctx.beginPath();
+  //   ctx.ellipse(ex, ey - floatY, 3.0, 2.2, 0, 0, Math.PI * 2);
+  //   ctx.fill();
+  //   ctx.fillStyle = '#fde047';
+  //   ctx.beginPath();
+  //   ctx.arc(ex, ey - floatY, 1.9, 0, Math.PI * 2);
+  //   ctx.fill();
+  // }
+
+  // 6. Third (center-front) stone arm
+  // const midHx = 4.5 + stride * 0.35;
+  // const midHy = -10.5 - floatY;
+  // ctx.strokeStyle = '#a8a29e';
+  // ctx.lineWidth = 4.4;
+  // ctx.beginPath();
+  // ctx.moveTo(0, -14.5 - floatY);
+  // ctx.lineTo(midHx, midHy);
+  // ctx.stroke();
+  // drawClaws(midHx, midHy, 0.75, 0.65, '#e7e5e4');
 }
