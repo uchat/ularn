@@ -16,18 +16,78 @@ function armorColors(wearObj, cls) {
 function drawHeadgear(ctx, helmet, headY, isBack, classDef) {
   switch (helmet) {
     case 'wizhat':
+      // Silver-white wizard hair (full flowing hair in Back view; side lock + slender wispy beard in Front view)
+      ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        // Long flowing silver hair cascading down the back over the robe
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 4.2);
+        ctx.lineTo(7.2, headY - 4.2);
+        ctx.quadraticCurveTo(8.4, headY + 3.5, 6.2, headY + 14.8);
+        ctx.quadraticCurveTo(3.8, headY + 18.2, 1.4, headY + 16.0);
+        ctx.quadraticCurveTo(0, headY + 19.2, -1.6, headY + 16.2);
+        ctx.quadraticCurveTo(-4.0, headY + 18.2, -6.2, headY + 14.8);
+        ctx.quadraticCurveTo(-8.4, headY + 3.5, -7.2, headY - 4.2);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 4.2);
+        ctx.lineTo(-3.2, headY - 4.2);
+        ctx.quadraticCurveTo(-4.0, headY + 2.0, -5.6, headY + 6.2);
+        ctx.quadraticCurveTo(-8.0, headY + 3.8, -7.2, headY - 4.2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Slender, tapering silver wizard beard
+        ctx.beginPath();
+        ctx.moveTo(-1.4, headY + 2.6);
+        ctx.quadraticCurveTo(2.6, headY + 1.8, 6.2, headY + 2.6);
+        ctx.quadraticCurveTo(6.0, headY + 9.5, 2.2, headY + 17.2);
+        ctx.quadraticCurveTo(-1.0, headY + 10.5, -1.4, headY + 2.6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Wide brim & curved drooping wizard hat cone
       ctx.fillStyle = '#312e81';
       ctx.beginPath();
-      ctx.ellipse(0, headY - 5, 11, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, headY - 5, 11.4, 3.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(-7, headY - 5);
-      ctx.lineTo(1, headY - 21);
-      ctx.lineTo(7, headY - 5);
+      ctx.moveTo(-6.8, headY - 5.2);
+      ctx.quadraticCurveTo(-3.6, headY - 15.0, -4.8, headY - 20.5);
+      ctx.quadraticCurveTo(4.6, headY - 18.5, 6.8, headY - 5.2);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(-1, headY - 13, 2.5, 2.5);
+
+      // Curved gold hatband above the brim
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(-6.7, headY - 5.5);
+      ctx.quadraticCurveTo(0, headY - 4.2, 6.7, headY - 5.5);
+      ctx.lineTo(6.3, headY - 7.3);
+      ctx.quadraticCurveTo(0, headY - 6.0, -6.3, headY - 7.3);
+      ctx.closePath();
+      ctx.fill();
+
+      // 4-point gold star on the front of the hat
+      if (!isBack) {
+        const sx = 1.0;
+        const sy = headY - 12.2;
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 2.8);
+        ctx.lineTo(sx + 0.9, sy - 0.9);
+        ctx.lineTo(sx + 2.8, sy);
+        ctx.lineTo(sx + 0.9, sy + 0.9);
+        ctx.lineTo(sx, sy + 2.8);
+        ctx.lineTo(sx - 0.9, sy + 0.9);
+        ctx.lineTo(sx - 2.8, sy);
+        ctx.lineTo(sx - 0.9, sy - 0.9);
+        ctx.closePath();
+        ctx.fill();
+      }
       break;
     case 'horns':
       // Pointed ogre ears (both sides in Back view, left side in 3/4 Front view)
@@ -446,6 +506,9 @@ export function drawHero(ctx, sx, sy, opts) {
   const isRambo = Boolean(classDef.rambo || classDef.helmet === 'bandana');
   const isShirtless = isRambo && !wearObj;
   const isBareOgre = isOgre && !wearObj;
+  const isWizard = classDef.helmet === 'wizhat';
+  const isWizardRobe = isWizard && !wearObj;
+  const hasCape = !isRambo && !isWizard;
   const armCol = isShirtless
     ? { body: classDef.skin, trim: null }
     : armorColors(wearObj, classDef);
@@ -478,7 +541,7 @@ export function drawHero(ctx, sx, sy, opts) {
     }
   };
 
-  if (!isBack && !isRambo) drawCape();
+  if (!isBack && hasCape) drawCape();
 
   const drawLeg = (hipX, swingX, liftY, shade) => {
     ctx.strokeStyle = shade;
@@ -501,10 +564,31 @@ export function drawHero(ctx, sx, sy, opts) {
   ctx.fillStyle = armCol.body;
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.roundRect(-8, -26 + bodyY, 16, 16, 4);
-  ctx.fill();
-  ctx.stroke();
+  if (isWizardRobe) {
+    const hemSway = Math.sin(walkPhase) * 1.4 * aliveWalk;
+    ctx.beginPath();
+    ctx.moveTo(-5.0, -26 + bodyY);
+    ctx.lineTo(5.0, -26 + bodyY);
+    ctx.quadraticCurveTo(8.0, -26 + bodyY, 8.0, -22 + bodyY);
+    ctx.lineTo(10.2 + hemSway * 0.4, -2.5 + bodyY);
+    ctx.quadraticCurveTo(hemSway * 0.45, -1.2 + bodyY, -10.2 + hemSway * 0.5, -2.5 + bodyY);
+    ctx.lineTo(-8.0, -22 + bodyY);
+    ctx.quadraticCurveTo(-8.0, -26 + bodyY, -5.0, -26 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-9.2 + hemSway * 0.45, -4.4 + bodyY, 18.4, 1.5);
+    if (!isBack) {
+      ctx.fillRect(-1.1, -24.5 + bodyY, 2.2, 21.5);
+    }
+  } else {
+    ctx.beginPath();
+    ctx.roundRect(-8, -26 + bodyY, 16, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   if (isShirtless) {
     // Olive fatigues waistband beneath the belt
@@ -571,11 +655,22 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.fill();
   }
 
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(-8, -14 + bodyY, 16, 3);
-  if (!isBack) {
-    ctx.fillStyle = isBareOgre ? '#d6d3d1' : '#facc15';
-    ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
+  if (isWizardRobe) {
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillRect(-8.6, -14.5 + bodyY, 17.2, 2.8);
+    if (!isBack) {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-1.6, -14.5 + bodyY, 3.2, 2.8);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(1.4, -11.7 + bodyY, 1.6, 4.8);
+    }
+  } else {
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(-8, -14 + bodyY, 16, 3);
+    if (!isBack) {
+      ctx.fillStyle = isBareOgre ? '#d6d3d1' : '#facc15';
+      ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
+    }
   }
   if (armCol.trim && !isBareOgre) {
     ctx.fillStyle = armCol.trim;
@@ -872,7 +967,7 @@ export function drawHero(ctx, sx, sy, opts) {
   }
 
   drawHeadgear(ctx, classDef.helmet, headY, isBack, classDef);
-  if (isBack && !isRambo) drawCape();
+  if (isBack && hasCape) drawCape();
 
   if (attackAmt > 0.05 && attackAmt < 0.95) {
     ctx.strokeStyle = `rgba(254, 240, 138, ${(Math.sin(attackAmt * Math.PI) * 0.85).toFixed(2)})`;
