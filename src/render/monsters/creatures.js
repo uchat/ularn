@@ -54,8 +54,16 @@ export function drawRodent(ctx, { col, walkPhase, walkAmt, time }) {
   ctx.fill();
 }
 
+const BEAST_DORSAL = {
+  33: { color: '#cbd5e1', plates: [[-7, -17.5, 2.3, 3.0], [-2.2, -18.7, 2.6, 3.6], [2.6, -18.8, 2.4, 3.2]] }, // forvalaka
+  35: { color: '#d97706', plates: [[-8.2, -17.0, 2.0, 2.8], [-4.2, -18.4, 2.4, 3.6], [0.0, -18.9, 2.5, 3.8], [4.0, -18.6, 2.1, 3.0]] }, // osequip
+  36: { color: '#d6d3d1', plates: [[-8.2, -17.0, 2.1, 3.0], [-4.2, -18.6, 2.5, 4.0], [0.0, -19.2, 2.6, 4.2], [4.0, -18.8, 2.2, 3.2]] }, // rothe
+};
+
 export function drawBeast(ctx, { mon, col, bob, stride, time }) {
-  const yOff = -bob * 0.6;
+  const dorsal = BEAST_DORSAL[mon?.id];
+  if (dorsal) ctx.scale(1.1, 1.1);
+  const yOff = -bob * (dorsal ? 0.5 : 0.6);
 
   ctx.strokeStyle = col;
   ctx.lineWidth = 3.2;
@@ -71,6 +79,15 @@ export function drawBeast(ctx, { mon, col, bob, stride, time }) {
   ctx.moveTo(-6, -10 + yOff); ctx.lineTo(-9 + stride, 0);
   ctx.moveTo(5, -10 + yOff); ctx.lineTo(7 - stride, 0);
   ctx.stroke();
+
+  if (dorsal) {
+    ctx.fillStyle = col === '#ffffff' ? '#ffffff' : dorsal.color;
+    for (const [px, py, rx, ry] of dorsal.plates) {
+      ctx.beginPath();
+      ctx.ellipse(px, py + yOff, rx, ry, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   ctx.fillStyle = col;
   ctx.strokeStyle = '#0f172a';
