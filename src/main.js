@@ -8,6 +8,7 @@ import { showMonsterGallery } from './ui/monsterGallery.js';
 import { showFixtureGallery } from './ui/fixtureGallery.js';
 import { showItemGallery } from './ui/itemGallery.js';
 import { showHeroGallery } from './ui/heroGallery.js';
+import { showFxGallery } from './ui/fxGallery.js';
 import { sound } from './audio.js';
 import { MAXX, MAXY } from './engine/constants.js';
 
@@ -57,7 +58,12 @@ globalThis.show_heroes = function show_heroes() {
   return showHeroGallery();
 };
 
-console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters(), show_fixtures(), show_items(), show_heroes().');
+/** Open an interactive modal sandbox to preview combat, trap, fixture, and spell VFX & SFX. */
+globalThis.show_fx = function show_fx() {
+  return showFxGallery();
+};
+
+console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters(), show_fixtures(), show_items(), show_heroes(), show_fx().');
 
 let walkQueue = [];
 let walkStepTimer = 0;

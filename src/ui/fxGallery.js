@@ -1,0 +1,552 @@
+import { UlarnGame } from '../engine/game.js';
+import { MONSTERS, MON_ID, OBJ } from '../engine/constants.js';
+import { IsoRenderer } from '../render/renderer.js';
+import { sound } from '../audio.js';
+
+const HERO_X = 20;
+const HERO_Y = 8;
+const ZOOM_OPTIONS = [1, 1.5, 2];
+const MON_ENTRIES = MONSTERS.filter((m) => m.id > 0 && m.name);
+
+const MON_OFFSETS = [
+  { label: 'NW', dx: -1, dy: 0 },
+  { label: 'NE', dx: 0, dy: -1 },
+  { label: 'SE', dx: 1, dy: 0 },
+  { label: 'SW', dx: 0, dy: 1 },
+];
+
+const SPECIAL_NAMES = {
+  1: 'Rust',
+  2: 'Light Fire',
+  3: 'Fire Breath',
+  4: 'STR Sting',
+  5: 'Cold Breath',
+  6: 'Level Drain',
+  7: 'Water Gusher',
+  8: 'Steal Gold',
+  9: 'Disenchant',
+  10: 'Barbed Tail',
+  11: 'Confusion Gaze',
+  12: 'Random Special',
+  13: 'Psionics',
+  14: 'Steal Item',
+  15: 'Light Bite',
+  16: 'Heavy Bite',
+};
+
+const QUICK_PRESETS = [
+  { label: 'Fire Breath', monId: MON_ID.REDDRAGON },
+  { label: 'Frost Breath', monId: MON_ID.WHITEDRAGON },
+  { label: 'Water Gusher', monId: MON_ID.WATERLORD },
+  { label: 'Psionics', monId: MON_ID.PLATINUMDRAGON },
+  { label: 'Bite', monId: MON_ID.OSEQUIP },
+  { label: 'Barbed Tail', monId: MON_ID.GREENDRAGON },
+  { label: 'Theft (Leprechaun)', monId: MON_ID.LEPRECHAUN },
+  { label: 'Theft (Nymph)', monId: MON_ID.NYMPH },
+  { label: 'STR Sting', monId: MON_ID.ANT },
+  { label: 'Level Drain', monId: MON_ID.WRAITH },
+];
+
+let fxDialog = null;
+let rafId = null;
+let currentZoom = 1.5;
+let offsetIdx = 0;
+let selectedMonId = MON_ID.WHITEDRAGON;
+let sfxMuted = false;
+let sandboxGame = null;
+let sandboxRenderer = null;
+
+function formatMonsterName(name) {
+  return name.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function formatEventTag(ev) {
+  switch (ev.type) {
+    case 'sfx':
+      return `sfx(${ev.name})`;
+    case 'playerHurt':
+      return `playerHurt(-${ev.dmg})`;
+    case 'monsterAttack':
+      return `monsterAttack(${ev.hit ? (ev.dmg > 0 ? `-${ev.dmg}` : 'block') : 'miss'})`;
+    case 'monsterLunge':
+      return `monsterLunge(att:${ev.att})`;
+    case 'monsterTheft':
+      return `monsterTheft(${ev.label || 'vanish'})`;
+    case 'floatingText':
+      return `text(${ev.text})`;
+    default:
+      return ev.type;
+  }
+}
+
+function createSandboxGame() {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'FXTester', 0);
+  g.enterLevel(1, HERO_X, HERO_Y, false);
+  g.wizard = true;
+
+  const lv = g.currentLevel;
+  for (let x = HERO_X - 4; x <= HERO_X + 4; x++) {
+    for (let y = HERO_Y - 4; y <= HERO_Y + 4; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.iarg[x][y] = 0;
+      lv.stolen[x][y] = [];
+      lv.know[x][y] = 1;
+      const isBorder = x === HERO_X - 4 || x === HERO_X + 4 || y === HERO_Y - 4 || y === HERO_Y + 4;
+      lv.item[x][y] = isBorder ? OBJ.OWALL : 0;
+    }
+  }
+  g.consumeEvents();
+  return g;
+}
+
+function prepareStage({ monId = selectedMonId, fixtureAtMon = 0, fixtureAtHero = 0 } = {}) {
+  const g = sandboxGame;
+  const r = sandboxRenderer;
+  const lv = g.currentLevel;
+  const off = MON_OFFSETS[offsetIdx];
+  const mx = HERO_X + off.dx;
+  const my = HERO_Y + off.dy;
+
+  g.state = 'playing';
+  g.px = HERO_X;
+  g.py = HERO_Y;
+  g.stats.hpMax = 999;
+  g.stats.hp = 999;
+  g.stats.ac = 0;
+  g.stats.str = 14;
+  g.stats.gold = 500;
+  g.stats.level = 10;
+  g.stats.xp = 100000;
+  g.stats.lifeProt = 0;
+  g.passives.noTheft = 0;
+  g.timers.fireResist = 0;
+  g.timers.invis = 0;
+  g.timers.cancellation = 0;
+  g.timers.undeadPro = 0;
+  g.timers.blind = 0;
+
+  r.playerAnim.dying = false;
+  r.playerAnim.deathAmt = 0;
+  r.playerAnim.thudDone = false;
+  r.playerAnim.gx = HERO_X;
+  r.playerAnim.gy = HERO_Y;
+  r.playerAnim.fromX = HERO_X;
+  r.playerAnim.fromY = HERO_Y;
+  r.playerAnim.toX = HERO_X;
+  r.playerAnim.toY = HERO_Y;
+  r.playerAnim.t = 1;
+  r.monAnims.clear();
+
+  for (let x = HERO_X - 3; x <= HERO_X + 3; x++) {
+    for (let y = HERO_Y - 3; y <= HERO_Y + 3; y++) {
+      lv.item[x][y] = 0;
+      lv.iarg[x][y] = 0;
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.stolen[x][y] = [];
+    }
+  }
+
+  if (fixtureAtHero) {
+    lv.item[HERO_X][HERO_Y] = fixtureAtHero;
+  }
+
+  if (fixtureAtMon) {
+    lv.item[mx][my] = fixtureAtMon;
+  } else if (monId > 0) {
+    lv.mon[mx][my] = monId;
+    lv.hitp[mx][my] = MONSTERS[monId].hp;
+  }
+
+  g.consumeEvents();
+  return { mx, my };
+}
+
+function flushSandboxEvents(actionLabel, eventBar) {
+  const events = sandboxGame.consumeEvents();
+  for (const ev of events) {
+    if (ev.type === 'sfx' && !sfxMuted) {
+      sound.play(ev.name);
+    }
+  }
+  sandboxRenderer.processGameEvents(events, sandboxGame);
+  const summary = events.length > 0 ? events.map(formatEventTag).join(', ') : '(none)';
+  eventBar.textContent = `${actionLabel} → Events: ${summary}`;
+}
+
+function prepareSpecialInventory(g) {
+  g.iven = new Array(26).fill(null);
+  g.iven[0] = { obj: OBJ.OSHIELD, arg: 2 };
+  g.iven[1] = { obj: OBJ.OSWORD, arg: 3 };
+  g.iven[2] = { obj: OBJ.ODAGGER, arg: 3 };
+  g.shield = 0;
+  g.wield = 1;
+  g.wear = -1;
+}
+
+function ensureFxDialog() {
+  if (fxDialog && document.body.contains(fxDialog)) {
+    return fxDialog;
+  }
+
+  const dialog = document.createElement('dialog');
+  dialog.id = 'fx-gallery-dialog';
+  dialog.className = 'building-gallery-dialog fx-gallery-dialog';
+  dialog.setAttribute('aria-label', 'FX & Combat Sandbox');
+
+  const shell = document.createElement('div');
+  shell.className = 'gallery-shell';
+
+  const header = document.createElement('div');
+  header.className = 'gallery-header';
+
+  const titleWrap = document.createElement('div');
+  const title = document.createElement('h2');
+  title.className = 'gallery-title';
+  title.textContent = 'FX & Combat Sandbox';
+  const subtitle = document.createElement('p');
+  subtitle.className = 'gallery-subtitle';
+  subtitle.textContent = 'Live IsoRenderer + Web Audio preview of attacks, traps, fixtures & spells';
+  titleWrap.append(title, subtitle);
+
+  const controls = document.createElement('div');
+  controls.className = 'gallery-controls';
+
+  const sideBtn = document.createElement('button');
+  sideBtn.type = 'button';
+  sideBtn.className = 'gallery-zoom-btn';
+  sideBtn.textContent = `Side: ${MON_OFFSETS[offsetIdx].label}`;
+  sideBtn.title = 'Cycle monster / fixture direction around hero';
+
+  const sfxBtn = document.createElement('button');
+  sfxBtn.type = 'button';
+  sfxBtn.className = 'gallery-zoom-btn active';
+  sfxBtn.textContent = 'SFX: On';
+  sfxBtn.title = 'Toggle sandbox sound effects';
+  sfxBtn.addEventListener('click', () => {
+    sfxMuted = !sfxMuted;
+    sfxBtn.textContent = sfxMuted ? 'SFX: Off' : 'SFX: On';
+    sfxBtn.classList.toggle('active', !sfxMuted);
+  });
+
+  const zoomBtns = ZOOM_OPTIONS.map((z) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `gallery-zoom-btn${z === currentZoom ? ' active' : ''}`;
+    btn.textContent = `${z}×`;
+    btn.addEventListener('click', () => {
+      currentZoom = z;
+      if (sandboxRenderer) {
+        sandboxRenderer.cam.zoom = z;
+        sandboxRenderer.cam.targetZoom = z;
+      }
+      for (const b of zoomBtns) b.classList.toggle('active', b === btn);
+    });
+    return btn;
+  });
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'gallery-close-btn';
+  closeBtn.textContent = '✕ Close';
+  closeBtn.addEventListener('click', () => dialog.close());
+
+  controls.append(sideBtn, sfxBtn, ...zoomBtns, closeBtn);
+  header.append(titleWrap, controls);
+
+  const stageWrap = document.createElement('div');
+  stageWrap.className = 'fx-stage-wrap';
+
+  const stageCanvas = document.createElement('canvas');
+  stageCanvas.className = 'fx-stage-canvas';
+
+  const eventBar = document.createElement('div');
+  eventBar.className = 'fx-event-bar';
+  eventBar.textContent = 'Ready — click any action below to preview VFX & SFX.';
+
+  stageWrap.append(stageCanvas, eventBar);
+
+  sandboxGame = createSandboxGame();
+  sandboxRenderer = new IsoRenderer(stageCanvas, null);
+  sandboxRenderer.snapCameraToPlayer(sandboxGame);
+  sandboxRenderer.cam.zoom = currentZoom;
+  sandboxRenderer.cam.targetZoom = currentZoom;
+  prepareStage({ monId: selectedMonId });
+
+  const panel = document.createElement('div');
+  panel.className = 'fx-panel';
+
+  const makeSection = (heading) => {
+    const sec = document.createElement('div');
+    const h = document.createElement('div');
+    h.className = 'fx-section-title';
+    h.textContent = heading;
+    sec.appendChild(h);
+    return sec;
+  };
+
+  const makeBtn = (label, onClick) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'fx-btn';
+    btn.textContent = label;
+    btn.addEventListener('click', onClick);
+    return btn;
+  };
+
+  // 1. Monster Attacks section
+  const monSection = makeSection('Monster Attacks');
+  const monSelectRow = document.createElement('div');
+  monSelectRow.className = 'fx-btn-row';
+
+  const monSelect = document.createElement('select');
+  monSelect.className = 'fx-select';
+  monSelect.setAttribute('aria-label', 'Select Monster');
+  for (const mon of MON_ENTRIES) {
+    const opt = document.createElement('option');
+    opt.value = String(mon.id);
+    const attTag = mon.att > 0 ? ` [att ${mon.att}: ${SPECIAL_NAMES[mon.att] || 'Special'}]` : '';
+    opt.textContent = `#${mon.id} ${formatMonsterName(mon.name)}${attTag}`;
+    monSelect.appendChild(opt);
+  }
+  monSelect.value = String(selectedMonId);
+
+  const specialBtn = makeBtn('Special', () => {
+    const mon = MONSTERS[selectedMonId];
+    if (!mon || mon.att <= 0) return;
+    const { mx, my } = prepareStage({ monId: selectedMonId });
+    prepareSpecialInventory(sandboxGame);
+    sandboxGame.specialAttack(mon.att, mx, my, mon);
+    flushSandboxEvents(`${formatMonsterName(mon.name)} (${SPECIAL_NAMES[mon.att] || `att ${mon.att}`})`, eventBar);
+  });
+
+  const syncSelectedMonsterControls = () => {
+    const mon = MONSTERS[selectedMonId];
+    if (mon && mon.att > 0) {
+      specialBtn.disabled = false;
+      specialBtn.textContent = `Special: ${SPECIAL_NAMES[mon.att] || `att ${mon.att}`}`;
+    } else {
+      specialBtn.disabled = true;
+      specialBtn.textContent = 'Special: None';
+    }
+  };
+  syncSelectedMonsterControls();
+
+  monSelect.addEventListener('change', () => {
+    selectedMonId = Number(monSelect.value);
+    syncSelectedMonsterControls();
+    prepareStage({ monId: selectedMonId });
+    eventBar.textContent = `Stage ready: ${formatMonsterName(MONSTERS[selectedMonId].name)}`;
+  });
+
+  sideBtn.addEventListener('click', () => {
+    offsetIdx = (offsetIdx + 1) % MON_OFFSETS.length;
+    sideBtn.textContent = `Side: ${MON_OFFSETS[offsetIdx].label}`;
+    prepareStage({ monId: selectedMonId });
+    eventBar.textContent = `Monster side set to ${MON_OFFSETS[offsetIdx].label}.`;
+  });
+
+  const meleeHitBtn = makeBtn('Melee Hit', () => {
+    const mon = MONSTERS[selectedMonId];
+    const { mx, my } = prepareStage({ monId: selectedMonId });
+    const dmg = Math.max(4, mon.dam + mon.lv);
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg, monName: mon.name });
+    sandboxGame.emit('sfx', { name: 'hurt' });
+    sandboxGame.emit('floatingText', { x: HERO_X, y: HERO_Y, text: `-${dmg}`, color: '#ef4444' });
+    sandboxGame.loseHp(dmg, { customFx: true });
+    flushSandboxEvents(`${formatMonsterName(mon.name)} Melee Hit`, eventBar);
+  });
+
+  const meleeBlockBtn = makeBtn('Armor Block', () => {
+    const mon = MONSTERS[selectedMonId];
+    const { mx, my } = prepareStage({ monId: selectedMonId });
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg: 0, monName: mon.name });
+    flushSandboxEvents(`${formatMonsterName(mon.name)} Armor Block`, eventBar);
+  });
+
+  const meleeMissBtn = makeBtn('Melee Miss', () => {
+    const mon = MONSTERS[selectedMonId];
+    const { mx, my } = prepareStage({ monId: selectedMonId });
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: false, dmg: 0, monName: mon.name });
+    flushSandboxEvents(`${formatMonsterName(mon.name)} Melee Miss`, eventBar);
+  });
+
+  monSelectRow.append(monSelect, meleeHitBtn, meleeBlockBtn, meleeMissBtn, specialBtn);
+
+  const presetRow = document.createElement('div');
+  presetRow.className = 'fx-btn-row';
+  for (const preset of QUICK_PRESETS) {
+    presetRow.appendChild(makeBtn(preset.label, () => {
+      selectedMonId = preset.monId;
+      monSelect.value = String(selectedMonId);
+      syncSelectedMonsterControls();
+      const mon = MONSTERS[selectedMonId];
+      const { mx, my } = prepareStage({ monId: selectedMonId });
+      prepareSpecialInventory(sandboxGame);
+      sandboxGame.specialAttack(mon.att, mx, my, mon);
+      flushSandboxEvents(`${preset.label} (${formatMonsterName(mon.name)})`, eventBar);
+    }));
+  }
+
+  monSection.append(monSelectRow, presetRow);
+
+  // 2. Traps & Hazards section
+  const trapSection = makeSection('Traps & Hazards');
+  const trapRow = document.createElement('div');
+  trapRow.className = 'fx-btn-row';
+  trapRow.append(
+    makeBtn('Chest Explosion', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.OCHEST });
+      sandboxGame.emit('chestExplosion', { x: HERO_X, y: HERO_Y, dmg: 8, noxious: false });
+      sandboxGame.emit('sfx', { name: 'explosion' });
+      sandboxGame.loseHp(8, { customFx: true });
+      flushSandboxEvents('Chest Explosion', eventBar);
+    }),
+    makeBtn('Noxious Chest', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.OCHEST });
+      sandboxGame.emit('chestExplosion', { x: HERO_X, y: HERO_Y, dmg: 7, noxious: true });
+      sandboxGame.emit('sfx', { name: 'explosion' });
+      sandboxGame.loseHp(7, { customFx: true });
+      flushSandboxEvents('Noxious Chest', eventBar);
+    }),
+    makeBtn('Arrow Trap', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.OTRAPARROW });
+      sandboxGame.emit('arrowTrap', { x: HERO_X, y: HERO_Y, dmg: 12 });
+      sandboxGame.emit('sfx', { name: 'dart' });
+      sandboxGame.loseHp(12, { customFx: true });
+      flushSandboxEvents('Arrow Trap', eventBar);
+    }),
+    makeBtn('Poison Dart', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.ODARTRAP });
+      sandboxGame.emit('dartTrap', { x: HERO_X, y: HERO_Y, dmg: 4, strLost: 1 });
+      sandboxGame.emit('sfx', { name: 'dart' });
+      sandboxGame.loseHp(4, { customFx: true });
+      flushSandboxEvents('Poison Dart', eventBar);
+    }),
+    makeBtn('Electric Shock', () => {
+      const { mx, my } = prepareStage({ monId: 0, fixtureAtMon: OBJ.OCLOSEDDOOR });
+      sandboxGame.emit('electricShock', { fromX: mx, fromY: my, x: HERO_X, y: HERO_Y, dmg: 14 });
+      sandboxGame.emit('sfx', { name: 'shock' });
+      sandboxGame.loseHp(14, { customFx: true });
+      flushSandboxEvents('Electric Shock', eventBar);
+    }),
+    makeBtn('Door Alarm', () => {
+      prepareStage({ monId: 0, fixtureAtMon: OBJ.OCLOSEDDOOR });
+      sandboxGame.emit('sfx', { name: 'alarm' });
+      sandboxGame.emit('floatingText', { x: HERO_X, y: HERO_Y, text: 'ALARM!', color: '#f59e0b' });
+      flushSandboxEvents('Door Alarm', eventBar);
+    }),
+    makeBtn('Fall / Pit', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.OPIT });
+      sandboxGame.emitPlayerHurt(11);
+      flushSandboxEvents('Fall / Pit', eventBar);
+    }),
+  );
+  trapSection.appendChild(trapRow);
+
+  // 3. Fixtures, Spells & Hero section
+  const miscSection = makeSection('Fixtures, Spells & Hero');
+  const miscRow = document.createElement('div');
+  miscRow.className = 'fx-btn-row';
+  miscRow.append(
+    makeBtn('Foul / Acid Fountain', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.OFOUNTAIN });
+      sandboxGame.loseHp(9);
+      flushSandboxEvents('Foul / Acid Fountain', eventBar);
+    }),
+    makeBtn('Angry Genie', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.OBRASSLAMP });
+      sandboxGame.loseHp(24);
+      flushSandboxEvents('Angry Genie', eventBar);
+    }),
+    makeBtn('Drain Life', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.loseHp(15);
+      flushSandboxEvents('Drain Life Self-Cost', eventBar);
+    }),
+    makeBtn('Reflected Missile', () => {
+      const { mx, my } = prepareStage({ monId: 0, fixtureAtMon: OBJ.OMIRROR });
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('projectile', {
+        path: [{ x: HERO_X, y: HERO_Y }, { x: mx, y: my }, { x: HERO_X, y: HERO_Y }],
+        color: '#60a5fa',
+      });
+      sandboxGame.loseHp(18);
+      flushSandboxEvents('Reflected Missile', eventBar);
+    }),
+    makeBtn('Life Protection', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.stats.hp = 5;
+      sandboxGame.stats.lifeProt = 1;
+      sandboxGame.loseHp(25);
+      flushSandboxEvents('Life Protection', eventBar);
+    }),
+    makeBtn('Hero Death', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.stats.hp = 0;
+      sandboxGame.state = 'dead';
+      sandboxGame.emit('playerDied', { x: HERO_X, y: HERO_Y, reason: 'slain in FX sandbox' });
+      sandboxGame.emit('sfx', { name: 'death' });
+      flushSandboxEvents('Hero Death', eventBar);
+    }),
+  );
+  miscSection.appendChild(miscRow);
+
+  panel.append(monSection, trapSection, miscSection);
+  shell.append(header, stageWrap, panel);
+  dialog.appendChild(shell);
+
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+
+  dialog.addEventListener('close', () => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  });
+
+  document.body.appendChild(dialog);
+  fxDialog = dialog;
+  return dialog;
+}
+
+function startRenderLoop(dialog) {
+  if (rafId !== null) cancelAnimationFrame(rafId);
+  let last = performance.now();
+
+  const renderFrame = (now) => {
+    if (!dialog.open) {
+      rafId = null;
+      return;
+    }
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    sandboxRenderer.update(dt, sandboxGame);
+    sandboxRenderer.render(sandboxGame);
+    rafId = requestAnimationFrame(renderFrame);
+  };
+
+  rafId = requestAnimationFrame(renderFrame);
+}
+
+/**
+ * Open an interactive sandbox modal to preview combat, trap, fixture, and spell VFX & SFX.
+ * Intended for browser DevTools debugging (`show_fx()`).
+ */
+export function showFxGallery() {
+  const dialog = ensureFxDialog();
+  if (!dialog.open) {
+    dialog.showModal();
+  }
+  sandboxRenderer.snapCameraToPlayer(sandboxGame);
+  sandboxRenderer.cam.zoom = currentZoom;
+  sandboxRenderer.cam.targetZoom = currentZoom;
+  prepareStage({ monId: selectedMonId });
+  startRenderLoop(dialog);
+  return 'FX Sandbox opened';
+}

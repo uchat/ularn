@@ -98,6 +98,7 @@ web/
     └── ui/
         ├── buildingGallery.js # DevTools show_building() modal gallery
         ├── fixtureGallery.js  # DevTools show_fixtures() scrollable modal gallery
+        ├── fxGallery.js       # DevTools show_fx() live VFX & SFX combat sandbox
         ├── heroGallery.js     # DevTools show_heroes() modal gallery
         ├── itemGallery.js     # DevTools show_items() scrollable modal gallery
         ├── monsterGallery.js  # DevTools show_monsters() scrollable modal gallery
@@ -135,6 +136,7 @@ When running in the browser (`src/main.js`), the following globals are available
 - `show_fixtures()` — Opens a scrollable modal gallery rendering all 20 dungeon fixtures, doors, and traps with live animation and zoom controls.
 - `show_items()` — Opens a scrollable modal gallery displaying all collectible floor items and artifacts with live animation and zoom controls.
 - `show_heroes()` — Opens a modal gallery rendering all playable hero classes with live animation, Idle/Walk toggle, Front/Back view toggle, and zoom controls.
+- `show_fx()` — Opens a live `IsoRenderer` + Web Audio sandbox modal to trigger and preview monster attacks, traps, hazards, fixtures, and spells without playing.
 - **Wizard Mode**: Press `=` in-game (password: `main(){}`) to toggle full-map reveal and wizard visibility.
 
 ---
