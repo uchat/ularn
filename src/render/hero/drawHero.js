@@ -72,14 +72,68 @@ function drawHeadgear(ctx, helmet, headY, isBack, classDef) {
       break;
     case 'glasses':
       ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        // Full back-of-head hair down to the nape
+        ctx.beginPath();
+        ctx.arc(0, headY - 0.5, 7.2, Math.PI * 0.82, Math.PI * 2.18);
+        ctx.quadraticCurveTo(0, headY + 5.2, -6.08, headY + 3.36);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Swept side-parted hair with left temple/sideburn
+        ctx.beginPath();
+        ctx.arc(0, headY - 0.8, 7.3, Math.PI * 0.88, Math.PI * 1.92);
+        ctx.quadraticCurveTo(3.2, headY - 4.4, -0.5, headY - 3.4);
+        ctx.quadraticCurveTo(-3.4, headY - 2.6, -4.4, headY + 1.6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Signature messy cowlick tuft (visible from both Front and Back)
       ctx.beginPath();
-      ctx.arc(0, headY - 3, 7, Math.PI, 0);
+      ctx.moveTo(-2.4, headY - 7.4);
+      ctx.quadraticCurveTo(-1.8, headY - 11.2, 0.8, headY - 10.6);
+      ctx.quadraticCurveTo(-0.2, headY - 9.0, 0.4, headY - 7.6);
+      ctx.quadraticCurveTo(1.8, headY - 10.0, 3.6, headY - 9.0);
+      ctx.quadraticCurveTo(2.0, headY - 8.0, 2.2, headY - 7.2);
+      ctx.closePath();
       ctx.fill();
+
       if (!isBack) {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(0.5, headY - 2.5, 3, 2.5);
-        ctx.strokeRect(4, headY - 2.5, 3, 2.5);
+        // Subtle pale lens tint
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.32)';
+        ctx.beginPath();
+        ctx.roundRect(0.6, headY - 2.5, 3.2, 3.4, 0.7);
+        ctx.roundRect(4.2, headY - 2.5, 2.7, 3.4, 0.7);
+        ctx.fill();
+
+        // Dark horn-rimmed frames + temple arm
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.95;
+        ctx.beginPath();
+        ctx.moveTo(-4.8, headY - 1.1);
+        ctx.lineTo(0.6, headY - 1.1);
+        ctx.roundRect(0.6, headY - 2.5, 3.2, 3.4, 0.7);
+        ctx.roundRect(4.2, headY - 2.5, 2.7, 3.4, 0.7);
+        ctx.stroke();
+
+        // Classic white tape bridge
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(3.55, headY - 1.6, 0.9, 1.3);
+
+        // Flat red bow tie at the neckline (stays visible over armor)
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(-2.2, headY + 6.2);
+        ctx.lineTo(0.8, headY + 7.8);
+        ctx.lineTo(-2.2, headY + 9.4);
+        ctx.closePath();
+        ctx.moveTo(4.2, headY + 6.2);
+        ctx.lineTo(1.2, headY + 7.8);
+        ctx.lineTo(4.2, headY + 9.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(0.2, headY + 7.0, 1.6, 1.6);
       }
       break;
     default:
