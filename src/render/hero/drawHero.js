@@ -337,12 +337,72 @@ function drawHeadgear(ctx, helmet, headY, isBack, classDef) {
       }
       break;
     case 'circlet':
+      // Sleek long golden-blonde hair (flowing straight over cloak in Back view; swept bangs + shoulder lock in Front view)
       ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        ctx.beginPath();
+        ctx.arc(0, headY - 0.8, 7.3, Math.PI * 0.92, Math.PI * 2.08);
+        ctx.lineTo(6.4, headY + 13.8);
+        ctx.quadraticCurveTo(0, headY + 17.0, -6.4, headY + 13.8);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.0, 7.3, Math.PI * 0.92, Math.PI * 1.94);
+        ctx.quadraticCurveTo(3.4, headY - 4.4, -0.8, headY - 3.2);
+        ctx.quadraticCurveTo(-3.2, headY - 2.2, -4.0, headY + 2.6);
+        ctx.lineTo(-4.8, headY + 11.4);
+        ctx.quadraticCurveTo(-7.6, headY + 9.4, -7.8, headY + 2.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Sleek pointed elf ears peeking through the hair
+      ctx.fillStyle = classDef.skin;
       ctx.beginPath();
-      ctx.arc(0, headY - 2, 7.2, Math.PI, 0);
+      ctx.moveTo(-6.2, headY - 1.2);
+      ctx.lineTo(-11.8, headY - 3.6);
+      ctx.lineTo(-6.8, headY + 1.0);
+      ctx.closePath();
+      if (isBack) {
+        ctx.moveTo(6.2, headY - 1.2);
+        ctx.lineTo(11.8, headY - 3.6);
+        ctx.lineTo(6.8, headY + 1.0);
+        ctx.closePath();
+      }
       ctx.fill();
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(-6, headY - 5, 12, 2);
+
+      // High-contrast silver circlet band
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-6.8, headY - 4.8);
+      ctx.quadraticCurveTo(0, headY - 3.6, 6.8, headY - 4.8);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-6.6, headY - 5.0);
+      ctx.quadraticCurveTo(0, headY - 3.8, 6.6, headY - 5.0);
+      ctx.stroke();
+      ctx.restore();
+
+      // Emerald diamond gem on the forehead (Front view, aligned above the eyes)
+      if (!isBack) {
+        const gx = 3.6;
+        const gy = headY - 4.2;
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - 1.9);
+        ctx.lineTo(gx + 1.5, gy);
+        ctx.lineTo(gx, gy + 1.9);
+        ctx.lineTo(gx - 1.5, gy);
+        ctx.closePath();
+        ctx.fill();
+      }
       break;
     case 'glasses':
       ctx.fillStyle = classDef.hair;
@@ -573,12 +633,15 @@ export function drawHero(ctx, sx, sy, opts) {
 
   const isOgre = classDef.helmet === 'horns';
   const isKlingon = classDef.helmet === 'ridge';
+  const isElf = classDef.helmet === 'circlet';
   if (classDef.helmet === 'dwarfhelm') {
     ctx.scale(1.1, 0.86);
   } else if (isOgre) {
     ctx.scale(1.18, 1.12);
   } else if (isKlingon) {
     ctx.scale(1.06, 1.04);
+  } else if (isElf) {
+    ctx.scale(0.92, 1.05);
   }
 
   const isRambo = Boolean(classDef.rambo || classDef.helmet === 'bandana');
@@ -607,12 +670,27 @@ export function drawHero(ctx, sx, sy, opts) {
       ctx.lineTo(-3.8 - sway * 0.85, -4.8 + bodyY);
       ctx.lineTo(-6.8 - sway * 0.9, -8.0 + bodyY);
       ctx.lineTo(-10.5 - sway, -5.5 + bodyY);
+    } else if (isElf) {
+      ctx.lineTo(8.2 - sway * 0.5, -6.5 + bodyY);
+      ctx.lineTo(0 - sway * 0.75, -2.4 + bodyY);
+      ctx.lineTo(-9.0 - sway, -6.0 + bodyY);
     } else {
       ctx.lineTo(9 - sway * 0.5, -5 + bodyY);
       ctx.lineTo(-10 - sway, -4 + bodyY);
     }
     ctx.closePath();
     ctx.fill();
+    if (isElf) {
+      ctx.save();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(7.8 - sway * 0.5, -6.8 + bodyY);
+      ctx.lineTo(0 - sway * 0.75, -2.9 + bodyY);
+      ctx.lineTo(-8.6 - sway, -6.3 + bodyY);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (isBack && isOgre) {
       ctx.fillStyle = '#b08968';
       ctx.fillRect(-6.4, -24.5 + bodyY, 12.8, 2.6);
@@ -636,8 +714,8 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.fill();
   };
 
-  drawLeg(-3.2, -stride, rightLift, isRambo ? '#36452b' : '#1e293b');
-  drawLeg(3.2, stride, leftLift, isRambo ? '#4a5d3b' : '#334155');
+  drawLeg(-3.2, -stride, rightLift, isRambo ? '#36452b' : isElf ? '#065f46' : '#1e293b');
+  drawLeg(3.2, stride, leftLift, isRambo ? '#4a5d3b' : isElf ? '#047857' : '#334155');
 
   ctx.fillStyle = armCol.body;
   ctx.strokeStyle = '#0f172a';
@@ -800,7 +878,31 @@ export function drawHero(ctx, sx, sy, opts) {
       ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
     }
   }
-  if (armCol.trim && !isBareOgre && !isKlingon) {
+  if (isElf && !isBack) {
+    // Emerald cloak shoulder collar & silver leaf brooch (stays visible over Leather Armor)
+    ctx.fillStyle = classDef.cape;
+    ctx.beginPath();
+    ctx.moveTo(-7.2, -25.4 + bodyY);
+    ctx.lineTo(7.2, -25.4 + bodyY);
+    ctx.lineTo(6.2, -22.2 + bodyY);
+    ctx.lineTo(1.0, -20.6 + bodyY);
+    ctx.lineTo(-6.2, -22.4 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+
+    const bx = 1.0;
+    const by = -22.4 + bodyY;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(bx, by - 2.0);
+    ctx.lineTo(bx + 1.8, by);
+    ctx.lineTo(bx, by + 2.0);
+    ctx.lineTo(bx - 1.8, by);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#10b981';
+    ctx.fillRect(bx - 0.6, by - 0.6, 1.2, 1.2);
+  } else if (armCol.trim && !isBareOgre && !isKlingon) {
     ctx.fillStyle = armCol.trim;
     ctx.fillRect(-6, -25 + bodyY, 12, 2.5);
   }
@@ -1070,6 +1172,8 @@ export function drawHero(ctx, sx, sy, opts) {
   }
   ctx.restore();
 
+  if (isBack && hasCape) drawCape();
+
   const headY = -32 + bodyY;
   ctx.fillStyle = classDef.skin;
   ctx.strokeStyle = '#1c1917';
@@ -1095,7 +1199,6 @@ export function drawHero(ctx, sx, sy, opts) {
   }
 
   drawHeadgear(ctx, classDef.helmet, headY, isBack, classDef);
-  if (isBack && hasCape) drawCape();
 
   if (attackAmt > 0.05 && attackAmt < 0.95) {
     ctx.strokeStyle = `rgba(254, 240, 138, ${(Math.sin(attackAmt * Math.PI) * 0.85).toFixed(2)})`;
