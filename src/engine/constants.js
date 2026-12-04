@@ -397,7 +397,7 @@ export const MONSTERS = [
   { id: 13, name: 'leprechaun',          lv: 3,  ac: 3,    dam: 0,   att: 8,  int: 3,   gold: 1500, hp: 15,    exp: 40,      flags: 2, kind: 'fey', color: '#22c55e' },
   { id: 14, name: 'nymph',               lv: 3,  ac: 3,    dam: 0,   att: 14, int: 9,   gold: 0,    hp: 20,    exp: 40,      flags: 2, kind: 'fey', color: '#f472b6' },
   { id: 15, name: 'quasit',              lv: 3,  ac: 5,    dam: 3,   att: 0,  int: 3,   gold: 0,    hp: 14,    exp: 10,      flags: 2, kind: 'imp', color: '#a855f7' },
-  { id: 16, name: 'rust monster',        lv: 3,  ac: 5,    dam: 0,   att: 1,  int: 3,   gold: 0,    hp: 18,    exp: 20,      flags: 2, kind: 'insect', color: '#d97706' },
+  { id: 16, name: 'rust monster',        lv: 3,  ac: 5,    dam: 0,   att: 1,  int: 3,   gold: 0,    hp: 18,    exp: 20,      flags: 2, kind: 'rust_monster', color: '#d97706' },
   { id: 17, name: 'zombie',              lv: 3,  ac: 12,   dam: 3,   att: 0,  int: 3,   gold: 0,    hp: 9,     exp: 7,       flags: 2, kind: 'undead', color: '#6b7280' },
   { id: 18, name: 'assassin bug',        lv: 4,  ac: 4,    dam: 3,   att: 0,  int: 3,   gold: 0,    hp: 23,    exp: 13,      flags: 2, kind: 'insect', color: '#3f6212' },
   { id: 19, name: 'bitbug',              lv: 4,  ac: 5,    dam: 4,   att: 15, int: 5,   gold: 40,   hp: 24,    exp: 33,      flags: 2, kind: 'orc', color: '#92400e' },

@@ -1,4 +1,4 @@
-// Creature monsters: rodent (lemming), beast (jackal, hell hound, centaur, rothe), insect, serpent
+// Creature monsters: rodent (lemming), beast (jackal, hell hound, centaur, rothe), insect, rust_monster, serpent
 
 export function drawRodent(ctx, { col, walkPhase, walkAmt, time }) {
   const stride = Math.sin(walkPhase) * 5 * walkAmt;
@@ -160,4 +160,114 @@ export function drawSerpent(ctx, { col, bob, walkPhase, time }) {
   ctx.stroke();
   ctx.fillStyle = '#fef08a';
   ctx.fillRect(11, -22 - bob * 0.5, 2.5, 2.5);
+}
+
+export function drawRustMonster(ctx, { col, bob, stride, time }) {
+  const yOff = -bob * 0.45;
+  const wag = Math.sin(time * 5.2) * 1.8;
+  const wave = Math.sin(time * 6.5) * 2.2;
+
+  ctx.lineCap = 'round';
+
+  // 1. Flat paddle tail
+  ctx.strokeStyle = '#b45309';
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(-9, -9 + yOff);
+  ctx.quadraticCurveTo(-13, -10 + yOff + wag * 0.3, -16, -11 + yOff + wag * 0.5);
+  ctx.stroke();
+
+  // ctx.fillStyle = col;
+  // ctx.beginPath();
+  // ctx.ellipse(-19.5, -12 + yOff + wag, 5.5, 3.2, -0.25, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // ctx.strokeStyle = '#f59e0b';
+  // ctx.lineWidth = 1.4;
+  // ctx.beginPath();
+  // ctx.moveTo(-16.5, -11.3 + yOff + wag);
+  // ctx.lineTo(-22.5, -12.7 + yOff + wag);
+  // ctx.stroke();
+
+  // 2. Back legs
+  ctx.strokeStyle = '#92400e';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(-5, -6 + yOff); ctx.lineTo(-7 + stride * 0.85, 0);
+  ctx.moveTo(4, -6 + yOff); ctx.lineTo(6 - stride * 0.85, 0);
+  ctx.stroke();
+
+  // 3. Bulky rust-orange carapace & snout
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(-1, -11.5 + yOff, 11.5, 7.8, -0.06, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm top-ridge highlight + curved carapace segment ribs
+  // ctx.fillStyle = '#f59e0b';
+  // ctx.beginPath();
+  // ctx.ellipse(-1.5, -15.5 + yOff, 7.5, 2.4, -0.06, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // ctx.strokeStyle = '#92400e';
+  // ctx.lineWidth = 1.6;
+  // ctx.beginPath();
+  // ctx.moveTo(-5.5, -17.5 + yOff);
+  // ctx.quadraticCurveTo(-3, -11 + yOff, -5, -5.5 + yOff);
+  // ctx.moveTo(1.5, -18 + yOff);
+  // ctx.quadraticCurveTo(4, -11.5 + yOff, 2, -5.5 + yOff);
+  // ctx.stroke();
+
+  // Compact snouted head & bright eye
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(10, -10.5 + yOff, 5.2, 4.2, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(11.5, -12.5 + yOff, 2.2, 2.2);
+
+  // 4. Front legs
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  ctx.moveTo(-7, -6 + yOff); ctx.lineTo(-8.5 - stride * 0.85, 1);
+  ctx.moveTo(5, -6 + yOff); ctx.lineTo(7 + stride * 0.85, 1);
+  ctx.stroke();
+
+  // 5. Long feathery antennae
+  const startX = 12.5;
+  const startY = -12 + yOff;
+  const stalks = [
+    { ctrlX: 18, ctrlY: -20 + yOff + wave * 0.5, endX: 25, endY: -24 + yOff + wave, barbAngle: -0.65 },
+    { ctrlX: 19, ctrlY: -13 + yOff - wave * 0.3, endX: 26, endY: -15 + yOff - wave * 0.7, barbAngle: -0.2 },
+  ];
+
+  for (const s of stalks) {
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.quadraticCurveTo(s.ctrlX, s.ctrlY, s.endX, s.endY);
+    ctx.stroke();
+
+    // 4 pairs of feathery fronds along the outer half of each stalk
+    const nx = -Math.sin(s.barbAngle);
+    const ny = Math.cos(s.barbAngle);
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 4; i++) {
+      const t = 0.48 + i * 0.16;
+      const omt = 1 - t;
+      const bx = omt * omt * startX + 2 * omt * t * s.ctrlX + t * t * s.endX;
+      const by = omt * omt * startY + 2 * omt * t * s.ctrlY + t * t * s.endY;
+      const len = 3.4 - i * 0.35;
+      ctx.strokeStyle = i % 2 === 0 ? '#fbbf24' : '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + nx * len + 0.8, by + ny * len);
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx - nx * len + 0.8, by - ny * len);
+      ctx.stroke();
+    }
+  }
 }
