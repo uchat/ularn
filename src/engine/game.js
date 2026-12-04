@@ -2729,6 +2729,8 @@ export class UlarnGame {
           s.str--;
           lunge();
           this.addLog(`The ${mon.name} stings you — you feel weaker!`, 'warn');
+          this.emit('playerDebuff', { x: this.px, y: this.py, color: '#84cc16', label: '-1 STR' });
+          this.emit('sfx', { name: 'hurt' });
         }
         return false;
       case 5: { // cold breath
@@ -2738,13 +2740,23 @@ export class UlarnGame {
         if (dmg > 0) this.loseHp(dmg);
         return false;
       }
-      case 6: // level drain
+      case 6: { // level drain
+        const prevLv = s.level;
         lunge();
         this.addLog(`The ${mon.name} drains your life energy!`, 'danger');
         this.loseLevel();
         if (m === MON_ID.DEMONPRINCE) { s.spellMax = Math.max(0, s.spellMax - 1); s.spells = Math.min(s.spells, s.spellMax); }
         if (m === MON_ID.LUCIFER) { this.loseLevel(); s.spellMax = Math.max(0, s.spellMax - 2); }
+        const lost = prevLv - s.level;
+        this.emit('playerDebuff', {
+          x: this.px,
+          y: this.py,
+          color: '#a855f7',
+          label: lost > 0 ? `-${lost} LV` : 'DRAINED!',
+        });
+        this.emit('sfx', { name: 'hurt' });
         return false;
+      }
       case 7: { // water gusher
         lunge();
         const dmg = Math.max(0, rnd(15) + 25 - s.ac);

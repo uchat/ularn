@@ -1,5 +1,7 @@
 import { OBJ } from '../../engine/constants.js';
 
+let hurtFlashCanvas = null;
+
 function armorColors(wearObj, cls) {
   if (!wearObj) return { body: cls.tunic, trim: cls.cape };
   switch (wearObj) {
@@ -630,13 +632,15 @@ export function drawHero(ctx, sx, sy, opts) {
     timers = {},
     time = 0,
     scale = 1,
+    hurtFlash = 0,
+    skipGround = false,
   } = opts;
 
   ctx.save();
   ctx.translate(sx, sy);
   ctx.scale(scale, scale);
 
-  if (deathAmt <= 0 && (timers.protection > 0 || timers.altPro > 0 || timers.globe > 0)) {
+  if (!skipGround && deathAmt <= 0 && (timers.protection > 0 || timers.altPro > 0 || timers.globe > 0)) {
     const auraCol = timers.globe > 0 ? 'rgba(250,204,21,0.5)' : 'rgba(56,189,248,0.45)';
     ctx.strokeStyle = auraCol;
     ctx.lineWidth = 2;
@@ -665,21 +669,23 @@ export function drawHero(ctx, sx, sy, opts) {
     }
   }
 
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-  ctx.beginPath();
-  if (deathAmt > 0) {
-    ctx.ellipse(-fallProg * 14, 3, 13 + fallProg * 10, 6.2 + fallProg * 1.5, 0, 0, Math.PI * 2);
-  } else {
-    ctx.ellipse(0, 2, 13 - bounce * 0.4, 6.2 - bounce * 0.15, 0, 0, Math.PI * 2);
-  }
-  ctx.fill();
-
-  if (deathAmt > 0.65) {
-    const pool = Math.min(1, (deathAmt - 0.65) / 0.35);
-    ctx.fillStyle = `rgba(153, 27, 27, ${(0.45 * pool).toFixed(2)})`;
+  if (!skipGround) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(-14, 3, 14 * pool, 6.5 * pool, 0, 0, Math.PI * 2);
+    if (deathAmt > 0) {
+      ctx.ellipse(-fallProg * 14, 3, 13 + fallProg * 10, 6.2 + fallProg * 1.5, 0, 0, Math.PI * 2);
+    } else {
+      ctx.ellipse(0, 2, 13 - bounce * 0.4, 6.2 - bounce * 0.15, 0, 0, Math.PI * 2);
+    }
     ctx.fill();
+
+    if (deathAmt > 0.65) {
+      const pool = Math.min(1, (deathAmt - 0.65) / 0.35);
+      ctx.fillStyle = `rgba(153, 27, 27, ${(0.45 * pool).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(-14, 3, 14 * pool, 6.5 * pool, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   const dirSign = flipX ? -1 : 1;
@@ -1334,4 +1340,28 @@ export function drawHero(ctx, sx, sy, opts) {
   }
 
   ctx.restore();
+
+  if (hurtFlash > 0 && !skipGround && typeof document !== 'undefined') {
+    if (!hurtFlashCanvas) {
+      hurtFlashCanvas = document.createElement('canvas');
+      hurtFlashCanvas.width = 256;
+      hurtFlashCanvas.height = 256;
+    }
+    const sctx = hurtFlashCanvas.getContext('2d');
+    sctx.save();
+    sctx.setTransform(2, 0, 0, 2, 0, 0);
+    sctx.clearRect(0, 0, 128, 128);
+    drawHero(sctx, 64, 96, { ...opts, hurtFlash: 0, skipGround: true, scale: 1 });
+    sctx.globalCompositeOperation = 'source-atop';
+    sctx.fillStyle = '#ffffff';
+    sctx.fillRect(0, 0, 128, 128);
+    sctx.restore();
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = Math.min(0.92, hurtFlash / 0.16);
+    ctx.drawImage(hurtFlashCanvas, -64, -96, 128, 128);
+    ctx.restore();
+  }
 }

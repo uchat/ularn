@@ -34,6 +34,7 @@ export class IsoRenderer {
       dying: false,
       deathAmt: 0,
       thudDone: false,
+      hurtFlash: 0,
     };
 
     // Smooth walking animation state for monsters keyed by current tile `${x},${y}`
@@ -151,6 +152,7 @@ export class IsoRenderer {
     this.playerAnim.dying = false;
     this.playerAnim.deathAmt = 0;
     this.playerAnim.thudDone = false;
+    this.playerAnim.hurtFlash = 0;
     this.monAnims.clear();
     const iso = gridToIso(game.px, game.py);
     this.cam.x = iso.x;
@@ -228,6 +230,7 @@ export class IsoRenderer {
         const strength = ev.hit ? (ev.dmg > 0 ? 1 : 0.72) : 0.62;
         this.triggerMonsterLunge(ev.fromX, ev.fromY, ev.toX ?? game.px, ev.toY ?? game.py, strength);
         if (ev.hit && ev.dmg > 0) {
+          this.playerAnim.hurtFlash = 0.22;
           this.shakeAmt = Math.max(this.shakeAmt, 5);
           this.spawnSparks(game.px, game.py, '#ef4444', 8);
         } else if (ev.hit && ev.dmg === 0) {
@@ -239,10 +242,20 @@ export class IsoRenderer {
         this.shakeAmt = Math.max(this.shakeAmt, 2.5);
         this.spawnMonsterTheft(ev.fromX, ev.fromY, ev.x, ev.y, ev.label || '');
       } else if (ev.type === 'playerHurt') {
+        this.playerAnim.hurtFlash = 0.22;
         this.shakeAmt = Math.max(this.shakeAmt, 5);
         this.spawnSparks(ev.x, ev.y, '#ef4444', 8);
         const iso = gridToIso(ev.x, ev.y);
         this.pushFloatingText(iso.x + (Math.random() - 0.5) * 14, iso.y - 38, `-${ev.dmg}`, '#ef4444', 1.05);
+      } else if (ev.type === 'playerDebuff') {
+        this.playerAnim.hurtFlash = 0.22;
+        this.shakeAmt = Math.max(this.shakeAmt, 4);
+        const col = ev.color || '#a855f7';
+        this.spawnSparks(ev.x, ev.y, col, 7);
+        if (ev.label) {
+          const iso = gridToIso(ev.x, ev.y);
+          this.pushFloatingText(iso.x + (Math.random() - 0.5) * 14, iso.y - 38, ev.label, col, 1.15);
+        }
       } else if (ev.type === 'playerDied') {
         this.playerAnim.dying = true;
         this.playerAnim.deathAmt = 0.01;
@@ -264,18 +277,22 @@ export class IsoRenderer {
       } else if (ev.type === 'aoe') {
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
       } else if (ev.type === 'chestExplosion') {
+        this.playerAnim.hurtFlash = 0.22;
         this.shakeAmt = Math.max(this.shakeAmt, 7);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.noxious ? '#84cc16' : '#f97316', progress: 0 });
         this.spawnChestExplosion(ev.x, ev.y, Boolean(ev.noxious), ev.dmg);
       } else if (ev.type === 'dartTrap') {
+        this.playerAnim.hurtFlash = 0.22;
         this.shakeAmt = Math.max(this.shakeAmt, 4);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: '#84cc16', progress: 0 });
         this.spawnDartTrap(ev.x, ev.y, ev.dmg, ev.strLost, true);
       } else if (ev.type === 'arrowTrap') {
+        this.playerAnim.hurtFlash = 0.22;
         this.shakeAmt = Math.max(this.shakeAmt, 4);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: '#ef4444', progress: 0 });
         this.spawnDartTrap(ev.x, ev.y, ev.dmg, 0, false);
       } else if (ev.type === 'electricShock') {
+        this.playerAnim.hurtFlash = 0.22;
         this.shakeAmt = Math.max(this.shakeAmt, 5);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: '#38bdf8', progress: 0 });
         this.spawnElectricShock(ev.fromX, ev.fromY, ev.x, ev.y, ev.dmg);
@@ -602,6 +619,7 @@ export class IsoRenderer {
       pa.attackAmt += dt * 4.8;
       if (pa.attackAmt >= 1) pa.attackAmt = 0;
     }
+    if (pa.hurtFlash > 0) pa.hurtFlash = Math.max(0, pa.hurtFlash - dt);
 
     if (pa.dying && pa.deathAmt < 1) {
       pa.deathAmt = Math.min(1, pa.deathAmt + dt / 0.65);
@@ -951,6 +969,7 @@ export class IsoRenderer {
             hasShield: game.shield >= 0 && Boolean(game.iven[game.shield]),
             timers: game.timers,
             time: this.time,
+            hurtFlash: pa.hurtFlash,
           });
         },
       });

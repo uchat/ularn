@@ -72,6 +72,8 @@ function formatEventTag(ev) {
       return `monsterLunge(att:${ev.att})`;
     case 'monsterTheft':
       return `monsterTheft(${ev.label || 'vanish'})`;
+    case 'playerDebuff':
+      return `playerDebuff(${ev.label})`;
     case 'floatingText':
       return `text(${ev.text})`;
     default:
@@ -130,6 +132,7 @@ function prepareStage({ monId = selectedMonId, fixtureAtMon = 0, fixtureAtHero =
   r.playerAnim.dying = false;
   r.playerAnim.deathAmt = 0;
   r.playerAnim.thudDone = false;
+  r.playerAnim.hurtFlash = 0;
   r.playerAnim.gx = HERO_X;
   r.playerAnim.gy = HERO_Y;
   r.playerAnim.fromX = HERO_X;

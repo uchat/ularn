@@ -807,6 +807,13 @@ test('monster melee misses, invisible whiffs, and special attacks emit lunge tar
     assert.equal(stingLunge.toY, g.py);
     assert.equal(stingLunge.att, 4);
     assert.equal(g.stats.str, 11);
+    const stingDebuff = stingEvents.find((e) => e.type === 'playerDebuff');
+    assert.ok(stingDebuff, 'Expected playerDebuff for STR sting');
+    assert.equal(stingDebuff.x, g.px);
+    assert.equal(stingDebuff.y, g.py);
+    assert.equal(stingDebuff.color, '#84cc16');
+    assert.equal(stingDebuff.label, '-1 STR');
+    assert.ok(stingEvents.some((e) => e.type === 'sfx' && e.name === 'hurt'));
   }
 });
 
@@ -876,4 +883,33 @@ test('Leprechaun and Nymph emit monsterTheft and teleport sfx without lunging', 
     assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'teleport'));
     assert.ok(!events.some((e) => e.type === 'monsterLunge' || e.type === 'monsterAttack'));
   }
+});
+
+test('Wraith level drain emits monsterLunge, playerDebuff, and hurt sfx', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'WraithTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  for (let i = 0; i < 4; i++) g.raiseLevel();
+  assert.equal(g.stats.level, 5);
+
+  const mx = g.px + 1;
+  const my = g.py;
+  g.currentLevel.mon[mx][my] = MON_ID.WRAITH;
+  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.WRAITH].hp;
+
+  g.consumeEvents();
+  g.specialAttack(6, mx, my, MONSTERS[MON_ID.WRAITH]);
+  const events = g.consumeEvents();
+
+  assert.equal(g.stats.level, 4);
+  const lungeEv = events.find((e) => e.type === 'monsterLunge');
+  assert.ok(lungeEv, 'Expected monsterLunge for level drain');
+  assert.equal(lungeEv.att, 6);
+  const debuffEv = events.find((e) => e.type === 'playerDebuff');
+  assert.ok(debuffEv, 'Expected playerDebuff for level drain');
+  assert.equal(debuffEv.x, g.px);
+  assert.equal(debuffEv.y, g.py);
+  assert.equal(debuffEv.color, '#a855f7');
+  assert.equal(debuffEv.label, '-1 LV');
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
 });
