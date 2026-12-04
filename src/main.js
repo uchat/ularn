@@ -10,6 +10,7 @@ import { showItemGallery } from './ui/itemGallery.js';
 import { showHeroGallery } from './ui/heroGallery.js';
 import { showFxGallery } from './ui/fxGallery.js';
 import { sound } from './audio.js';
+import { splitTurnEvents } from './render/turnSequencer.js';
 import { MAXX, MAXY } from './engine/constants.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -68,9 +69,9 @@ console.info('Diagnostic console commands available: showStats(), clearStats(), 
 let walkQueue = [];
 let walkStepTimer = 0;
 let deathDialogTimer = 0;
+let pendingBeats = [];
 
-function flushEventsAndSync() {
-  const events = game.consumeEvents();
+function applyBeatEvents(events) {
   for (const ev of events) {
     if (ev.type === 'sfx') sound.play(ev.name);
     if (ev.type === 'playerDied') {
@@ -81,12 +82,41 @@ function flushEventsAndSync() {
     }
   }
   renderer.processGameEvents(events, game);
+}
+
+function flushPendingBeats() {
+  if (pendingBeats.length === 0) return;
+  while (pendingBeats.length > 0) {
+    const beat = pendingBeats.shift();
+    applyBeatEvents(beat.events);
+  }
+  ui.sync();
+}
+
+function flushEventsAndSync() {
+  const events = game.consumeEvents();
+  const beats = splitTurnEvents(events);
+  if (beats.length <= 1) {
+    if (beats.length === 1) applyBeatEvents(beats[0].events);
+    ui.sync();
+    return;
+  }
+
+  // Defer Game Over dialog immediately if a later beat in this turn is lethal
+  if (beats.slice(1).some((b) => b.events.some((ev) => ev.type === 'playerDied'))) {
+    walkQueue = [];
+    renderer.previewPath = [];
+    ui.deferEndgameDialog = true;
+  }
+  applyBeatEvents(beats[0].events);
+  pendingBeats.push(...beats.slice(1));
   ui.sync();
 }
 
 const ui = new UIController(game, renderer, {
   onNewGame(classId, name, difficulty, balanceMode) {
     walkQueue = [];
+    pendingBeats = [];
     deathDialogTimer = 0;
     ui.deferEndgameDialog = false;
     ui.resetStatTracking();
@@ -97,6 +127,7 @@ const ui = new UIController(game, renderer, {
   onLoadGame() {
     if (game.loadGame()) {
       walkQueue = [];
+      pendingBeats = [];
       deathDialogTimer = 0;
       ui.deferEndgameDialog = false;
       ui.resetStatTracking();
@@ -105,21 +136,29 @@ const ui = new UIController(game, renderer, {
     }
   },
   onWait() {
+    flushPendingBeats();
+    if (game.state !== 'playing') return;
     walkQueue = [];
     game.waitTurn();
     flushEventsAndSync();
   },
   onSearch() {
+    flushPendingBeats();
+    if (game.state !== 'playing') return;
     walkQueue = [];
     game.identifyTraps();
     flushEventsAndSync();
   },
   onCloseDoor() {
+    flushPendingBeats();
+    if (game.state !== 'playing') return;
     walkQueue = [];
     game.closeDoor();
     flushEventsAndSync();
   },
   onTeleport() {
+    flushPendingBeats();
+    if (game.state !== 'playing') return;
     walkQueue = [];
     game.selfTeleportCommand();
     flushEventsAndSync();
@@ -128,8 +167,17 @@ const ui = new UIController(game, renderer, {
     return sound.toggleMute();
   },
   onResolvePrompt(key) {
+    flushPendingBeats();
+    if (game.state !== 'playing') return;
     walkQueue = [];
     game.resolvePrompt(key);
+    flushEventsAndSync();
+  },
+  onBeforeAction() {
+    flushPendingBeats();
+    return game.state === 'playing';
+  },
+  onFlush() {
     flushEventsAndSync();
   },
   onCycleWallMode() {
@@ -202,6 +250,12 @@ window.addEventListener('keydown', (ev) => {
 
   if (game.pendingModal) return;
 
+  // Fast-forward any pending combat beats when the player issues a new gameplay command
+  if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (DIR_KEYS[ev.key] || game.pendingPrompt || 'icC^.Z'.includes(ev.key))) {
+    flushPendingBeats();
+    if (game.state !== 'playing') return;
+  }
+
   // If a context prompt is active (e.g., [G] Go Inside, [T] Take, [D] Drink), check prompt hotkeys first
   if (game.pendingPrompt && !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key.length === 1) {
     const handled = game.resolvePrompt(ev.key);
@@ -271,6 +325,9 @@ canvas.addEventListener('mousedown', (ev) => {
     return;
   }
   if (ev.button !== 0) return;
+
+  flushPendingBeats();
+  if (game.state !== 'playing') return;
 
   const tile = renderer.pickTile(ev.clientX, ev.clientY);
   if (tile.x < 0 || tile.x >= MAXX || tile.y < 0 || tile.y >= MAXY) return;
@@ -360,8 +417,22 @@ function frame(ts) {
   if (game.state === 'title') {
     ui.animateTitlePreviews(ts / 1000);
   } else {
+    // Play out staggered combat beats before advancing queued auto-walk
+    if (pendingBeats.length > 0) {
+      pendingBeats[0].delay -= dt;
+      while (pendingBeats.length > 0 && pendingBeats[0].delay <= 0) {
+        const leftover = pendingBeats[0].delay;
+        const beat = pendingBeats.shift();
+        applyBeatEvents(beat.events);
+        if (pendingBeats.length > 0) pendingBeats[0].delay += leftover;
+      }
+      if (pendingBeats.length === 0) {
+        ui.sync();
+      }
+    }
+
     // Advance queued click-to-walk steps smoothly synced with walk animation
-    if (walkQueue.length > 0 && game.state === 'playing' && !game.pendingModal && !game.pendingPrompt) {
+    if (pendingBeats.length === 0 && walkQueue.length > 0 && game.state === 'playing' && !game.pendingModal && !game.pendingPrompt) {
       walkStepTimer -= dt;
       if (walkStepTimer <= 0) {
         const next = walkQueue.shift();

@@ -4,6 +4,7 @@ import { UlarnGame } from '../src/engine/game.js';
 import { findPath } from '../src/engine/pathfinding.js';
 import { CHARACTER_CLASSES, OBJ, MON_ID, MONSTERS, DBOTTOM, VBOTTOM, MAXX, MAXY, WEAPON_IDS, POWERFUL_WEAPON_IDS } from '../src/engine/constants.js';
 import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
+import { splitTurnEvents, PLAYER_TO_MONSTER_DELAY, MONSTER_STAGGER_DELAY } from '../src/render/turnSequencer.js';
 
 test('isometric projection round-trip accuracy', () => {
   for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
@@ -647,7 +648,7 @@ test('trapdoor fall emits playerHurt after levelChange at new landing coordinate
 });
 
 test('Drain Life spell routes self-cost through loseHp and Life Protection emits rescue FX', () => {
-  // 1. Drain Life (spellIdx 23) emits playerHurt + hurt sfx
+  // 1. Drain Life (spellIdx 23) emits purple projectile + playerDebuff + hurt sfx without duplicate playerHurt
   {
     const g = new UlarnGame();
     g.startNewGame('b', 'DrlTester', 0);
@@ -677,12 +678,21 @@ test('Drain Life spell routes self-cost through loseHp and Life Protection emits
       g.consumeEvents();
       g.executeSpell(23, 2); // East
       const events = g.consumeEvents();
-      const hurtEv = events.find((e) => e.type === 'playerHurt');
-      if (hurtEv) {
+      const debuffEv = events.find((e) => e.type === 'playerDebuff');
+      if (debuffEv) {
         cast = true;
-        assert.equal(hurtEv.dmg, 20);
+        assert.equal(debuffEv.color, '#a855f7');
+        assert.equal(debuffEv.label, '-20 HP');
         assert.equal(g.stats.hp, 20);
+        const projEv = events.find((e) => e.type === 'projectile');
+        assert.ok(projEv, 'Expected purple projectile event for Drain Life');
+        assert.equal(projEv.color, '#a855f7');
+        assert.deepEqual(projEv.path, [
+          { x: g.px, y: g.py },
+          { x: g.px + 1, y: g.py },
+        ]);
         assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+        assert.ok(!events.some((e) => e.type === 'playerHurt'));
       }
     }
     assert.ok(cast, 'Drain Life should succeed without fizzling within 20 attempts');
@@ -912,4 +922,157 @@ test('Wraith level drain emits monsterLunge, playerDebuff, and hurt sfx', () => 
   assert.equal(debuffEv.color, '#a855f7');
   assert.equal(debuffEv.label, '-1 LV');
   assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+});
+
+test('splitTurnEvents sequences Hero actions before monster retaliations and staggers multiple attackers', () => {
+  // 1. Empty move or player kill without retaliation stays in 1 beat (delay: 0)
+  {
+    const moveBeats = splitTurnEvents([
+      { type: 'playerMove', fromX: 20, fromY: 8, toX: 21, toY: 8 },
+      { type: 'sfx', name: 'step' },
+    ]);
+    assert.equal(moveBeats.length, 1);
+    assert.equal(moveBeats[0].delay, 0);
+    assert.equal(moveBeats[0].events.length, 2);
+
+    const killBeats = splitTurnEvents([
+      { type: 'playerAttack', x: 20, y: 8, targetX: 21, targetY: 8, hit: true, dmg: 10, killed: true },
+      { type: 'sfx', name: 'kill' },
+      { type: 'floatingText', x: 21, y: 8, text: '-10', color: '#fb923c' },
+    ]);
+    assert.equal(killBeats.length, 1);
+    assert.equal(killBeats[0].delay, 0);
+  }
+
+  // 2. Hero attack + monster retaliation splits into 2 beats
+  {
+    const beats = splitTurnEvents([
+      { type: 'playerAttack', x: 20, y: 8, targetX: 21, targetY: 8, hit: true, dmg: 6, killed: false },
+      { type: 'sfx', name: 'hit' },
+      { type: 'floatingText', x: 21, y: 8, text: '-6', color: '#f87171' },
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+      { type: 'sfx', name: 'hurt' },
+      { type: 'floatingText', x: 20, y: 8, text: '-4', color: '#ef4444' },
+    ]);
+    assert.equal(beats.length, 2);
+    assert.equal(beats[0].delay, 0);
+    assert.equal(beats[0].events.map((e) => e.type).join(','), 'playerAttack,sfx,floatingText');
+    assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.equal(beats[1].events.map((e) => e.type).join(','), 'monsterAttack,sfx,floatingText');
+  }
+
+  // 3. Same monster performing special + melee stays grouped in Beat 2
+  {
+    const beats = splitTurnEvents([
+      { type: 'playerAttack', x: 20, y: 8, targetX: 21, targetY: 8, hit: true, dmg: 8, killed: false },
+      { type: 'sfx', name: 'hit' },
+      { type: 'monsterLunge', fromX: 21, fromY: 8, toX: 20, toY: 8, att: 5 },
+      { type: 'playerHurt', x: 20, y: 8, dmg: 12 },
+      { type: 'sfx', name: 'hurt' },
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5 },
+      { type: 'sfx', name: 'hurt' },
+      { type: 'floatingText', x: 20, y: 8, text: '-5', color: '#ef4444' },
+    ]);
+    assert.equal(beats.length, 2);
+    assert.equal(beats[0].delay, 0);
+    assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.equal(beats[1].events.length, 6);
+  }
+
+  // 4. Two distinct monsters retaliating after a hero attack split into 3 staggered beats
+  {
+    const beats = splitTurnEvents([
+      { type: 'playerAttack', x: 20, y: 8, targetX: 21, targetY: 8, hit: true, dmg: 5, killed: false },
+      { type: 'sfx', name: 'hit' },
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 3 },
+      { type: 'sfx', name: 'hurt' },
+      { type: 'monsterAttack', fromX: 19, fromY: 8, toX: 20, toY: 8, hit: false, dmg: 0 },
+    ]);
+    assert.equal(beats.length, 3);
+    assert.equal(beats[0].delay, 0);
+    assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.equal(beats[2].delay, MONSTER_STAGGER_DELAY);
+    assert.equal(beats[2].events[0].fromX, 19);
+  }
+
+  // 5. Monster attack with no preceding player action starts immediately at delay 0
+  {
+    const beats = splitTurnEvents([
+      { type: 'monsterMove', fromX: 22, fromY: 8, toX: 21, toY: 8 },
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+      { type: 'sfx', name: 'hurt' },
+    ]);
+    assert.equal(beats.length, 1);
+    assert.equal(beats[0].delay, 0);
+    assert.equal(beats[0].events.length, 3);
+  }
+
+  // 6. Turn containing levelChange stays in 1 atomic beat (delay: 0)
+  {
+    const beats = splitTurnEvents([
+      { type: 'playerMove', fromX: 20, fromY: 8, toX: 21, toY: 8 },
+      { type: 'levelChange', fromLevel: 1, toLevel: 2 },
+      { type: 'playerHurt', x: 10, y: 5, dmg: 7 },
+    ]);
+    assert.equal(beats.length, 1);
+    assert.equal(beats[0].delay, 0);
+    assert.equal(beats[0].events.length, 3);
+  }
+});
+
+test('directSpell reflected by a mirror emits a 3-point bounce projectile, playerHurt, and hurt sfx', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'MirrorTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 50;
+  g.stats.hpMax = 50;
+  g.currentLevel.item[g.px + 1][g.py] = OBJ.OMIRROR;
+
+  g.consumeEvents();
+  g.directSpell(21, 15, 'The creature shrivels!', 2); // East toward mirror
+  const events = g.consumeEvents();
+
+  assert.equal(g.stats.hp, 35);
+  const projEv = events.find((e) => e.type === 'projectile');
+  assert.ok(projEv, 'Expected bounce projectile event on mirror reflection');
+  assert.deepEqual(projEv.path, [
+    { x: g.px, y: g.py },
+    { x: g.px + 1, y: g.py },
+    { x: g.px, y: g.py },
+  ]);
+  const hurtEv = events.find((e) => e.type === 'playerHurt');
+  assert.ok(hurtEv, 'Expected playerHurt event on mirror reflection');
+  assert.equal(hurtEv.dmg, 15);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+});
+
+test('door STR latch trap drains 1 STR and emits playerDebuff and hurt sfx', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'LatchTester', 0);
+  g.enterLevel(1, 20, 8, true);
+
+  const dx = g.px + 1;
+  const dy = g.py;
+  let latched = false;
+  for (let attempt = 0; attempt < 40 && !latched; attempt++) {
+    g.currentLevel.item[dx][dy] = OBJ.OCLOSEDDOOR;
+    g.currentLevel.iarg[dx][dy] = 9;
+    g.stats.str = 10;
+    g.consumeEvents();
+    g.tryOpenDoor(dx, dy);
+    const events = g.consumeEvents();
+    if (g.currentLevel.item[dx][dy] === OBJ.OCLOSEDDOOR) {
+      latched = true;
+      assert.equal(g.stats.str, 9);
+      const debuffEv = events.find((e) => e.type === 'playerDebuff');
+      assert.ok(debuffEv, 'Expected playerDebuff event from STR door latch');
+      assert.equal(debuffEv.x, g.px);
+      assert.equal(debuffEv.y, g.py);
+      assert.equal(debuffEv.color, '#84cc16');
+      assert.equal(debuffEv.label, '-1 STR');
+      assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+      assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'bump'));
+    }
+  }
+  assert.ok(latched, 'Door STR latch trap should trigger within 40 attempts (6/11 chance each)');
 });

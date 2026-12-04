@@ -530,8 +530,10 @@ export class UIController {
       `;
       panel.querySelectorAll('.mini-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
+          if (this.cb.onBeforeAction && !this.cb.onBeforeAction()) return;
           g.useInventorySlot(Number(btn.dataset.slot), btn.dataset.act);
-          this.sync();
+          if (this.cb.onFlush) this.cb.onFlush();
+          else this.sync();
         });
       });
     } else if (this.activeDrawer === 'spells') {
@@ -564,17 +566,21 @@ export class UIController {
       `;
       panel.querySelectorAll('.cast-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
+          if (this.cb.onBeforeAction && !this.cb.onBeforeAction()) return;
           this.activeDrawer = null;
           g.beginCastSpell(Number(btn.dataset.spell));
-          this.sync();
+          if (this.cb.onFlush) this.cb.onFlush();
+          else this.sync();
         });
       });
       const codeInput = panel.querySelector('#spell-code-input');
       const doCode = () => {
         if (!codeInput.value.trim()) return;
+        if (this.cb.onBeforeAction && !this.cb.onBeforeAction()) return;
         this.activeDrawer = null;
         g.castSpellByCode(codeInput.value);
-        this.sync();
+        if (this.cb.onFlush) this.cb.onFlush();
+        else this.sync();
       };
       panel.querySelector('#spell-code-cast').addEventListener('click', doCode);
       codeInput.addEventListener('keydown', (e) => {

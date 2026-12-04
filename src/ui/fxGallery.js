@@ -441,6 +441,12 @@ function ensureFxDialog() {
       sandboxGame.emit('floatingText', { x: HERO_X, y: HERO_Y, text: 'ALARM!', color: '#f59e0b' });
       flushSandboxEvents('Door Alarm', eventBar);
     }),
+    makeBtn('Door STR Latch', () => {
+      prepareStage({ monId: 0, fixtureAtMon: OBJ.OCLOSEDDOOR });
+      sandboxGame.emit('playerDebuff', { x: HERO_X, y: HERO_Y, color: '#84cc16', label: '-1 STR' });
+      sandboxGame.emit('sfx', { name: 'hurt' });
+      flushSandboxEvents('Door STR Latch', eventBar);
+    }),
     makeBtn('Fall / Pit', () => {
       prepareStage({ monId: 0, fixtureAtHero: OBJ.OPIT });
       sandboxGame.emitPlayerHurt(11);
@@ -465,10 +471,21 @@ function ensureFxDialog() {
       flushSandboxEvents('Angry Genie', eventBar);
     }),
     makeBtn('Drain Life', () => {
-      prepareStage({ monId: selectedMonId });
+      const { mx, my } = prepareStage({ monId: selectedMonId });
+      const mon = MONSTERS[selectedMonId];
       sandboxGame.emit('sfx', { name: 'spell' });
-      sandboxGame.loseHp(15);
-      flushSandboxEvents('Drain Life Self-Cost', eventBar);
+      sandboxGame.emit('projectile', {
+        path: [{ x: HERO_X, y: HERO_Y }, { x: mx, y: my }],
+        color: '#a855f7',
+      });
+      sandboxGame.emit('playerAttack', {
+        x: HERO_X, y: HERO_Y, targetX: mx, targetY: my, hit: true, dmg: 30, killed: false, monName: mon.name,
+      });
+      sandboxGame.emit('floatingText', { x: mx, y: my, text: '-30', color: '#a855f7' });
+      sandboxGame.emit('playerDebuff', { x: HERO_X, y: HERO_Y, color: '#a855f7', label: '-15 HP' });
+      sandboxGame.emit('sfx', { name: 'hurt' });
+      sandboxGame.loseHp(15, { customFx: true });
+      flushSandboxEvents('Drain Life', eventBar);
     }),
     makeBtn('Reflected Missile', () => {
       const { mx, my } = prepareStage({ monId: 0, fixtureAtMon: OBJ.OMIRROR });

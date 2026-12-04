@@ -594,9 +594,16 @@ export class UlarnGame {
         this.emit('sfx', { name: 'shock' });
         this.loseHp(dmg, { customFx: true });
       } else if (trap === 9) {
+        const strLost = this.stats.str > 3 ? 1 : 0;
+        if (strLost) this.stats.str--;
         this.addLog('A trap door latch drains your strength!', 'danger');
-        if (this.stats.str > 3) this.stats.str--;
-        this.emit('sfx', { name: 'bump' });
+        this.emit('playerDebuff', {
+          x: this.px,
+          y: this.py,
+          color: '#84cc16',
+          label: strLost ? '-1 STR' : 'WEAKENED!',
+        });
+        this.emit('sfx', { name: 'hurt' });
       } else {
         this.addLog('The door resists your push.', 'muted');
         this.emit('sfx', { name: 'bump' });
@@ -1889,10 +1896,32 @@ export class UlarnGame {
         break;
       case 23: { // drl
         const cost = Math.min(s.hp - 1, Math.floor(s.hpMax / 2));
+        if (this.timers.confuse <= 0 && DIR_OFF[dir]) {
+          const [dx, dy] = DIR_OFF[dir];
+          const tx = Math.max(0, Math.min(MAXX - 1, this.px + dx));
+          const ty = Math.max(0, Math.min(MAXY - 1, this.py + dy));
+          if (tx !== this.px || ty !== this.py) {
+            if (this.currentLevel.item[tx][ty] !== OBJ.OMIRROR) {
+              this.emit('projectile', {
+                path: [{ x: this.px, y: this.py }, { x: tx, y: ty }],
+                color: '#a855f7',
+              });
+            }
+          }
+        }
         this.directSpell(x, cost * 2, 'Dark energy tears life from your foe!', dir);
         if (this.state === 'playing' && cost > 0) {
           const actualCost = Math.min(s.hp - 1, cost);
-          if (actualCost > 0) this.loseHp(actualCost);
+          if (actualCost > 0) {
+            this.emit('playerDebuff', {
+              x: this.px,
+              y: this.py,
+              color: '#a855f7',
+              label: `-${actualCost} HP`,
+            });
+            this.emit('sfx', { name: 'hurt' });
+            this.loseHp(actualCost, { customFx: true });
+          }
         }
         break;
       }
@@ -1987,6 +2016,11 @@ export class UlarnGame {
     const lv = this.currentLevel;
 
     if (lv.item[tx][ty] === OBJ.OMIRROR) {
+      const color = SPELLS[spIdx]?.color || '#a855f7';
+      this.emit('projectile', {
+        path: [{ x: this.px, y: this.py }, { x: tx, y: ty }, { x: this.px, y: this.py }],
+        color,
+      });
       this.addLog('The mirror reflects your spell straight back at you!', 'danger');
       this.lastNum = 'a reflected spell';
       this.loseHp(Math.min(this.stats.hp, dmg));
