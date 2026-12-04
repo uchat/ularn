@@ -298,7 +298,6 @@ export class IsoRenderer {
       } else if (ev.type === 'electricShock') {
         this.playerAnim.hurtFlash = 0.22;
         this.shakeAmt = Math.max(this.shakeAmt, 5);
-        this.aoeRings.push({ x: ev.x, y: ev.y, color: '#38bdf8', progress: 0 });
         this.spawnElectricShock(ev.fromX, ev.fromY, ev.x, ev.y, ev.dmg);
       } else if (ev.type === 'floatingText') {
         const iso = gridToIso(ev.x, ev.y);
