@@ -1,4 +1,4 @@
-// Creature monsters: rodent (lemming), beast (jackal, hell hound, centaur, rothe), insect, rust_monster, serpent
+// Creature monsters: rodent (lemming), beast (jackal, hell hound, rothe), centaur, insect, rust_monster, serpent
 
 export function drawRodent(ctx, { col, walkPhase, walkAmt, time }) {
   const stride = Math.sin(walkPhase) * 5 * walkAmt;
@@ -270,4 +270,102 @@ export function drawRustMonster(ctx, { col, bob, stride, time }) {
       ctx.stroke();
     }
   }
+}
+
+export function drawCentaur(ctx, { col, bob, stride, time }) {
+  const yOff = -bob * 0.45;
+  const wag = Math.sin(time * 5.5) * 1.8;
+  const torsoX = 5;
+
+  ctx.lineCap = 'round';
+
+  // 1. Swishing horse tail
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-13, -11.5 + yOff);
+  ctx.quadraticCurveTo(-16.5, -9.5 + yOff + wag * 0.4, -18.5, -5.5 + yOff + wag);
+  ctx.stroke();
+
+  // 2. Back horse legs
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-8, -9 + yOff); ctx.lineTo(-10.5 + stride, 0);
+  ctx.moveTo(4, -9 + yOff); ctx.lineTo(5.5 - stride, 0);
+  ctx.stroke();
+
+  // 3. Quadruped horse barrel
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(-3, -11 + yOff, 11.5, 5.0, -0.04, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Front horse legs
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(-10, -9.5 + yOff); ctx.lineTo(-12 - stride, 1);
+  ctx.moveTo(5.5, -9.5 + yOff); ctx.lineTo(7.5 + stride, 1);
+  ctx.stroke();
+
+  // 5. Upright orc-modeled humanoid torso, back arm & head
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.roundRect(torsoX - 5.5, -24 + yOff, 11, 12.5, 3.5);
+  ctx.fill();
+
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  ctx.moveTo(torsoX - 4.5, -21 + yOff);
+  ctx.lineTo(torsoX - 7.5 + stride * 0.4, -15 + yOff);
+  ctx.stroke();
+
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(torsoX, -28 + yOff, 5.0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(torsoX + 0.8, -29 + yOff, 2.0, 2.0);
+  ctx.fillRect(torsoX + 3.2, -29 + yOff, 2.0, 2.0);
+
+  // 6. Front arm & forward-angled spear
+  const handX = torsoX + 7.5 - stride * 0.4;
+  const handY = -16 + yOff;
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  ctx.moveTo(torsoX + 4.5, -21 + yOff);
+  ctx.lineTo(handX, handY);
+  ctx.stroke();
+
+  const buttX = handX - 7;
+  const buttY = handY + 5;
+  const tipX = handX + 9.5;
+  const tipY = -28 + yOff;
+
+  ctx.strokeStyle = '#d6a461';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.moveTo(buttX, buttY);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+
+  const dx = tipX - buttX;
+  const dy = tipY - buttY;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const px = -uy;
+  const py = ux;
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.moveTo(tipX + ux * 5.5, tipY + uy * 5.5);
+  ctx.lineTo(tipX + px * 2.3, tipY + py * 2.3);
+  ctx.lineTo(tipX - px * 2.3, tipY - py * 2.3);
+  ctx.closePath();
+  ctx.fill();
 }
