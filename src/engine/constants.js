@@ -419,7 +419,7 @@ export const MONSTERS = [
   { id: 35, name: 'osequip',             lv: 7,  ac: 4,    dam: 7,   att: 16, int: 4,   gold: 0,    hp: 36,    exp: 90,      flags: 2, kind: 'beast', color: '#854d0e' },
   { id: 36, name: 'rothe',               lv: 7,  ac: 15,   dam: 5,   att: 0,  int: 3,   gold: 100,  hp: 53,    exp: 230,     flags: 2, kind: 'beast', color: '#713f12' },
   { id: 37, name: 'xorn',                lv: 7,  ac: 6,    dam: 7,   att: 0,  int: 13,  gold: 0,    hp: 63,    exp: 290,     flags: 0, kind: 'xorn', color: '#78716c' },
-  { id: 38, name: 'vampire',             lv: 7,  ac: 5,    dam: 4,   att: 6,  int: 17,  gold: 0,    hp: 55,    exp: 950,     flags: 2, kind: 'undead', color: '#991b1b' },
+  { id: 38, name: 'vampire',             lv: 7,  ac: 5,    dam: 4,   att: 6,  int: 17,  gold: 0,    hp: 55,    exp: 950,     flags: 2, kind: 'vampire', color: '#991b1b' },
   { id: 39, name: 'invisible stalker',   lv: 7,  ac: 5,    dam: 6,   att: 0,  int: 5,   gold: 0,    hp: 55,    exp: 330,     flags: 2, kind: 'ghost', color: '#cbd5e1' },
   { id: 40, name: 'poltergeist',         lv: 8,  ac: 1,    dam: 8,   att: 0,  int: 3,   gold: 0,    hp: 55,    exp: 430,     flags: 0, kind: 'ghost', color: '#a5b4fc' },
   { id: 41, name: 'disenchantress',      lv: 8,  ac: 3,    dam: 1,   att: 9,  int: 3,   gold: 0,    hp: 57,    exp: 500,     flags: 2, kind: 'disenchantress', color: '#e879f9' },

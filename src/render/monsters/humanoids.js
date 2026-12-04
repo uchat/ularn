@@ -1,4 +1,4 @@
-// Humanoid monsters: goblin, orc, brute, undead, fey, imp, gnome_king, umber_hulk, xvart
+// Humanoid monsters: goblin, orc, brute, undead, fey, imp, gnome_king, umber_hulk, xvart, vampire
 
 export function drawHumanoid(ctx, { mon, col, bob, stride }) {
   const s = mon.kind === 'brute' ? 1.22 : (mon.kind === 'goblin' || mon.kind === 'imp') ? 0.92 : 1.0;
@@ -405,4 +405,103 @@ export function drawXvart(ctx, { col, bob, stride }) {
   ctx.fillStyle = '#fef08a';
   ctx.fillRect(0.8, -28.2 - floatY, 2.1, 2.0);
   ctx.fillRect(3.8, -28.2 - floatY, 2.1, 2.0);
+}
+
+export function drawVampire(ctx, { col, bob, stride, time }) {
+  const floatY = bob * 0.45;
+  const sway = Math.sin(time * 4.0) * 1.4;
+
+  ctx.lineCap = 'round';
+
+  // 1. Sweeping dark outer cape, crimson lining & high flaring collar
+  ctx.fillStyle = '#18181b';
+  ctx.beginPath();
+  ctx.moveTo(-7, -23.5 - floatY);
+  ctx.lineTo(-9.5, -33.5 - floatY);
+  ctx.lineTo(-2.5, -26 - floatY);
+  ctx.lineTo(2.5, -26 - floatY);
+  ctx.lineTo(9.5, -33.5 - floatY);
+  ctx.lineTo(7, -23.5 - floatY);
+  ctx.lineTo(11 + sway * 0.4, -1);
+  ctx.lineTo(-12 + sway * 0.4, -1);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-5.5, -23.5 - floatY);
+  ctx.lineTo(-7.8, -31.5 - floatY);
+  ctx.lineTo(-2.2, -25.5 - floatY);
+  ctx.lineTo(2.2, -25.5 - floatY);
+  ctx.lineTo(7.8, -31.5 - floatY);
+  ctx.lineTo(5.5, -23.5 - floatY);
+  ctx.lineTo(8.5 + sway * 0.35, -2);
+  ctx.lineTo(-9.5 + sway * 0.35, -2);
+  ctx.closePath();
+  ctx.fill();
+
+  // 2. Slender dark legs & monolithic crimson torso
+  ctx.strokeStyle = '#18181b';
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(-3, -10 - floatY); ctx.lineTo(-4 - stride * 0.8, 0);
+  ctx.moveTo(3, -10 - floatY); ctx.lineTo(4 + stride * 0.8, 0);
+  ctx.stroke();
+
+  // ctx.fillStyle = col;
+  ctx.fillStyle = '#5f1212';
+  ctx.beginPath();
+  ctx.roundRect(-6.5, -23.5 - floatY, 13, 14, 3.5);
+  ctx.fill();
+
+  // 3. Dark sleeved arms & pale hands
+  const leftHx = -9.5 + stride * 0.4;
+  const leftHy = -14 - floatY;
+  const rightHx = 9.5 - stride * 0.4;
+  const rightHy = -15 - floatY;
+
+  ctx.strokeStyle = '#18181b';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-6, -21 - floatY); ctx.lineTo(leftHx, leftHy);
+  ctx.moveTo(6, -21 - floatY); ctx.lineTo(rightHx, rightHy);
+  ctx.stroke();
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.arc(leftHx, leftHy, 1.7, 0, Math.PI * 2);
+  ctx.arc(rightHx, rightHy, 1.7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Pale head, widow's-peak hair, glowing red eyes & tiny white fangs
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.arc(0, -28 - floatY, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ctx.fillStyle = '#18181b';
+  // ctx.beginPath();
+  // ctx.arc(0, -28.4 - floatY, 5.6, Math.PI * 0.98, Math.PI * 2.02);
+  // ctx.lineTo(2.4, -30.5 - floatY);
+  // ctx.lineTo(2.0, -29.3 - floatY);
+  // ctx.lineTo(0.2, -31.0 - floatY);
+  // ctx.closePath();
+  // ctx.fill();
+
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(0.6, -28.8 - floatY, 2.0, 1.8);
+  ctx.fillRect(3.4, -28.8 - floatY, 2.0, 1.8);
+
+  // ctx.fillStyle = '#450a0a';
+  // ctx.fillRect(1.1, -25.4 - floatY, 3.6, 1.2);
+
+  // ctx.fillStyle = '#ffffff';
+  // for (const fx of [1.7, 4.1]) {
+  //   ctx.beginPath();
+  //   ctx.moveTo(fx - 0.6, -25.2 - floatY);
+  //   ctx.lineTo(fx, -23.8 - floatY);
+  //   ctx.lineTo(fx + 0.6, -25.2 - floatY);
+  //   ctx.closePath();
+  //   ctx.fill();
+  // }
 }
