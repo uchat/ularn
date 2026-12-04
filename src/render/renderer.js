@@ -7,7 +7,7 @@ import {
 import { drawIsoDiamond } from './primitives.js';
 import { drawFloorTile, drawWallTile, drawPropOrBuilding, drawDungeonExit } from './tiles/drawTile.js';
 import { drawHero } from './hero/drawHero.js';
-import { drawMonster } from './monsters/drawMonster.js';
+import { drawMonster, isHugeMonster } from './monsters/drawMonster.js';
 
 export class IsoRenderer {
   constructor(canvas, minimapCanvas) {
@@ -202,6 +202,10 @@ export class IsoRenderer {
           walkPhase: prev ? prev.walkPhase : Math.random() * 6,
           flipX: f.flipX,
           hurtFlash: prev ? prev.hurtFlash : 0,
+          lungeT: prev ? prev.lungeT : 0,
+          lungeDx: prev ? prev.lungeDx : 0,
+          lungeDy: prev ? prev.lungeDy : 0,
+          lungeStrength: prev ? prev.lungeStrength : 1,
         });
       } else if (ev.type === 'playerAttack') {
         const f = deltaToFacing(ev.targetX - ev.x, ev.targetY - ev.y);
@@ -213,6 +217,7 @@ export class IsoRenderer {
           const ma = this.monAnims.get(mk) || {
             fromX: ev.targetX, fromY: ev.targetY, gx: ev.targetX, gy: ev.targetY,
             toX: ev.targetX, toY: ev.targetY, t: 1, walkPhase: 0, flipX: !f.flipX, hurtFlash: 0,
+            lungeT: 0, lungeDx: 0, lungeDy: 0, lungeStrength: 1,
           };
           ma.hurtFlash = 0.22;
           this.monAnims.set(mk, ma);
@@ -220,10 +225,24 @@ export class IsoRenderer {
           if (ev.killed) this.shakeAmt = Math.max(this.shakeAmt, 4);
         }
       } else if (ev.type === 'monsterAttack') {
+        const strength = ev.hit ? (ev.dmg > 0 ? 1 : 0.72) : 0.62;
+        this.triggerMonsterLunge(ev.fromX, ev.fromY, ev.toX ?? game.px, ev.toY ?? game.py, strength);
         if (ev.hit && ev.dmg > 0) {
           this.shakeAmt = Math.max(this.shakeAmt, 5);
           this.spawnSparks(game.px, game.py, '#ef4444', 8);
+        } else if (ev.hit && ev.dmg === 0) {
+          this.spawnSparks(game.px, game.py, '#cbd5e1', 4);
         }
+      } else if (ev.type === 'monsterLunge') {
+        this.triggerMonsterLunge(ev.fromX, ev.fromY, ev.toX ?? game.px, ev.toY ?? game.py, ev.strength ?? 1);
+      } else if (ev.type === 'monsterTheft') {
+        this.shakeAmt = Math.max(this.shakeAmt, 2.5);
+        this.spawnMonsterTheft(ev.fromX, ev.fromY, ev.x, ev.y, ev.label || '');
+      } else if (ev.type === 'playerHurt') {
+        this.shakeAmt = Math.max(this.shakeAmt, 5);
+        this.spawnSparks(ev.x, ev.y, '#ef4444', 8);
+        const iso = gridToIso(ev.x, ev.y);
+        this.pushFloatingText(iso.x + (Math.random() - 0.5) * 14, iso.y - 38, `-${ev.dmg}`, '#ef4444', 1.05);
       } else if (ev.type === 'playerDied') {
         this.playerAnim.dying = true;
         this.playerAnim.deathAmt = 0.01;
@@ -247,7 +266,7 @@ export class IsoRenderer {
       } else if (ev.type === 'chestExplosion') {
         this.shakeAmt = Math.max(this.shakeAmt, 7);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.noxious ? '#84cc16' : '#f97316', progress: 0 });
-        this.spawnChestExplosion(ev.x, ev.y, Boolean(ev.noxious));
+        this.spawnChestExplosion(ev.x, ev.y, Boolean(ev.noxious), ev.dmg);
       } else if (ev.type === 'dartTrap') {
         this.shakeAmt = Math.max(this.shakeAmt, 4);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: '#84cc16', progress: 0 });
@@ -262,16 +281,104 @@ export class IsoRenderer {
         this.spawnElectricShock(ev.fromX, ev.fromY, ev.x, ev.y, ev.dmg);
       } else if (ev.type === 'floatingText') {
         const iso = gridToIso(ev.x, ev.y);
-        this.floatingTexts.push({
-          wx: iso.x + (Math.random() - 0.5) * 14,
-          wy: iso.y - 38,
-          text: ev.text,
-          color: ev.color || '#ffffff',
-          life: 1.05,
-          maxLife: 1.05,
-        });
+        this.pushFloatingText(
+          iso.x + (Math.random() - 0.5) * 14,
+          iso.y - 38,
+          ev.text,
+          ev.color || '#ffffff',
+          1.05,
+        );
       }
     }
+  }
+
+  triggerMonsterLunge(fromX, fromY, toX, toY, strength = 1) {
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const len = Math.hypot(dx, dy) || 1;
+    const mk = `${fromX},${fromY}`;
+    const ma = this.monAnims.get(mk) || {
+      fromX, fromY, gx: fromX, gy: fromY, toX: fromX, toY: fromY,
+      t: 1, walkPhase: 0, flipX: false, hurtFlash: 0,
+      lungeT: 0, lungeDx: 0, lungeDy: 0, lungeStrength: 1,
+    };
+    ma.flipX = deltaToFacing(dx, dy).flipX;
+    const prevStrength = ma.lungeT > 0 && ma.lungeT < 0.05 ? (ma.lungeStrength || 0) : 0;
+    ma.lungeStrength = Math.max(prevStrength, strength);
+    ma.lungeDx = dx / len;
+    ma.lungeDy = dy / len;
+    ma.lungeT = 0.001;
+    this.monAnims.set(mk, ma);
+  }
+
+  spawnMonsterTheft(fromGx, fromGy, gx, gy, label = '') {
+    const fromIso = gridToIso(fromGx, fromGy);
+    const toIso = gridToIso(gx, gy);
+
+    const cloudRgb = ['226, 232, 240', '250, 204, 21', '192, 132, 252'];
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = Math.random() * 6;
+      const spd = 8 + Math.random() * 18;
+      const life = 0.55 + Math.random() * 0.3;
+      this.particles.push({
+        wx: fromIso.x + Math.cos(a) * dist,
+        wy: fromIso.y - 14 + Math.sin(a) * dist * 0.5,
+        vx: Math.cos(a) * spd,
+        vy: -10 - Math.random() * 12 + Math.sin(a) * spd * 0.35,
+        gravity: -8,
+        drag: 2.4,
+        size: 6 + Math.random() * 5,
+        grow: 8 + Math.random() * 5,
+        soft: true,
+        alpha: 0.6,
+        rgb: cloudRgb[i % cloudRgb.length],
+        color: '#e2e8f0',
+        life,
+        maxLife: life,
+      });
+    }
+
+    const sparkCols = ['#fde047', '#facc15', '#f8fafc', '#e879f9'];
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 20 + Math.random() * 44;
+      const life = 0.35 + Math.random() * 0.25;
+      this.particles.push({
+        wx: fromIso.x,
+        wy: fromIso.y - 16,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.55 - 24 - Math.random() * 18,
+        gravity: -18,
+        size: 1.8 + Math.random() * 1.8,
+        color: sparkCols[i % sparkCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+
+    if (label) {
+      this.pushFloatingText(toIso.x, toIso.y - 38, label, '#facc15', 1.25);
+    }
+  }
+
+  pushFloatingText(wx, wy, text, color, life = 1.05) {
+    let y = wy;
+    for (let i = 0; i < 4; i++) {
+      const overlap = this.floatingTexts.some(
+        (ft) => Math.abs(ft.wx - wx) < 24 && Math.abs(ft.wy - y) < 16,
+      );
+      if (!overlap) break;
+      y -= 16;
+    }
+    this.floatingTexts.push({
+      wx,
+      wy: y,
+      text,
+      color: color || '#ffffff',
+      life,
+      maxLife: life,
+    });
   }
 
   spawnDust(gx, gy, color, count) {
@@ -308,7 +415,7 @@ export class IsoRenderer {
     }
   }
 
-  spawnChestExplosion(gx, gy, noxious = false) {
+  spawnChestExplosion(gx, gy, noxious = false, dmg = 0) {
     const iso = gridToIso(gx, gy);
     this.explosions.push({
       wx: iso.x,
@@ -364,6 +471,10 @@ export class IsoRenderer {
         life,
         maxLife: life,
       });
+    }
+
+    if (dmg > 0) {
+      this.pushFloatingText(iso.x, iso.y - 38, `-${dmg}`, '#ef4444', 1.05);
     }
   }
 
@@ -513,7 +624,11 @@ export class IsoRenderer {
         ma.gy = ma.toY;
       }
       if (ma.hurtFlash > 0) ma.hurtFlash = Math.max(0, ma.hurtFlash - dt);
-      if (ma.t >= 1 && ma.hurtFlash <= 0) {
+      if (ma.lungeT > 0) {
+        ma.lungeT = Math.min(1, ma.lungeT + dt / 0.19);
+        if (ma.lungeT >= 1) ma.lungeT = 0;
+      }
+      if (ma.t >= 1 && ma.hurtFlash <= 0 && (ma.lungeT || 0) <= 0) {
         // Keep entry only while monster still exists on that tile
         const lv = game.currentLevel;
         if (!lv || !lv.mon[ma.toX]?.[ma.toY]) this.monAnims.delete(key);
@@ -779,10 +894,21 @@ export class IsoRenderer {
           if (m >= MON_ID.DEMONLORD && !game.passives.eyeOfLarn && !game.wizard) visible = false;
           if (visible) {
             const ma = this.monAnims.get(`${gx},${gy}`);
-            const mgx = ma ? ma.gx : gx;
-            const mgy = ma ? ma.gy : gy;
-            const miso = gridToIso(mgx, mgy);
             const monDef = MONSTERS[m];
+            const isHuge = isHugeMonster(monDef);
+            let mgx = ma ? ma.gx : gx;
+            let mgy = ma ? ma.gy : gy;
+            if (ma && ma.lungeT > 0) {
+              const t = ma.lungeT;
+              const curve = t < 0.35
+                ? 1 - (1 - t / 0.35) ** 2
+                : 1 - (((t - 0.35) / 0.65) ** 2 * (3 - 2 * ((t - 0.35) / 0.65)));
+              const maxDist = isHuge ? 0.32 : 0.44;
+              const dist = maxDist * (ma.lungeStrength ?? 1) * curve;
+              mgx += ma.lungeDx * dist;
+              mgy += ma.lungeDy * dist;
+            }
+            const miso = gridToIso(mgx, mgy);
             drawables.push({
               depth: mgx + mgy + 0.05,
               order: 2,

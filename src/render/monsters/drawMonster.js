@@ -32,6 +32,15 @@ const KIND_RENDERERS = {
   spirit_naga: drawSpiritNaga,
 };
 
+const HUGE_MONSTER_KINDS = new Set([
+  'dragon', 'demon', 'demon_prince', 'lucifer', 'brute',
+  'water_lord', 'gnome_king', 'umber_hulk', 'xorn', 'purple_worm', 'spirit_naga',
+]);
+
+export function isHugeMonster(mon) {
+  return Boolean(mon && HUGE_MONSTER_KINDS.has(mon.kind));
+}
+
 export function drawMonster(ctx, sx, sy, opts) {
   const { mon, hp, maxHp, walkPhase = 0, walkAmt = 0, flipX = false, time = 0, hurtFlash = 0 } = opts;
   ctx.save();
@@ -40,7 +49,7 @@ export function drawMonster(ctx, sx, sy, opts) {
   const bob = Math.abs(Math.sin(walkPhase)) * 3.5 * walkAmt + Math.sin(time * 3.5 + mon.id) * 1.1;
   const stride = Math.sin(walkPhase) * 5 * walkAmt;
 
-  const isHuge = mon.kind === 'dragon' || mon.kind === 'demon' || mon.kind === 'demon_prince' || mon.kind === 'lucifer' || mon.kind === 'brute' || mon.kind === 'water_lord' || mon.kind === 'gnome_king' || mon.kind === 'umber_hulk' || mon.kind === 'xorn' || mon.kind === 'purple_worm' || mon.kind === 'spirit_naga';
+  const isHuge = isHugeMonster(mon);
   ctx.fillStyle = 'rgba(0,0,0,0.42)';
   ctx.beginPath();
   ctx.ellipse(0, 2, isHuge ? 17 : 12, isHuge ? 8 : 5.5, 0, 0, Math.PI * 2);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { UlarnGame } from '../src/engine/game.js';
 import { findPath } from '../src/engine/pathfinding.js';
-import { CHARACTER_CLASSES, OBJ, MON_ID, DBOTTOM, VBOTTOM, MAXX, MAXY, WEAPON_IDS, POWERFUL_WEAPON_IDS } from '../src/engine/constants.js';
+import { CHARACTER_CLASSES, OBJ, MON_ID, MONSTERS, DBOTTOM, VBOTTOM, MAXX, MAXY, WEAPON_IDS, POWERFUL_WEAPON_IDS } from '../src/engine/constants.js';
 import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
 
 test('isometric projection round-trip accuracy', () => {
@@ -513,5 +513,367 @@ test('POWERFUL_WEAPON_IDS partitions the 6 powerful weapons cleanly from regular
   for (const id of expectedRegular) {
     assert.ok(WEAPON_IDS.has(id));
     assert.ok(!POWERFUL_WEAPON_IDS.has(id));
+  }
+});
+
+test('loseHp safety net emits playerHurt and hurt sfx on monster special attacks', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'FrostTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 100;
+  g.stats.hpMax = 100;
+  g.stats.ac = 0;
+
+  const mx = g.px + 1;
+  const my = g.py;
+  g.currentLevel.mon[mx][my] = MON_ID.WHITEDRAGON;
+  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.WHITEDRAGON].hp;
+
+  g.consumeEvents();
+  g.specialAttack(5, mx, my, MONSTERS[MON_ID.WHITEDRAGON]);
+  const events = g.consumeEvents();
+
+  const expectedDmg = 100 - g.stats.hp;
+  assert.ok(expectedDmg > 0, 'White dragon frost breath should deal damage at 0 AC');
+  const hurtEv = events.find((e) => e.type === 'playerHurt');
+  assert.ok(hurtEv, 'Expected playerHurt safety-net event');
+  assert.equal(hurtEv.x, g.px);
+  assert.equal(hurtEv.y, g.py);
+  assert.equal(hurtEv.dmg, expectedDmg);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+});
+
+test('bespoke damage callers do not double-emit playerHurt or extra hurt sfx', () => {
+  // 1. Poison dart trap
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'BespokeDart', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 50;
+    g.stats.hpMax = 50;
+    g.currentLevel.item[g.px][g.py] = OBJ.ODARTRAP;
+    g.consumeEvents();
+    g.lookForObject();
+    const events = g.consumeEvents();
+    assert.ok(events.some((e) => e.type === 'dartTrap'));
+    assert.ok(!events.some((e) => e.type === 'playerHurt'));
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+  }
+
+  // 2. Arrow trap
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'BespokeArrow', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 50;
+    g.stats.hpMax = 50;
+    g.currentLevel.item[g.px][g.py] = OBJ.OTRAPARROW;
+    g.consumeEvents();
+    g.lookForObject();
+    const events = g.consumeEvents();
+    assert.ok(events.some((e) => e.type === 'arrowTrap'));
+    assert.ok(!events.some((e) => e.type === 'playerHurt'));
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+  }
+
+  // 3. Exploding chest
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'BespokeChest', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    let exploded = false;
+    for (let attempt = 0; attempt < 40 && !exploded; attempt++) {
+      g.currentLevel.item[g.px][g.py] = OBJ.OCHEST;
+      g.currentLevel.iarg[g.px][g.py] = 2;
+      g.consumeEvents();
+      g.openChestOnFloor();
+      const events = g.consumeEvents();
+      if (events.some((e) => e.type === 'chestExplosion')) {
+        exploded = true;
+        assert.ok(!events.some((e) => e.type === 'playerHurt'));
+        assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+      }
+    }
+    assert.ok(exploded);
+  }
+
+  // 4. Monster melee hit (non-special orc)
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'BespokeMelee', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    g.stats.ac = 0;
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.ORC;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.ORC].hp;
+    g.consumeEvents();
+    g.hitPlayer(mx, my);
+    const events = g.consumeEvents();
+    const atkEv = events.find((e) => e.type === 'monsterAttack' && e.hit && e.dmg > 0);
+    assert.ok(atkEv, 'Orc melee should hit player at 0 AC');
+    assert.ok(!events.some((e) => e.type === 'playerHurt'));
+    assert.equal(events.filter((e) => e.type === 'sfx' && e.name === 'hurt').length, 1);
+  }
+});
+
+test('trapdoor fall emits playerHurt after levelChange at new landing coordinates', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'TrapdoorTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 100;
+  g.stats.hpMax = 100;
+  g.iven = g.iven.map((it) => (it && it.obj === OBJ.OWWAND ? null : it));
+
+  g.currentLevel.item[g.px][g.py] = OBJ.OTRAPDOOR;
+  g.consumeEvents();
+  g.lookForObject();
+  const events = g.consumeEvents();
+
+  assert.equal(g.level, 2);
+  const lvlIdx = events.findIndex((e) => e.type === 'levelChange');
+  const hurtIdx = events.findIndex((e) => e.type === 'playerHurt');
+  assert.ok(lvlIdx >= 0, 'Expected levelChange event');
+  assert.ok(hurtIdx > lvlIdx, 'Expected playerHurt after levelChange so renderer does not clear it');
+  const hurtEv = events[hurtIdx];
+  assert.equal(hurtEv.x, g.px);
+  assert.equal(hurtEv.y, g.py);
+  assert.equal(hurtEv.dmg, 100 - g.stats.hp);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+});
+
+test('Drain Life spell routes self-cost through loseHp and Life Protection emits rescue FX', () => {
+  // 1. Drain Life (spellIdx 23) emits playerHurt + hurt sfx
+  {
+    const g = new UlarnGame();
+    g.startNewGame('b', 'DrlTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    for (let x = 14; x <= 26; x++) {
+      for (let y = 4; y <= 12; y++) {
+        lv.item[x][y] = 0;
+        lv.mon[x][y] = 0;
+        lv.hitp[x][y] = 0;
+      }
+    }
+    g.stats.level = 10;
+    g.stats.int = 25;
+    g.stats.hpMax = 40;
+    g.stats.hp = 40;
+    g.stats.spells = 10;
+    g.stats.spellMax = 10;
+    g.spellKnown[23] = true;
+
+    let cast = false;
+    for (let attempt = 0; attempt < 20 && !cast; attempt++) {
+      lv.mon[g.px + 1][g.py] = MON_ID.ZOMBIE;
+      lv.hitp[g.px + 1][g.py] = 200;
+      g.stats.hp = 40;
+      g.stats.spells = 10;
+      g.consumeEvents();
+      g.executeSpell(23, 2); // East
+      const events = g.consumeEvents();
+      const hurtEv = events.find((e) => e.type === 'playerHurt');
+      if (hurtEv) {
+        cast = true;
+        assert.equal(hurtEv.dmg, 20);
+        assert.equal(g.stats.hp, 20);
+        assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+      }
+    }
+    assert.ok(cast, 'Drain Life should succeed without fizzling within 20 attempts');
+  }
+
+  // 2. Life Protection emits aoe, floatingText, and magic sfx on lethal damage
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'LifeProtTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hpMax = 50;
+    g.stats.hp = 10;
+    g.stats.lifeProt = 1;
+    g.consumeEvents();
+    g.loseHp(25);
+    const events = g.consumeEvents();
+
+    assert.equal(g.state, 'playing');
+    assert.equal(g.stats.hp, 50);
+    assert.equal(g.stats.lifeProt, 0);
+    assert.ok(events.some((e) => e.type === 'aoe' && e.x === g.px && e.y === g.py && e.color === '#facc15'));
+    assert.ok(events.some((e) => e.type === 'floatingText' && e.text === 'LIFE SAVED!' && e.color === '#facc15'));
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'magic'));
+  }
+});
+
+test('monster melee misses, invisible whiffs, and special attacks emit lunge target coordinates', () => {
+  // 1. Monster melee miss emits monsterAttack with toX/toY
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'MissLunge', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    g.stats.ac = 200;
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.KOBOLD;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.KOBOLD].hp;
+
+    let missed = false;
+    for (let attempt = 0; attempt < 10 && !missed; attempt++) {
+      g.consumeEvents();
+      g.hitPlayer(mx, my);
+      const events = g.consumeEvents();
+      const missEv = events.find((e) => e.type === 'monsterAttack' && e.hit === false);
+      if (missEv) {
+        missed = true;
+        assert.equal(missEv.fromX, mx);
+        assert.equal(missEv.fromY, my);
+        assert.equal(missEv.toX, g.px);
+        assert.equal(missEv.toY, g.py);
+        assert.equal(missEv.dmg, 0);
+      }
+    }
+    assert.ok(missed, 'Kobold should miss player at 200 AC');
+  }
+
+  // 2. Invisible whiff emits monsterAttack with hit: false and toX/toY
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'InvisWhiff', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.timers.invis = 10;
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.KOBOLD;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.KOBOLD].hp;
+
+    let whiffed = false;
+    for (let attempt = 0; attempt < 30 && !whiffed; attempt++) {
+      g.consumeEvents();
+      g.hitPlayer(mx, my);
+      const events = g.consumeEvents();
+      const whiffEv = events.find((e) => e.type === 'monsterAttack' && e.hit === false);
+      if (whiffEv && g.log.some((m) => m.text.includes('swings wildly at empty air'))) {
+        whiffed = true;
+        assert.equal(whiffEv.fromX, mx);
+        assert.equal(whiffEv.fromY, my);
+        assert.equal(whiffEv.toX, g.px);
+        assert.equal(whiffEv.toY, g.py);
+      }
+    }
+    assert.ok(whiffed, 'Invisible whiff should trigger within 30 attempts');
+  }
+
+  // 3. Monster special attacks (damaging and non-HP) emit monsterLunge
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'SpecialLunge', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    g.stats.ac = 0;
+    g.stats.str = 12;
+
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.WHITEDRAGON;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.WHITEDRAGON].hp;
+    g.consumeEvents();
+    g.specialAttack(5, mx, my, MONSTERS[MON_ID.WHITEDRAGON]);
+    const frostEvents = g.consumeEvents();
+    const frostLunge = frostEvents.find((e) => e.type === 'monsterLunge');
+    assert.ok(frostLunge, 'Expected monsterLunge for damaging frost breath');
+    assert.equal(frostLunge.fromX, mx);
+    assert.equal(frostLunge.fromY, my);
+    assert.equal(frostLunge.toX, g.px);
+    assert.equal(frostLunge.toY, g.py);
+    assert.equal(frostLunge.att, 5);
+
+    g.currentLevel.mon[mx][my] = MON_ID.ANT;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.ANT].hp;
+    g.consumeEvents();
+    g.specialAttack(4, mx, my, MONSTERS[MON_ID.ANT]);
+    const stingEvents = g.consumeEvents();
+    const stingLunge = stingEvents.find((e) => e.type === 'monsterLunge');
+    assert.ok(stingLunge, 'Expected monsterLunge for non-HP STR sting');
+    assert.equal(stingLunge.fromX, mx);
+    assert.equal(stingLunge.fromY, my);
+    assert.equal(stingLunge.toX, g.px);
+    assert.equal(stingLunge.toY, g.py);
+    assert.equal(stingLunge.att, 4);
+    assert.equal(g.stats.str, 11);
+  }
+});
+
+test('Leprechaun and Nymph emit monsterTheft and teleport sfx without lunging', () => {
+  // 1. Leprechaun (att: 8) steals gold, vanishes, and emits monsterTheft
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'LepTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.gold = 200;
+    g.passives.noTheft = 0;
+
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.LEPRECHAUN;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.LEPRECHAUN].hp;
+
+    g.consumeEvents();
+    const done = g.specialAttack(8, mx, my, MONSTERS[MON_ID.LEPRECHAUN]);
+    const events = g.consumeEvents();
+
+    const stolen = 200 - g.stats.gold;
+    assert.equal(done, true);
+    assert.equal(g.currentLevel.mon[mx][my], 0);
+    assert.ok(stolen > 0);
+    const theftEv = events.find((e) => e.type === 'monsterTheft');
+    assert.ok(theftEv, 'Expected monsterTheft event from Leprechaun');
+    assert.equal(theftEv.fromX, mx);
+    assert.equal(theftEv.fromY, my);
+    assert.equal(theftEv.x, g.px);
+    assert.equal(theftEv.y, g.py);
+    assert.equal(theftEv.label, `-${stolen} gp`);
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'teleport'));
+    assert.ok(!events.some((e) => e.type === 'monsterLunge' || e.type === 'monsterAttack'));
+  }
+
+  // 2. Nymph (att: 14) steals unequipped item, teleports, and emits monsterTheft
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'NymphTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.passives.noTheft = 0;
+    g.iven = new Array(26).fill(null);
+    g.iven[0] = { obj: OBJ.ODAGGER, arg: 0 };
+    g.wear = -1;
+    g.wield = -1;
+    g.shield = -1;
+
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.NYMPH;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.NYMPH].hp;
+
+    g.consumeEvents();
+    const done = g.specialAttack(14, mx, my, MONSTERS[MON_ID.NYMPH]);
+    const events = g.consumeEvents();
+
+    assert.equal(done, true);
+    assert.equal(g.iven[0], null);
+    const theftEv = events.find((e) => e.type === 'monsterTheft');
+    assert.ok(theftEv, 'Expected monsterTheft event from Nymph');
+    assert.equal(theftEv.fromX, mx);
+    assert.equal(theftEv.fromY, my);
+    assert.equal(theftEv.x, g.px);
+    assert.equal(theftEv.y, g.py);
+    assert.equal(theftEv.label, 'STOLEN!');
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'teleport'));
+    assert.ok(!events.some((e) => e.type === 'monsterLunge' || e.type === 'monsterAttack'));
   }
 });

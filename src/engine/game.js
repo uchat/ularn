@@ -592,7 +592,7 @@ export class UlarnGame {
         this.lastNum = 'an electric shock';
         this.emit('electricShock', { fromX: x, fromY: y, x: this.px, y: this.py, dmg });
         this.emit('sfx', { name: 'shock' });
-        this.loseHp(dmg);
+        this.loseHp(dmg, { customFx: true });
       } else if (trap === 9) {
         this.addLog('A trap door latch drains your strength!', 'danger');
         if (this.stats.str > 3) this.stats.str--;
@@ -701,7 +701,7 @@ export class UlarnGame {
         this.lastNum = 'an arrow trap';
         this.emit('arrowTrap', { x: this.px, y: this.py, dmg });
         this.emit('sfx', { name: 'dart' });
-        this.loseHp(dmg);
+        this.loseHp(dmg, { customFx: true });
         return;
       }
 
@@ -716,7 +716,7 @@ export class UlarnGame {
         this.lastNum = 'a dart trap';
         this.emit('dartTrap', { x: this.px, y: this.py, dmg, strLost });
         this.emit('sfx', { name: 'dart' });
-        this.loseHp(dmg);
+        this.loseHp(dmg, { customFx: true });
         return;
       }
 
@@ -732,10 +732,12 @@ export class UlarnGame {
           this.handleBottomlessHazard('trapdoor', 'fell through a bottomless trapdoor straight to Hell');
           return;
         }
+        const dmg = rnd(5 + this.level);
         this.addLog('You fall through a trapdoor to the level below!', 'danger');
         this.lastNum = 'a trapdoor';
-        this.loseHp(rnd(5 + this.level));
+        this.loseHp(dmg, { customFx: true });
         if (this.state === 'playing') this.enterLevel(this.level + 1);
+        this.emitPlayerHurt(dmg);
         return;
 
       case OBJ.OPIT:
@@ -1021,15 +1023,17 @@ export class UlarnGame {
         this.handleBottomlessHazard('pit', 'fell into a bottomless pit straight to Hell');
         return;
       }
+      let fallDmg = 0;
       if (rnd(101) < 20) {
         this.addLog('You fall into a pit! A poor monster cushions your fall.', 'warn');
       } else {
-        const dmg = Math.min(this.stats.hp, rnd(this.level * 3 + 3));
-        this.addLog(`You fall into a pit and take ${dmg} damage!`, 'danger');
+        fallDmg = Math.min(this.stats.hp, rnd(this.level * 3 + 3));
+        this.addLog(`You fall into a pit and take ${fallDmg} damage!`, 'danger');
         this.lastNum = 'a pit';
-        this.loseHp(dmg);
+        this.loseHp(fallDmg, { customFx: true });
       }
       if (this.state === 'playing') this.enterLevel(this.level + 1);
+      if (fallDmg > 0) this.emitPlayerHurt(fallDmg);
     }
   }
 
@@ -1063,15 +1067,17 @@ export class UlarnGame {
 
   climbVolcanoDown() {
     if (this.level !== 0) return;
+    let fallDmg = 0;
     if (this.packWeight() > 45 + 3 * (this.stats.str + this.stats.strExtra)) {
-      const dmg = 30 + rnd(20);
-      this.addLog(`Your heavy pack makes you slip and tumble down the volcanic shaft for ${dmg} damage!`, 'danger');
+      fallDmg = 30 + rnd(20);
+      this.addLog(`Your heavy pack makes you slip and tumble down the volcanic shaft for ${fallDmg} damage!`, 'danger');
       this.lastNum = 'falling down the volcanic shaft';
-      this.loseHp(dmg);
+      this.loseHp(fallDmg, { customFx: true });
     } else {
       this.addLog('You carefully climb down the smoking volcanic shaft...', 'info');
     }
     if (this.state === 'playing') this.enterLevel(DBOTTOM + 1);
+    if (fallDmg > 0) this.emitPlayerHurt(fallDmg);
   }
 
   climbVolcanoUp() {
@@ -1293,7 +1299,7 @@ export class UlarnGame {
       const dmg = Math.min(this.stats.hp, rnd(10));
       this.addLog(`The chest explodes as you open it for ${dmg} damage!`, 'danger');
       this.lastNum = 'an exploding chest';
-      this.loseHp(dmg);
+      this.loseHp(dmg, { customFx: true });
       const trap = rnd(10);
       if (trap === 1) { this.timers.itching += rnd(1000) + 100; this.addLog('Itching powder covers your armor!', 'warn'); }
       else if (trap === 2) { this.timers.clumsiness += rnd(1600) + 200; this.addLog('You lose hand-eye coordination!', 'warn'); }
@@ -1884,7 +1890,10 @@ export class UlarnGame {
       case 23: { // drl
         const cost = Math.min(s.hp - 1, Math.floor(s.hpMax / 2));
         this.directSpell(x, cost * 2, 'Dark energy tears life from your foe!', dir);
-        s.hp -= cost;
+        if (this.state === 'playing' && cost > 0) {
+          const actualCost = Math.min(s.hp - 1, cost);
+          if (actualCost > 0) this.loseHp(actualCost);
+        }
         break;
       }
       case 24: // glo
@@ -2617,6 +2626,7 @@ export class UlarnGame {
 
     if (m < MON_ID.DEMONLORD && this.timers.invis > 0 && rnd(33) < 20) {
       this.addLog(`The ${mon.name} swings wildly at empty air!`, 'info');
+      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name });
       return;
     }
     if (m < MON_ID.DEMONLORD && m !== MON_ID.PLATINUMDRAGON && this.timers.charm > 0) {
@@ -2650,18 +2660,18 @@ export class UlarnGame {
     if (dam + bias > s.ac || rnd(Math.max(1, s.ac)) === 1) {
       const realDmg = Math.max(0, dam - s.ac);
       didHit = true;
-      this.emit('monsterAttack', { fromX: x, fromY: y, hit: true, dmg: realDmg, monName: mon.name });
+      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: true, dmg: realDmg, monName: mon.name });
       if (realDmg > 0) {
         this.addLog(`The ${mon.name} hits you for ${realDmg} damage!`, 'danger');
         this.emit('sfx', { name: 'hurt' });
         this.emit('floatingText', { x: this.px, y: this.py, text: `-${realDmg}`, color: '#ef4444' });
-        this.loseHp(realDmg);
+        this.loseHp(realDmg, { customFx: true });
       } else {
         this.addLog(`The ${mon.name} strikes your armor harmlessly.`, 'muted');
       }
     } else if (!didHit) {
       this.addLog(`The ${mon.name} misses you.`, 'muted');
-      this.emit('monsterAttack', { fromX: x, fromY: y, hit: false, dmg: 0, monName: mon.name });
+      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name });
     }
   }
 
@@ -2680,16 +2690,22 @@ export class UlarnGame {
       return false;
     }
 
+    const lunge = (strength = 1) => {
+      this.emit('monsterLunge', { fromX: x, fromY: y, toX: this.px, toY: this.py, att, monName: mon.name, strength });
+    };
+
     switch (att) {
       case 1: { // rust
         if (this.shield >= 0 && this.iven[this.shield] && this.iven[this.shield].arg > -1) {
           this.iven[this.shield].arg--;
+          lunge();
           this.addLog(`The ${mon.name} rusts your shield!`, 'warn');
           this.recalc();
         } else if (this.wear >= 0 && this.iven[this.wear]) {
           const arm = this.iven[this.wear];
           if (RUST_ARMOR[arm.obj] !== undefined && arm.arg > RUST_ARMOR[arm.obj]) {
             arm.arg--;
+            lunge();
             this.addLog(`The ${mon.name} rusts your ${OBJECT_NAMES[arm.obj]}!`, 'warn');
             this.recalc();
           }
@@ -2698,6 +2714,7 @@ export class UlarnGame {
       }
       case 2: // light fire
       case 3: { // dragon fire
+        lunge(this.timers.fireResist > 0 ? 0.65 : 1);
         if (this.timers.fireResist > 0) {
           this.addLog(`The ${mon.name}'s flames don't faze you!`, 'info');
           return false;
@@ -2708,21 +2725,28 @@ export class UlarnGame {
         return false;
       }
       case 4: // sting strength
-        if (s.str > 3) { s.str--; this.addLog(`The ${mon.name} stings you — you feel weaker!`, 'warn'); }
+        if (s.str > 3) {
+          s.str--;
+          lunge();
+          this.addLog(`The ${mon.name} stings you — you feel weaker!`, 'warn');
+        }
         return false;
       case 5: { // cold breath
+        lunge();
         const dmg = Math.max(0, rnd(15) + 18 - s.ac);
         this.addLog(`The ${mon.name} blasts you with frost for ${dmg} damage!`, 'danger');
         if (dmg > 0) this.loseHp(dmg);
         return false;
       }
       case 6: // level drain
+        lunge();
         this.addLog(`The ${mon.name} drains your life energy!`, 'danger');
         this.loseLevel();
         if (m === MON_ID.DEMONPRINCE) { s.spellMax = Math.max(0, s.spellMax - 1); s.spells = Math.min(s.spells, s.spellMax); }
         if (m === MON_ID.LUCIFER) { this.loseLevel(); s.spellMax = Math.max(0, s.spellMax - 2); }
         return false;
       case 7: { // water gusher
+        lunge();
         const dmg = Math.max(0, rnd(15) + 25 - s.ac);
         this.addLog(`The ${mon.name} hits you with a pressurized water gusher (${dmg} dmg)!`, 'danger');
         if (dmg > 0) this.loseHp(dmg);
@@ -2730,11 +2754,20 @@ export class UlarnGame {
       }
       case 8: { // leprechaun steal gold
         if (this.passives.noTheft > 0) return false;
+        let stolen = 0;
         if (s.gold > 0) {
-          const stolen = s.gold > 32767 ? (s.gold >> 1) : rnd(1 + (s.gold >> 1));
+          stolen = s.gold > 32767 ? (s.gold >> 1) : rnd(1 + (s.gold >> 1));
           s.gold = Math.max(0, s.gold - stolen);
           this.addLog(`The ${mon.name} snatches ${stolen} gold and vanishes!`, 'warn');
         }
+        this.emit('monsterTheft', {
+          fromX: x,
+          fromY: y,
+          x: this.px,
+          y: this.py,
+          label: stolen > 0 ? `-${stolen} gp` : '',
+        });
+        this.emit('sfx', { name: 'teleport' });
         lv.mon[x][y] = 0; lv.hitp[x][y] = 0;
         return true;
       }
@@ -2744,6 +2777,7 @@ export class UlarnGame {
           const it = this.iven[idx];
           if (it && it.arg > 0 && it.obj !== OBJ.OSCROLL && it.obj !== OBJ.OPOTION) {
             it.arg = Math.max(0, it.arg - 3);
+            lunge();
             this.addLog(`The ${mon.name} disenchants your ${OBJECT_NAMES[it.obj]}!`, 'warn');
             this.recalc();
             return false;
@@ -2752,12 +2786,14 @@ export class UlarnGame {
         return false;
       }
       case 10: { // barbed tail
+        lunge();
         const dmg = Math.max(0, rnd(25) - s.ac);
         this.addLog(`The ${mon.name} whips you with its barbed tail (${dmg} dmg)!`, 'danger');
         if (dmg > 0) this.loseHp(dmg);
         return false;
       }
       case 11: // confuse
+        lunge();
         this.timers.confuse += 10 + rnd(10);
         this.addLog(`The ${mon.name}'s gaze confuses you!`, 'warn');
         return false;
@@ -2766,6 +2802,7 @@ export class UlarnGame {
         return this.specialAttack(picks[rund(picks.length)], x, y, mon);
       }
       case 13: { // psionics
+        lunge();
         const dmg = Math.max(0, rnd(15) + 30 - s.ac);
         this.addLog(`The ${mon.name} batters your mind with psionics (${dmg} dmg)!`, 'danger');
         if (dmg > 0) this.loseHp(dmg);
@@ -2785,6 +2822,14 @@ export class UlarnGame {
           this.iven[pick] = null;
           this.recalc();
           this.addLog(`The ${mon.name} steals ${this.itemLabel(it.obj, it.arg)} and teleports away!`, 'warn');
+          this.emit('monsterTheft', {
+            fromX: x,
+            fromY: y,
+            x: this.px,
+            y: this.py,
+            label: 'STOLEN!',
+          });
+          this.emit('sfx', { name: 'teleport' });
           this.teleportMonster(x, y);
           return true;
         }
@@ -2792,6 +2837,7 @@ export class UlarnGame {
       }
       case 15:
       case 16: {
+        lunge();
         const dmg = Math.max(0, (att === 15 ? rnd(10) + 5 : rnd(15) + 10) - s.ac);
         this.addLog(`The ${mon.name} bites you for ${dmg} damage!`, 'danger');
         if (dmg > 0) this.loseHp(dmg);
@@ -2852,14 +2898,23 @@ export class UlarnGame {
     }
   }
 
-  loseHp(dmg) {
+  emitPlayerHurt(dmg) {
+    if (dmg <= 0) return;
+    this.emit('playerHurt', { x: this.px, y: this.py, dmg });
+    this.emit('sfx', { name: 'hurt' });
+  }
+
+  loseHp(dmg, { customFx = false } = {}) {
     if (dmg <= 0) return;
     this.stats.hp -= dmg;
+    if (!customFx) this.emitPlayerHurt(dmg);
     if (this.stats.hp <= 0) {
       if (this.stats.lifeProt > 0) {
         this.stats.lifeProt--;
         this.stats.hp = this.stats.hpMax;
         this.addLog('Your Life Protection saves you from certain death!', 'magic');
+        this.emit('aoe', { x: this.px, y: this.py, color: '#facc15' });
+        this.emit('floatingText', { x: this.px, y: this.py, text: 'LIFE SAVED!', color: '#facc15' });
         this.emit('sfx', { name: 'magic' });
         return;
       }
