@@ -131,11 +131,92 @@ function drawHeadgear(ctx, helmet, headY, isBack, classDef) {
       ctx.fill();
       break;
     case 'bandana':
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(-7, headY - 5, 14, 3);
+      // Shaggy 80s dark hair (back mullet in Back view, crown + left side hair in Front view)
+      ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.0, 7.4, Math.PI * 0.9, Math.PI * 2.1);
+        ctx.lineTo(7.4, headY + 5.2);
+        ctx.lineTo(4.4, headY + 6.8);
+        ctx.lineTo(2.0, headY + 5.4);
+        ctx.lineTo(-0.4, headY + 7.2);
+        ctx.lineTo(-3.2, headY + 5.5);
+        ctx.lineTo(-6.2, headY + 6.6);
+        ctx.lineTo(-7.6, headY + 4.4);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.2, 7.4, Math.PI * 0.92, Math.PI * 1.96);
+        ctx.lineTo(6.8, headY - 4.0);
+        ctx.lineTo(-3.6, headY - 3.8);
+        ctx.lineTo(-4.2, headY + 2.4);
+        ctx.lineTo(-5.8, headY + 6.2);
+        ctx.lineTo(-7.8, headY + 4.2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Tousled crown tufts (visible from both Front and Back)
       ctx.beginPath();
-      ctx.moveTo(-7, headY - 4); ctx.lineTo(-13, headY - 1); ctx.lineTo(-11, headY - 6);
+      ctx.moveTo(-4.5, headY - 7.0);
+      ctx.lineTo(-2.5, headY - 9.8);
+      ctx.lineTo(-0.4, headY - 8.2);
+      ctx.lineTo(1.8, headY - 10.0);
+      ctx.lineTo(3.6, headY - 7.8);
+      ctx.lineTo(5.6, headY - 8.6);
+      ctx.lineTo(5.4, headY - 6.0);
+      ctx.closePath();
       ctx.fill();
+
+      // Red headband wrap
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-7.4, headY - 5.2, 14.8, 2.8);
+
+      if (isBack) {
+        // Centered back knot + twin hanging bandana tails
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.moveTo(-0.4, headY - 3.4);
+        ctx.lineTo(-4.4, headY + 1.6);
+        ctx.lineTo(-2.2, headY + 2.0);
+        ctx.lineTo(0.4, headY - 2.8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(0.4, headY - 3.4);
+        ctx.lineTo(4.4, headY + 1.4);
+        ctx.lineTo(2.2, headY + 1.9);
+        ctx.lineTo(-0.4, headY - 2.8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, headY - 3.8, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Back-left knot + twin fluttering bandana tails
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 3.6);
+        ctx.lineTo(-13.8, headY - 0.6);
+        ctx.lineTo(-12.2, headY - 3.2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 4.2);
+        ctx.lineTo(-14.6, headY - 4.6);
+        ctx.lineTo(-12.8, headY - 6.6);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(-7.4, headY - 3.8, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
       break;
     case 'circlet':
       ctx.fillStyle = classDef.hair;
@@ -301,7 +382,11 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.scale(1.1, 0.86);
   }
 
-  const armCol = armorColors(wearObj, classDef);
+  const isRambo = Boolean(classDef.rambo || classDef.helmet === 'bandana');
+  const isShirtless = isRambo && !wearObj;
+  const armCol = isShirtless
+    ? { body: classDef.skin, trim: null }
+    : armorColors(wearObj, classDef);
 
   const drawCape = () => {
     const sway = Math.sin(walkPhase) * 3.5 * walkAmt + Math.sin(time * 2.5) * 1.2;
@@ -315,7 +400,7 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.fill();
   };
 
-  if (!isBack) drawCape();
+  if (!isBack && !isRambo) drawCape();
 
   const drawLeg = (hipX, swingX, liftY, shade) => {
     ctx.strokeStyle = shade;
@@ -332,8 +417,8 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.fill();
   };
 
-  drawLeg(-3.2, -stride, rightLift, '#1e293b');
-  drawLeg(3.2, stride, leftLift, '#334155');
+  drawLeg(-3.2, -stride, rightLift, isRambo ? '#36452b' : '#1e293b');
+  drawLeg(3.2, stride, leftLift, isRambo ? '#4a5d3b' : '#334155');
 
   ctx.fillStyle = armCol.body;
   ctx.strokeStyle = '#0f172a';
@@ -343,12 +428,52 @@ export function drawHero(ctx, sx, sy, opts) {
   ctx.fill();
   ctx.stroke();
 
+  if (isShirtless) {
+    // Olive fatigues waistband beneath the belt
+    ctx.fillStyle = '#36452b';
+    ctx.beginPath();
+    ctx.roundRect(-7.4, -12 + bodyY, 14.8, 2.2, 1.5);
+    ctx.fill();
+
+    // Diagonal ammo bandolier across bare chest / back
+    const sx0 = isBack ? 6.4 : -6.4;
+    const sy0 = -25.0 + bodyY;
+    const sx1 = isBack ? -6.8 : 6.8;
+    const sy1 = -14.0 + bodyY;
+    ctx.save();
+    ctx.strokeStyle = '#292524';
+    ctx.lineWidth = 3.0;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.moveTo(sx0, sy0);
+    ctx.lineTo(sx1, sy1);
+    ctx.stroke();
+
+    const nx = isBack ? 0.64 : -0.64;
+    const ny = 0.77;
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (const t of [0.2, 0.42, 0.64, 0.85]) {
+      const bx = sx0 + (sx1 - sx0) * t;
+      const by = sy0 + (sy1 - sy0) * t;
+      ctx.moveTo(bx - nx * 1.2, by - ny * 1.2);
+      ctx.lineTo(bx + nx * 1.2, by + ny * 1.2);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.fillStyle = '#451a03';
   ctx.fillRect(-8, -14 + bodyY, 16, 3);
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
-  ctx.fillStyle = armCol.trim;
-  ctx.fillRect(-6, -25 + bodyY, 12, 2.5);
+  if (!isBack) {
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
+  }
+  if (armCol.trim) {
+    ctx.fillStyle = armCol.trim;
+    ctx.fillRect(-6, -25 + bodyY, 12, 2.5);
+  }
 
   const offSwing = stride * 0.85;
   ctx.strokeStyle = armCol.body;
@@ -640,7 +765,7 @@ export function drawHero(ctx, sx, sy, opts) {
   }
 
   drawHeadgear(ctx, classDef.helmet, headY, isBack, classDef);
-  if (isBack) drawCape();
+  if (isBack && !isRambo) drawCape();
 
   if (attackAmt > 0.05 && attackAmt < 0.95) {
     ctx.strokeStyle = `rgba(254, 240, 138, ${(Math.sin(attackAmt * Math.PI) * 0.85).toFixed(2)})`;
