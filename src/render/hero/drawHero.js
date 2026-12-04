@@ -30,11 +30,69 @@ function drawHeadgear(ctx, helmet, headY, isBack, classDef) {
       ctx.fillRect(-1, headY - 13, 2.5, 2.5);
       break;
     case 'horns':
+      // Pointed ogre ears (both sides in Back view, left side in 3/4 Front view)
+      ctx.fillStyle = classDef.skin;
+      ctx.beginPath();
+      ctx.moveTo(-6.4, headY - 1.4);
+      ctx.lineTo(-10.2, headY - 2.4);
+      ctx.lineTo(-7.2, headY + 1.6);
+      ctx.closePath();
+      if (isBack) {
+        ctx.moveTo(6.4, headY - 1.4);
+        ctx.lineTo(10.2, headY - 2.4);
+        ctx.lineTo(7.2, headY + 1.6);
+        ctx.closePath();
+      }
+      ctx.fill();
+
+      // Shaggy dark hair (full coarse mane in Back view, rough back-crown tuft in Front view)
+      ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        ctx.beginPath();
+        ctx.arc(0, headY - 0.8, 7.2, Math.PI * 0.88, Math.PI * 2.12);
+        ctx.lineTo(6.6, headY + 4.4);
+        ctx.lineTo(3.5, headY + 5.8);
+        ctx.lineTo(0.8, headY + 4.5);
+        ctx.lineTo(-1.8, headY + 6.0);
+        ctx.lineTo(-4.8, headY + 4.6);
+        ctx.lineTo(-6.8, headY + 3.4);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.0, 7.2, Math.PI * 0.96, Math.PI * 1.65);
+        ctx.lineTo(-1.2, headY - 4.8);
+        ctx.lineTo(-5.8, headY - 3.6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Compact curved ivory horns (Front & Back)
       ctx.fillStyle = '#fef3c7';
       ctx.beginPath();
-      ctx.moveTo(-5, headY - 5); ctx.lineTo(-10, headY - 11); ctx.lineTo(-2, headY - 6);
-      ctx.moveTo(5, headY - 5); ctx.lineTo(10, headY - 11); ctx.lineTo(2, headY - 6);
+      ctx.moveTo(-5.2, headY - 4.6);
+      ctx.quadraticCurveTo(-8.0, headY - 6.2, -7.2, headY - 10.0);
+      ctx.quadraticCurveTo(-5.4, headY - 8.2, -2.6, headY - 6.4);
+      ctx.closePath();
+      ctx.moveTo(5.2, headY - 4.6);
+      ctx.quadraticCurveTo(8.0, headY - 6.2, 7.2, headY - 10.0);
+      ctx.quadraticCurveTo(5.4, headY - 8.2, 2.6, headY - 6.4);
+      ctx.closePath();
       ctx.fill();
+
+      if (!isBack) {
+        // Heavy scowling brow ridge over the eyes
+        ctx.fillStyle = '#4d6b35';
+        ctx.beginPath();
+        ctx.moveTo(0.4, headY - 3.3);
+        ctx.lineTo(3.9, headY - 2.3);
+        ctx.lineTo(6.9, headY - 3.1);
+        ctx.lineTo(6.8, headY - 1.5);
+        ctx.lineTo(3.9, headY - 1.0);
+        ctx.lineTo(0.6, headY - 1.7);
+        ctx.closePath();
+        ctx.fill();
+      }
       break;
     case 'dwarfhelm':
       if (isBack) {
@@ -378,15 +436,21 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.rotate(lean);
   }
 
+  const isOgre = classDef.helmet === 'horns';
   if (classDef.helmet === 'dwarfhelm') {
     ctx.scale(1.1, 0.86);
+  } else if (isOgre) {
+    ctx.scale(1.18, 1.12);
   }
 
   const isRambo = Boolean(classDef.rambo || classDef.helmet === 'bandana');
   const isShirtless = isRambo && !wearObj;
+  const isBareOgre = isOgre && !wearObj;
   const armCol = isShirtless
     ? { body: classDef.skin, trim: null }
     : armorColors(wearObj, classDef);
+  const armStroke = isBareOgre ? classDef.skin : armCol.body;
+  const armWidth = isBareOgre ? 4.4 : 3.8;
 
   const drawCape = () => {
     const sway = Math.sin(walkPhase) * 3.5 * walkAmt + Math.sin(time * 2.5) * 1.2;
@@ -394,10 +458,24 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.beginPath();
     ctx.moveTo(-6, -24 + bodyY);
     ctx.lineTo(6, -24 + bodyY);
-    ctx.lineTo(9 - sway * 0.5, -5 + bodyY);
-    ctx.lineTo(-10 - sway, -4 + bodyY);
+    if (isOgre) {
+      ctx.lineTo(9.5 - sway * 0.5, -7 + bodyY);
+      ctx.lineTo(6.2 - sway * 0.6, -9.5 + bodyY);
+      ctx.lineTo(3.5 - sway * 0.7, -5.5 + bodyY);
+      ctx.lineTo(0 - sway * 0.75, -8.5 + bodyY);
+      ctx.lineTo(-3.8 - sway * 0.85, -4.8 + bodyY);
+      ctx.lineTo(-6.8 - sway * 0.9, -8.0 + bodyY);
+      ctx.lineTo(-10.5 - sway, -5.5 + bodyY);
+    } else {
+      ctx.lineTo(9 - sway * 0.5, -5 + bodyY);
+      ctx.lineTo(-10 - sway, -4 + bodyY);
+    }
     ctx.closePath();
     ctx.fill();
+    if (isBack && isOgre) {
+      ctx.fillStyle = '#b08968';
+      ctx.fillRect(-6.4, -24.5 + bodyY, 12.8, 2.6);
+    }
   };
 
   if (!isBack && !isRambo) drawCape();
@@ -464,20 +542,49 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.restore();
   }
 
+  if (isBareOgre && !isBack) {
+    // Bare green upper-right shoulder matching the diagonal pelt cut
+    ctx.fillStyle = classDef.skin;
+    ctx.beginPath();
+    ctx.moveTo(-2.8, -25.4 + bodyY);
+    ctx.lineTo(4.2, -25.4 + bodyY);
+    ctx.quadraticCurveTo(7.4, -25.4 + bodyY, 7.4, -22.2 + bodyY);
+    ctx.lineTo(7.4, -18.8 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Shaggy tan fur trim overlapping the diagonal pelt neckline and wrapping under the right arm
+    ctx.fillStyle = '#b08968';
+    ctx.beginPath();
+    ctx.moveTo(-7.4, -22.6 + bodyY);
+    ctx.quadraticCurveTo(-7.4, -25.4 + bodyY, -4.2, -25.4 + bodyY);
+    ctx.lineTo(-2.4, -25.4 + bodyY);
+    ctx.lineTo(7.4, -18.8 + bodyY);
+    ctx.lineTo(7.4, -16.4 + bodyY);
+    ctx.lineTo(4.6, -18.0 + bodyY);
+    ctx.lineTo(2.4, -17.6 + bodyY);
+    ctx.lineTo(-0.4, -20.2 + bodyY);
+    ctx.lineTo(-3.2, -20.0 + bodyY);
+    ctx.lineTo(-5.4, -22.0 + bodyY);
+    ctx.lineTo(-7.4, -21.2 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   ctx.fillStyle = '#451a03';
   ctx.fillRect(-8, -14 + bodyY, 16, 3);
   if (!isBack) {
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = isBareOgre ? '#d6d3d1' : '#facc15';
     ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
   }
-  if (armCol.trim) {
+  if (armCol.trim && !isBareOgre) {
     ctx.fillStyle = armCol.trim;
     ctx.fillRect(-6, -25 + bodyY, 12, 2.5);
   }
 
   const offSwing = stride * 0.85;
-  ctx.strokeStyle = armCol.body;
-  ctx.lineWidth = 3.8;
+  ctx.strokeStyle = armStroke;
+  ctx.lineWidth = armWidth;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(-7, -23 + bodyY);
@@ -498,8 +605,8 @@ export function drawHero(ctx, sx, sy, opts) {
   ctx.save();
   ctx.translate(7, -22 + bodyY);
   ctx.rotate(armAngle);
-  ctx.strokeStyle = armCol.body;
-  ctx.lineWidth = 3.8;
+  ctx.strokeStyle = armStroke;
+  ctx.lineWidth = armWidth;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(0, 0);
