@@ -1,5 +1,5 @@
-import { drawIsoDiamond, drawIsoBox, drawBuildingSign } from '../primitives.js';
-import { OBJ, ARMOR_IDS, GEM_IDS } from '../../engine/constants.js';
+import { drawIsoDiamond, drawIsoBox, drawBuildingSign, drawPolygon } from '../primitives.js';
+import { OBJ, ARMOR_IDS, WEAPON_IDS, GEM_IDS } from '../../engine/constants.js';
 
 export function drawGold(ctx, cx, cy, time) {
   const bob = Math.sin(time * 4 + cx) * 1.2;
@@ -293,6 +293,47 @@ export function drawOrb(ctx, cx, cy, obj, time) {
   ctx.restore();
 }
 
+function drawRelicMedallion(ctx, cx, cy, bob) {
+  const py = cy - 6 + bob;
+  ctx.save();
+
+  // Thin gold chain loop
+  ctx.strokeStyle = '#d97706';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 1.2, py - 5.2);
+  ctx.bezierCurveTo(cx - 5.0, py - 10.2, cx - 3.4, py - 14.2, cx, py - 14.2);
+  ctx.bezierCurveTo(cx + 3.4, py - 14.2, cx + 5.0, py - 10.2, cx + 1.2, py - 5.2);
+  ctx.stroke();
+
+  // Connector bail at top of pendant
+  ctx.fillStyle = '#facc15';
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(cx, py - 5.8, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Octagonal antique-gold medallion body
+  const pts = [
+    [cx - 2.2, py - 5.6],
+    [cx + 2.2, py - 5.6],
+    [cx + 5.4, py - 2.4],
+    [cx + 5.4, py + 2.4],
+    [cx + 2.2, py + 5.6],
+    [cx - 2.2, py + 5.6],
+    [cx - 5.4, py + 2.4],
+    [cx - 5.4, py - 2.4],
+  ];
+  drawPolygon(ctx, pts, '#eab308', '#78350f', 1.1);
+
+  // Muted teal flat diamond inset
+  // drawIsoDiamond(ctx, cx, py, 2.8, 3.4, '#0d9488', '#78350f', 0.8);
+
+  ctx.restore();
+}
+
 export function drawFallbackItem(ctx, cx, cy, obj, time) {
   const bob = Math.sin(time * 3.5 + obj) * 2;
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
@@ -314,7 +355,7 @@ export function drawFallbackItem(ctx, cx, cy, obj, time) {
     ctx.beginPath();
     ctx.arc(cx, cy - 7 + bob, 5.5, 0, Math.PI * 2);
     ctx.stroke();
-  } else {
+  } else if (WEAPON_IDS.has(obj)) {
     ctx.save();
     ctx.translate(cx, cy - 9 + bob);
     ctx.rotate(-0.6);
@@ -323,5 +364,7 @@ export function drawFallbackItem(ctx, cx, cy, obj, time) {
     ctx.fillStyle = '#b45309';
     ctx.fillRect(-5, 2, 10, 3);
     ctx.restore();
+  } else {
+    drawRelicMedallion(ctx, cx, cy, bob);
   }
 }
