@@ -1982,9 +1982,18 @@ export class UlarnGame {
         else if (rnd(100) > 15) this.addLog('Nothing seems to happen.', 'muted');
         else {
           const dmg = rnd(40) + 30;
+          const [dx, dy] = DIR_OFF[dir] || DIR_OFF[this.facing] || [1, 0];
+          const fx = Math.max(0, Math.min(MAXX - 1, this.px + dx));
+          const fy = Math.max(0, Math.min(MAXY - 1, this.py + dy));
           this.addLog(`The summoned demon turns on you for ${dmg} damage and vanishes!`, 'danger');
           this.lastNum = 'a treacherous summoned demon';
-          this.loseHp(dmg);
+          this.emit('monsterBreath', {
+            fromX: fx, fromY: fy, toX: this.px, toY: this.py,
+            element: 'fire', heavy: true, dmg, resisted: false,
+            noLunge: true, monName: 'summoned demon',
+          });
+          this.emit('sfx', { name: 'fire' });
+          this.loseHp(dmg, { customFx: true });
         }
         break;
       case 36: // wtw
@@ -2740,6 +2749,8 @@ export class UlarnGame {
           this.iven[this.shield].arg--;
           lunge();
           this.addLog(`The ${mon.name} rusts your shield!`, 'warn');
+          this.emit('playerDebuff', { x: this.px, y: this.py, color: '#d97706', label: 'RUSTED!', style: 'rust' });
+          this.emit('sfx', { name: 'rust' });
           this.recalc();
         } else if (this.wear >= 0 && this.iven[this.wear]) {
           const arm = this.iven[this.wear];
@@ -2747,6 +2758,8 @@ export class UlarnGame {
             arm.arg--;
             lunge();
             this.addLog(`The ${mon.name} rusts your ${OBJECT_NAMES[arm.obj]}!`, 'warn');
+            this.emit('playerDebuff', { x: this.px, y: this.py, color: '#d97706', label: 'RUSTED!', style: 'rust' });
+            this.emit('sfx', { name: 'rust' });
             this.recalc();
           }
         }

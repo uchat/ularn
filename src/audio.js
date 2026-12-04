@@ -169,6 +169,10 @@ class SoundEngine {
         this.tone(660, 0.20, 'sine', 0.055, 240, 0.06);
         this.tone(420, 0.20, 'triangle', 0.04, 150, 0.14);
         break;
+      case 'rust':
+        this.noise(0.22, 1800, 700, 0.08, 0, 2.0);
+        this.tone(310, 0.14, 'sawtooth', 0.045, 145, 0.02);
+        break;
       case 'dart':
         this.tone(920, 0.08, 'sawtooth', 0.07, 240);
         this.tone(170, 0.11, 'triangle', 0.08, 70, 0.05);

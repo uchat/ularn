@@ -1371,3 +1371,72 @@ test('disenchant emits monsterPsionics disenchant variant and disenchant sfx wit
   assert.equal(beats[1].events[0].type, 'monsterPsionics');
   assert.equal(beats[1].events[0].variant, 'disenchant');
 });
+
+test('summoned demon backfire emits heavy fire monsterBreath and fire sfx without lunge or duplicate hurt', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'DemonTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.level = 15;
+  g.stats.int = 25;
+
+  let triggered = false;
+  for (let attempt = 0; attempt < 500 && !triggered; attempt++) {
+    g.stats.hp = 200;
+    g.stats.hpMax = 200;
+    g.stats.spells = 50;
+    g.lastNum = '';
+    g.consumeEvents();
+    g.executeSpell(35, 2); // East
+    if (g.lastNum === 'a treacherous summoned demon') {
+      triggered = true;
+      const events = g.consumeEvents();
+      const dmg = 200 - g.stats.hp;
+      assert.ok(dmg >= 31 && dmg <= 70, `Expected backfire damage in 31..70, got ${dmg}`);
+      const breathEv = events.find((e) => e.type === 'monsterBreath');
+      assert.ok(breathEv, 'Expected monsterBreath event on demon backfire');
+      assert.equal(breathEv.fromX, g.px + 1);
+      assert.equal(breathEv.fromY, g.py);
+      assert.equal(breathEv.toX, g.px);
+      assert.equal(breathEv.toY, g.py);
+      assert.equal(breathEv.element, 'fire');
+      assert.equal(breathEv.heavy, true);
+      assert.equal(breathEv.resisted, false);
+      assert.equal(breathEv.noLunge, true);
+      assert.equal(breathEv.dmg, dmg);
+      assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'fire'));
+      assert.ok(!events.some((e) => e.type === 'playerHurt'));
+      assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+    }
+  }
+  assert.ok(triggered, 'Summoned demon backfire should trigger within 500 attempts');
+});
+
+test('rust attack decrements shield arg and emits monsterLunge, rust playerDebuff, and rust sfx without losing HP', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'RustTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 100;
+  g.stats.hpMax = 100;
+  g.iven[0] = { obj: OBJ.OSHIELD, arg: 2 };
+  g.shield = 0;
+
+  const mx = g.px + 1;
+  const my = g.py;
+  g.currentLevel.mon[mx][my] = MON_ID.RUSTMONSTER;
+  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.RUSTMONSTER].hp;
+
+  g.consumeEvents();
+  g.specialAttack(1, mx, my, MONSTERS[MON_ID.RUSTMONSTER]);
+  const events = g.consumeEvents();
+
+  assert.equal(g.iven[0].arg, 1);
+  assert.equal(g.stats.hp, 100);
+  assert.ok(events.some((e) => e.type === 'monsterLunge' && e.att === 1));
+  const debuffEv = events.find((e) => e.type === 'playerDebuff');
+  assert.ok(debuffEv, 'Expected playerDebuff event from Rust attack');
+  assert.equal(debuffEv.style, 'rust');
+  assert.equal(debuffEv.label, 'RUSTED!');
+  assert.equal(debuffEv.color, '#d97706');
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'rust'));
+  assert.ok(!events.some((e) => e.type === 'playerHurt'));
+});

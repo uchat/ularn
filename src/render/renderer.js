@@ -248,7 +248,9 @@ export class IsoRenderer {
       } else if (ev.type === 'monsterBreath') {
         const toX = ev.toX ?? game.px;
         const toY = ev.toY ?? game.py;
-        this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.25);
+        if (!ev.noLunge) {
+          this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.25);
+        }
         if (!ev.resisted && ev.dmg > 0) {
           this.playerAnim.hurtFlash = ev.element === 'fire' ? 0.28 : 0.24;
           this.playerAnim.hurtFlashColor = ev.element === 'water'
@@ -293,7 +295,11 @@ export class IsoRenderer {
         this.playerAnim.hurtFlashColor = '#ffffff';
         this.shakeAmt = Math.max(this.shakeAmt, 4);
         const col = ev.color || '#a855f7';
-        this.spawnSparks(ev.x, ev.y, col, 7);
+        if (ev.style === 'rust') {
+          this.spawnRustFlakes(ev.x, ev.y);
+        } else {
+          this.spawnSparks(ev.x, ev.y, col, 7);
+        }
         if (ev.label) {
           const iso = gridToIso(ev.x, ev.y);
           this.pushFloatingText(iso.x + (Math.random() - 0.5) * 14, iso.y - 38, ev.label, col, 1.15);
@@ -528,6 +534,26 @@ export class IsoRenderer {
         color,
         life: 0.35 + Math.random() * 0.25,
         maxLife: 0.6,
+      });
+    }
+  }
+
+  spawnRustFlakes(gx, gy) {
+    const iso = gridToIso(gx, gy);
+    const cols = ['#b45309', '#c2410c', '#92400e', '#d97706'];
+    for (let i = 0; i < 9; i++) {
+      const life = 0.42 + Math.random() * 0.24;
+      this.particles.push({
+        wx: iso.x + (Math.random() - 0.5) * 16,
+        wy: iso.y - 16 - Math.random() * 12,
+        vx: (Math.random() - 0.5) * 34,
+        vy: -14 - Math.random() * 18,
+        gravity: 165,
+        drag: 0.8,
+        size: 2.3 + Math.random() * 1.4,
+        color: cols[i % cols.length],
+        life,
+        maxLife: life,
       });
     }
   }

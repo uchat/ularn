@@ -48,6 +48,7 @@ const QUICK_PRESETS = [
   { label: 'Theft (Nymph)', monId: MON_ID.NYMPH },
   { label: 'STR Sting', monId: MON_ID.ANT },
   { label: 'Level Drain', monId: MON_ID.WRAITH },
+  { label: 'Rust', monId: MON_ID.RUSTMONSTER },
 ];
 
 let fxDialog = null;
@@ -508,6 +509,17 @@ function ensureFxDialog() {
       });
       sandboxGame.loseHp(18);
       flushSandboxEvents('Reflected Missile', eventBar);
+    }),
+    makeBtn('Demon Backfire', () => {
+      const { mx, my } = prepareStage({ monId: 0 });
+      sandboxGame.emit('monsterBreath', {
+        fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y,
+        element: 'fire', heavy: true, dmg: 48, resisted: false,
+        noLunge: true, monName: 'summoned demon',
+      });
+      sandboxGame.emit('sfx', { name: 'fire' });
+      sandboxGame.loseHp(48, { customFx: true });
+      flushSandboxEvents('Demon Backfire', eventBar);
     }),
     makeBtn('Life Protection', () => {
       prepareStage({ monId: selectedMonId });
