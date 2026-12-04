@@ -78,10 +78,60 @@ export function drawBook(ctx, cx, cy, time) {
 }
 
 export function drawCookie(ctx, cx, cy) {
-  ctx.fillStyle = '#d97706';
-  ctx.beginPath(); ctx.arc(cx, cy - 3, 6, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#78350f';
-  ctx.fillRect(cx - 2, cy - 5, 2, 2); ctx.fillRect(cx + 2, cy - 2, 2, 2);
+  const ky = cy - 4.5;
+  ctx.save();
+
+  // Soft ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 7.5, 3.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Peeking white fortune paper slip to the lower-right
+  ctx.save();
+  ctx.translate(cx + 5.5, ky + 2.2);
+  ctx.rotate(0.28);
+  ctx.fillStyle = '#f8fafc';
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 0.8;
+  ctx.fillRect(-3.2, -1.4, 7.2, 2.8);
+  ctx.strokeRect(-3.2, -1.4, 7.2, 2.8);
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(-0.5, -0.3, 3.4, 0.7);
+  ctx.restore();
+
+  // Folded crescent fortune cookie dome + tucked lobes
+  ctx.beginPath();
+  ctx.moveTo(cx - 6.8, ky + 2.0);
+  ctx.quadraticCurveTo(cx - 6.6, ky - 5.2, cx, ky - 6.0);
+  ctx.quadraticCurveTo(cx + 6.6, ky - 5.2, cx + 6.8, ky + 2.0);
+  ctx.quadraticCurveTo(cx + 4.4, ky + 4.2, cx, ky - 0.4);
+  ctx.quadraticCurveTo(cx - 4.4, ky + 4.2, cx - 6.8, ky + 2.0);
+  ctx.closePath();
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.fill();
+  ctx.strokeStyle = '#92400e';
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+
+  // Warm upper dome highlight & toasted center fold crease
+  // ctx.strokeStyle = '#fbbf24';
+  // ctx.lineWidth = 1.6;
+  // ctx.lineCap = 'round';
+  // ctx.beginPath();
+  // ctx.moveTo(cx - 4.2, ky - 1.8);
+  // ctx.quadraticCurveTo(cx, ky - 4.8, cx + 4.2, ky - 1.8);
+  // ctx.stroke();
+
+  // ctx.strokeStyle = '#92400e';
+  // ctx.lineWidth = 1.3;
+  // ctx.beginPath();
+  // ctx.moveTo(cx - 2.2, ky + 0.6);
+  // ctx.quadraticCurveTo(cx, ky - 1.0, cx + 2.2, ky + 0.6);
+  // ctx.stroke();
+
+  ctx.restore();
 }
 
 export function drawLarnEye(ctx, cx, cy, time) {
