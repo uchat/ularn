@@ -1,4 +1,4 @@
-// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress
+// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic
 
 export function drawOrbOrVortex(ctx, { mon, col, time }) {
   const floatY = -18 + Math.sin(time * 4.5 + mon.id) * 4;
@@ -293,4 +293,86 @@ export function drawDisenchantress(ctx, { col, bob, stride, time }) {
     ctx.lineTo(sx + 1.3, sy - 1.4);
     ctx.stroke();
   }
+}
+
+export function drawMimic(ctx, { col, walkPhase, walkAmt, time }) {
+  const hop = Math.abs(Math.sin(walkPhase)) * 3.5 * walkAmt;
+  const chomp = 0.5 + 0.5 * Math.sin(time * 4.4);
+  const openAngle = -(0.26 + chomp * 0.22);
+  const hingeX = -11;
+  const hingeY = -11 - hop;
+  const w = 22;
+
+  // 1. Dark gaping maw wedge behind rim & lid
+  // const lidTipX = hingeX + Math.cos(openAngle) * w;
+  // const lidTipY = hingeY + Math.sin(openAngle) * w;
+  // ctx.fillStyle = '#2a0a10';
+  // ctx.beginPath();
+  // ctx.moveTo(hingeX, hingeY);
+  // ctx.lineTo(hingeX + w, hingeY);
+  // ctx.lineTo(lidTipX, lidTipY);
+  // ctx.closePath();
+  // ctx.fill();
+
+  // 2. Glowing eyes inside the dark maw
+  // const eyeY = hingeY - 2.6 - chomp * 2.1;
+  // ctx.fillStyle = '#fef08a';
+  // ctx.fillRect(-0.5, eyeY, 2.4, 2.0);
+  // ctx.fillRect(4.2, eyeY - 0.5, 2.4, 2.0);
+
+  // 3. Flat wooden chest base + two simple vertical gold bands
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.roundRect(hingeX, hingeY, w, 11, 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(-6.5, hingeY, 2.2, 11);
+  ctx.fillRect(4.5, hingeY, 2.2, 11);
+
+  // 4. Lower jagged white teeth rising along the rim
+  // ctx.fillStyle = '#f8fafc';
+  // for (const tx of [-2.5, 2.2, 6.8]) {
+  //   ctx.beginPath();
+  //   ctx.moveTo(tx - 1.8, hingeY + 0.2);
+  //   ctx.lineTo(tx, hingeY - 3.2);
+  //   ctx.lineTo(tx + 1.8, hingeY + 0.2);
+  //   ctx.closePath();
+  //   ctx.fill();
+  // }
+
+  // 5. Hinged arched wooden lid + upper jagged white teeth
+  ctx.save();
+  ctx.translate(hingeX, hingeY);
+  ctx.rotate(openAngle);
+
+  // Upper fangs hanging down from lid lip
+  ctx.fillStyle = '#f8fafc';
+  for (const tx of [11.2, 15.8, 19.6]) {
+    ctx.beginPath();
+    ctx.moveTo(tx - 1.7, -0.2);
+    ctx.lineTo(tx, 3.5);
+    ctx.lineTo(tx + 1.7, -0.2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Flat arched lid polygon
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, -5.5);
+  ctx.quadraticCurveTo(w * 0.5, -10.5, w, -5.5);
+  ctx.lineTo(w, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Matching gold bands + tiny front clasp
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(4.5, -6.8, 2.2, 6.8);
+  ctx.fillRect(15.5, -6.8, 2.2, 6.8);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(w - 2.2, -3.2, 2.6, 2.6);
+
+  ctx.restore();
 }

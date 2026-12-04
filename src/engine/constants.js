@@ -427,7 +427,7 @@ export const MONSTERS = [
   { id: 43, name: 'yellow mold',         lv: 8,  ac: 12,   dam: 4,   att: 0,  int: 3,   gold: 0,    hp: 37,    exp: 240,     flags: 0, kind: 'ooze', color: '#eab308' },
   { id: 44, name: 'umber hulk',          lv: 8,  ac: 6,    dam: 7,   att: 11, int: 14,  gold: 0,    hp: 67,    exp: 600,     flags: 2, kind: 'brute', color: '#57534e' },
   { id: 45, name: 'gnome king',          lv: 9,  ac: -1,   dam: 10,  att: 0,  int: 18,  gold: 2000, hp: 120,   exp: 3000,    flags: 2, kind: 'gnome_king', color: '#f59e0b' },
-  { id: 46, name: 'mimic',               lv: 9,  ac: 9,    dam: 7,   att: 0,  int: 8,   gold: 0,    hp: 57,    exp: 100,     flags: 0, kind: 'ooze', color: '#b45309' },
+  { id: 46, name: 'mimic',               lv: 9,  ac: 9,    dam: 7,   att: 0,  int: 8,   gold: 0,    hp: 57,    exp: 100,     flags: 0, kind: 'mimic', color: '#b45309' },
   { id: 47, name: 'water lord',          lv: 9,  ac: -10,  dam: 15,  att: 7,  int: 20,  gold: 0,    hp: 155,   exp: 15000,   flags: 6, kind: 'water_lord', color: '#0284c7' },
   { id: 48, name: 'bronze dragon',       lv: 9,  ac: 5,    dam: 9,   att: 3,  int: 16,  gold: 300,  hp: 90,    exp: 4000,    flags: 2, kind: 'dragon', color: '#d97706' },
   { id: 49, name: 'green dragon',        lv: 9,  ac: 4,    dam: 4,   att: 10, int: 15,  gold: 200,  hp: 80,    exp: 2500,    flags: 2, kind: 'dragon', color: '#16a34a' },
