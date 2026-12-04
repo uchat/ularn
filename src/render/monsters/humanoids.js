@@ -5,7 +5,7 @@ export function drawHumanoid(ctx, { mon, col, bob, stride }) {
   ctx.scale(s, s);
 
   // Legs
-  ctx.strokeStyle = '#1f2937';
+  ctx.strokeStyle = mon.id === 24 ? '#cbd5e1' : '#1f2937';
   ctx.lineWidth = 3.8;
   ctx.lineCap = 'round';
   ctx.beginPath();

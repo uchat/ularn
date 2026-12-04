@@ -88,7 +88,7 @@ web/
     │   │   ├── fixtures.js    # Stairs, altars, fountains, thrones, traps & chests
     │   │   └── items.js       # Gold, potions, scrolls, books, Eye & loot items
     │   ├── hero/
-    │   │   └── drawHero.js    # Animated isometric hero rendering
+    │   │   └── drawHero.js    # Animated isometric hero rendering (8 classes, Front/Back views, gear)
     │   └── monsters/
     │       ├── drawMonster.js # Monster renderer dispatcher
     │       ├── bosses.js      # Boss / demon lord sprites
@@ -148,7 +148,7 @@ Original Ularn was a text-based roguelike where single ASCII characters represen
 3. **Clear silhouettes & color coding**: Differentiate related items with an unmistakable simple silhouette and distinct flat colors (e.g., `drawPotion`, `drawOrb`, `drawDrug` in `src/render/tiles/items.js`).
 4. **Muted dungeon palette**: Keep dungeon fixtures (statues, altars, mirrors, stairs) toned down rather than overly bright so they sit naturally on dark stone tiles.
 5. **Respect 2:1 isometric geometry**: Align architectural elements (doors, stairs, portals, windows, wall lanterns) along the 2:1 isometric axes so steps, openings, and heights read cleanly.
-6. **Clean monster silhouettes**: Keep monster bodies monolithic and solid in their primary `col` (avoid micro-armor trim such as pauldrons, chest straps, belts, bracers, or visors, and skip heavy dark outlines on body parts). Favor cohesive palettes over harsh black trim, and let **1–2 signature features** (e.g., wings, crown, ground ring, or a single prop) carry the silhouette instead of stacking extra weapons, capes, and effects.
+6. **Clean monster & hero silhouettes**: Keep monster bodies monolithic and solid in their primary `col` (avoid micro-armor trim such as pauldrons, chest straps, belts, bracers, or visors, and skip heavy dark outlines on body parts). Favor cohesive palettes over harsh black trim, and let **1–2 signature features** (e.g., wings, crown, ground ring, or a single prop) carry the silhouette instead of stacking extra weapons, capes, and effects. For playable heroes, ensure each class remains recognizable in both Front and Back views—even with armor equipped—and keep held weapons/shields aligned with their floor item silhouettes in `src/render/tiles/items.js`.
 7. **Respect HP-bar clearance**: Keep monster heads, horns, crowns, and props at `y >= -48` for `isHuge` monsters (HP bar at `y = -55..-49`) and `y >= -36` for normal monsters (HP bar at `y = -43..-37`) so sprites don't collide with their health bar.
 8. **Review in the debug galleries**: Check new or updated designs side-by-side against existing art using `show_building()`, `show_monsters()`, `show_fixtures()`, `show_items()`, and `show_heroes()` in the browser console.
 

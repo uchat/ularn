@@ -1017,13 +1017,37 @@ export function drawHero(ctx, sx, sy, opts) {
   ctx.lineTo(-10 - offSwing * 0.4, -14 + bodyY);
   ctx.stroke();
   if (hasShield) {
+    const shx = -11 - offSwing * 0.3;
+    const shy = -14.5 + bodyY;
+    ctx.save();
+    // Pointed medieval heater shield matching OBJ.OSHIELD in items.js
+    ctx.beginPath();
+    ctx.moveTo(shx - 5.2, shy - 5.6);
+    ctx.lineTo(shx + 5.2, shy - 5.6);
+    ctx.quadraticCurveTo(shx + 5.2, shy + 1.7, shx, shy + 6.2);
+    ctx.quadraticCurveTo(shx - 5.2, shy + 1.7, shx - 5.2, shy - 5.6);
+    ctx.closePath();
+
     ctx.fillStyle = '#94a3b8';
+    ctx.fill();
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.roundRect(-15 - offSwing * 0.3, -20 + bodyY, 8, 11, 3);
-    ctx.fill();
+    ctx.lineJoin = 'round';
     ctx.stroke();
+
+    // Vertical highlight rib & gold center boss
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(shx, shy - 4.4);
+    ctx.lineTo(shx, shy + 4.8);
+    ctx.stroke();
+
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(shx, shy - 0.7, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   const attackSwing = Math.sin(attackAmt * Math.PI) * 1.4;
