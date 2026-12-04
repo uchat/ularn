@@ -19,7 +19,7 @@ export function drawOrbOrVortex(ctx, { mon, col, time }) {
   }
 }
 
-export function drawOoze(ctx, { col, walkPhase, time }) {
+export function drawOoze(ctx, { mon, col, walkPhase, time }) {
   const squish = Math.sin(time * 5 + walkPhase) * 2;
   ctx.fillStyle = col;
   ctx.globalAlpha = 0.85;
@@ -29,6 +29,32 @@ export function drawOoze(ctx, { col, walkPhase, time }) {
   ctx.globalAlpha = 1;
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.beginPath(); ctx.arc(-4, -11, 2.5, 0, Math.PI * 2); ctx.fill();
+
+  // Curly violet hair strands for Violet Fungus (id 31)
+  if (mon?.id === 31) {
+    const topY = -17 + squish * 0.6;
+    const strands = [
+      { bx: -5.5, h: 10.5, curl: -4.2 },
+      { bx: -1.8, h: 13.5, curl: 3.8 },
+      { bx: 2.0,  h: 12.5, curl: -3.5 },
+      { bx: 5.5,  h: 9.8,  curl: 4.0 },
+    ];
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.9;
+    for (let i = 0; i < strands.length; i++) {
+      const { bx, h, curl } = strands[i];
+      const sway = Math.sin(time * 4.5 + i * 1.4) * 1.4;
+      ctx.strokeStyle = col === '#ffffff' ? '#ffffff' : (i % 2 === 0 ? '#c084fc' : '#d8b4fe');
+      ctx.beginPath();
+      ctx.moveTo(bx, topY);
+      ctx.bezierCurveTo(
+        bx + curl + sway * 0.5, topY - h * 0.38,
+        bx - curl + sway,       topY - h * 0.72,
+        bx + curl * 0.45 + sway, topY - h
+      );
+      ctx.stroke();
+    }
+  }
 }
 
 function traceRoundedPoly(ctx, pts, t = 0.26) {

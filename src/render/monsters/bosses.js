@@ -1,18 +1,26 @@
 // Boss & high-tier monsters: dragons, demon lords, demon princes, God of Hellfire (Lucifer)
 
+const DRAGON_FAR_COLOR = {
+  25: '#cbd5e1', // white dragon
+  48: '#b45309', // bronze dragon
+  49: '#15803d', // green dragon
+  53: '#94a3b8', // silver dragon
+  54: '#facc15', // platinum dragon
+  56: '#dc2626', // red dragon
+};
+
 export function drawDragon(ctx, { mon, col, bob, stride, walkPhase, time }) {
   const floatY = bob * 0.45;
   const flap = Math.sin(time * 6.2 + walkPhase) * 4.5;
   const tailWag = Math.sin(time * 4.2 + walkPhase * 0.5) * 2.2;
+  const farCol = col === '#ffffff' ? '#ffffff' : (DRAGON_FAR_COLOR[mon?.id] || col);
   const eyeCol = mon?.id === 56 ? '#fef08a' : '#ef4444';
 
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // 1. Far scalloped wing
-  ctx.save();
-  ctx.globalAlpha = 0.72;
-  ctx.fillStyle = col;
+  // 1. Far scalloped wing (solid darker shade)
+  ctx.fillStyle = farCol;
   ctx.beginPath();
   ctx.moveTo(2, -20 - floatY);
   ctx.lineTo(-6, -34 - floatY + flap * 0.65);
@@ -21,7 +29,6 @@ export function drawDragon(ctx, { mon, col, bob, stride, walkPhase, time }) {
   ctx.quadraticCurveTo(-9, -22 - floatY, -6, -18 - floatY);
   ctx.closePath();
   ctx.fill();
-  ctx.restore();
 
   // 2. Long sweeping rounded tail
   ctx.strokeStyle = col;
@@ -31,16 +38,13 @@ export function drawDragon(ctx, { mon, col, bob, stride, walkPhase, time }) {
   ctx.quadraticCurveTo(-17, -9 - floatY + tailWag * 0.4, -24, -14 - floatY + tailWag);
   ctx.stroke();
 
-  // 3. Far crouched legs
-  ctx.save();
-  ctx.globalAlpha = 0.72;
-  ctx.strokeStyle = col;
-  ctx.lineWidth = 3.4;
+  // 3. Far crouched legs (solid darker shade)
+  ctx.strokeStyle = farCol;
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
   ctx.moveTo(-7, -10 - floatY); ctx.lineTo(-10 + stride * 0.85, 0);
   ctx.moveTo(5, -10 - floatY); ctx.lineTo(7 - stride * 0.85, 0);
   ctx.stroke();
-  ctx.restore();
 
   // 4. Lean angled torso & arched S-neck
   ctx.fillStyle = col;
@@ -55,21 +59,15 @@ export function drawDragon(ctx, { mon, col, bob, stride, walkPhase, time }) {
   ctx.quadraticCurveTo(7.5, -24 - floatY, 13.5, -29 - floatY);
   ctx.stroke();
 
-  // 5. Near crouched legs with grounded claws
+  // 5. Near crouched legs
   ctx.strokeStyle = col;
-  ctx.lineWidth = 3.8;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.moveTo(-9, -11 - floatY);
-  ctx.lineTo(-12 - stride * 0.85, 1);
-  ctx.lineTo(-9.5 - stride * 0.85, 1.5);
-  ctx.moveTo(7, -11 - floatY);
-  ctx.lineTo(9.5 + stride * 0.85, 1);
-  ctx.lineTo(12 + stride * 0.85, 1.5);
+  ctx.moveTo(-9, -11 - floatY); ctx.lineTo(-12 - stride * 0.85, 1);
+  ctx.moveTo(7, -11 - floatY); ctx.lineTo(9.5 + stride * 0.85, 1);
   ctx.stroke();
 
-  // 6. Near scalloped wing
-  ctx.save();
-  ctx.globalAlpha = 0.9;
+  // 6. Near scalloped wing (solid)
   ctx.fillStyle = col;
   ctx.beginPath();
   ctx.moveTo(0, -18 - floatY);
@@ -80,7 +78,6 @@ export function drawDragon(ctx, { mon, col, bob, stride, walkPhase, time }) {
   ctx.quadraticCurveTo(-6, -17 - floatY, -2, -14 - floatY);
   ctx.closePath();
   ctx.fill();
-  ctx.restore();
 
   // 7. Rounded dragon snout & fierce slanted eye
   ctx.fillStyle = col;
@@ -90,9 +87,7 @@ export function drawDragon(ctx, { mon, col, bob, stride, walkPhase, time }) {
   ctx.fill();
 
   ctx.fillStyle = eyeCol;
-  ctx.beginPath();
-  ctx.ellipse(16.6, -29.6 - floatY, 2.0, 1.3, 0.22, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(15.5, -30.8 - floatY, 2.5, 2.5);
 }
 
 const DEMON_BUCKLES = [
