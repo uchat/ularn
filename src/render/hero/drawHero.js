@@ -37,16 +37,91 @@ function drawHeadgear(ctx, helmet, headY, isBack, classDef) {
       ctx.fill();
       break;
     case 'dwarfhelm':
-      ctx.fillStyle = '#94a3b8';
-      ctx.beginPath();
-      ctx.arc(0, headY - 2, 7.5, Math.PI, 0);
-      ctx.fill();
-      if (!isBack) {
+      if (isBack) {
+        // Thick copper hair spilling out beneath the back of the helm
         ctx.fillStyle = classDef.hair;
         ctx.beginPath();
-        ctx.moveTo(-4, headY + 3); ctx.lineTo(5, headY + 3); ctx.lineTo(1, headY + 11);
+        ctx.moveTo(-7.2, headY - 1.5);
+        ctx.lineTo(7.2, headY - 1.5);
+        ctx.lineTo(7.6, headY + 4.8);
+        ctx.quadraticCurveTo(3.8, headY + 7.2, 0, headY + 6.2);
+        ctx.quadraticCurveTo(-3.8, headY + 7.2, -7.6, headY + 4.8);
         ctx.closePath();
         ctx.fill();
+      } else {
+        // Full bushy beard wrapping cheeks and chin down toward the belt
+        ctx.fillStyle = classDef.hair;
+        ctx.beginPath();
+        ctx.moveTo(-6.6, headY - 1.8);
+        ctx.quadraticCurveTo(-7.2, headY + 5.5, -4.6, headY + 10.5);
+        ctx.quadraticCurveTo(-2.4, headY + 14.8, 1.2, headY + 15.0);
+        ctx.quadraticCurveTo(5.0, headY + 14.5, 6.4, headY + 9.5);
+        ctx.quadraticCurveTo(7.4, headY + 5.2, 6.8, headY + 1.6);
+        ctx.lineTo(4.6, headY + 2.2);
+        ctx.lineTo(-0.5, headY + 1.8);
+        ctx.lineTo(-3.6, headY - 1.8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sweeping darker-copper mustache
+        ctx.fillStyle = '#c2410c';
+        ctx.beginPath();
+        ctx.moveTo(3.4, headY + 1.4);
+        ctx.quadraticCurveTo(0.2, headY + 1.4, -1.6, headY + 4.4);
+        ctx.quadraticCurveTo(1.0, headY + 4.2, 3.4, headY + 3.0);
+        ctx.quadraticCurveTo(5.6, headY + 4.2, 7.6, headY + 4.0);
+        ctx.quadraticCurveTo(6.6, headY + 1.4, 3.4, headY + 1.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Forged steel dome
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(0, headY - 2.2, 7.6, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Raised steel center crown ridge (follows 3/4 dome meridian to noseguard in Front view)
+      if (isBack) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.roundRect(-1.2, headY - 10.4, 2.4, 7.2, 1.2);
+        ctx.fill();
+      } else {
+        ctx.save();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-0.2, headY - 9.5);
+        ctx.quadraticCurveTo(3.9, headY - 8.6, 3.9, headY - 3.2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Cheek-guard (Front) or flared neck-guard flange (Back)
+      ctx.fillStyle = '#64748b';
+      if (isBack) {
+        ctx.beginPath();
+        ctx.moveTo(-7.8, headY - 2.2);
+        ctx.lineTo(7.8, headY - 2.2);
+        ctx.lineTo(8.4, headY + 0.4);
+        ctx.lineTo(-8.4, headY + 0.4);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillRect(-7.7, headY - 2.0, 2.4, 3.4);
+      }
+
+      // Bronze brow band
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(-8.0, headY - 3.4, 16.0, 2.0);
+
+      // Steel noseguard between the eyes (Front view)
+      if (!isBack) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(3.35, headY - 2.0, 1.1, 3.2);
       }
       break;
     case 'hood':
@@ -222,6 +297,10 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.rotate(lean);
   }
 
+  if (classDef.helmet === 'dwarfhelm') {
+    ctx.scale(1.1, 0.86);
+  }
+
   const armCol = armorColors(wearObj, classDef);
 
   const drawCape = () => {
@@ -288,33 +367,6 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.fill();
     ctx.stroke();
   }
-
-  const headY = -32 + bodyY;
-  ctx.fillStyle = classDef.skin;
-  ctx.strokeStyle = '#1c1917';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(0, headY, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  if (deathAmt > 0.2) {
-    ctx.strokeStyle = '#7f1d1d';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(0.8, headY - 2); ctx.lineTo(3.2, headY + 0.4);
-    ctx.moveTo(3.2, headY - 2); ctx.lineTo(0.8, headY + 0.4);
-    ctx.moveTo(4.0, headY - 2); ctx.lineTo(6.4, headY + 0.4);
-    ctx.moveTo(6.4, headY - 2); ctx.lineTo(4.0, headY + 0.4);
-    ctx.stroke();
-  } else if (!isBack) {
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(1.5, headY - 1.5, 1.8, 2);
-    ctx.fillRect(4.5, headY - 1.5, 1.8, 2);
-  }
-
-  drawHeadgear(ctx, classDef.helmet, headY, isBack, classDef);
-  if (isBack) drawCape();
 
   const attackSwing = Math.sin(attackAmt * Math.PI) * 1.4;
   const armAngle = -0.35 + (-stride * 0.08) + attackSwing;
@@ -562,6 +614,33 @@ export function drawHero(ctx, sx, sy, opts) {
     }
   }
   ctx.restore();
+
+  const headY = -32 + bodyY;
+  ctx.fillStyle = classDef.skin;
+  ctx.strokeStyle = '#1c1917';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, headY, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (deathAmt > 0.2) {
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0.8, headY - 2); ctx.lineTo(3.2, headY + 0.4);
+    ctx.moveTo(3.2, headY - 2); ctx.lineTo(0.8, headY + 0.4);
+    ctx.moveTo(4.0, headY - 2); ctx.lineTo(6.4, headY + 0.4);
+    ctx.moveTo(6.4, headY - 2); ctx.lineTo(4.0, headY + 0.4);
+    ctx.stroke();
+  } else if (!isBack) {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(1.5, headY - 1.5, 1.8, 2);
+    ctx.fillRect(4.5, headY - 1.5, 1.8, 2);
+  }
+
+  drawHeadgear(ctx, classDef.helmet, headY, isBack, classDef);
+  if (isBack) drawCape();
 
   if (attackAmt > 0.05 && attackAmt < 0.95) {
     ctx.strokeStyle = `rgba(254, 240, 138, ${(Math.sin(attackAmt * Math.PI) * 0.85).toFixed(2)})`;
