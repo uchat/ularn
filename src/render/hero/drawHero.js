@@ -410,6 +410,81 @@ function drawHeadgear(ctx, helmet, headY, isBack, classDef) {
         ctx.fillRect(0.2, headY + 7.0, 1.6, 1.6);
       }
       break;
+    case 'ridge':
+      // Wild, voluminous dark Klingon mane
+      ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.2, 7.6, Math.PI * 0.88, Math.PI * 2.12);
+        ctx.lineTo(8.8, headY + 3.4);
+        ctx.lineTo(7.4, headY + 7.6);
+        ctx.lineTo(4.6, headY + 6.2);
+        ctx.lineTo(2.4, headY + 8.6);
+        ctx.lineTo(0, headY + 6.6);
+        ctx.lineTo(-2.6, headY + 8.6);
+        ctx.lineTo(-4.8, headY + 6.2);
+        ctx.lineTo(-7.6, headY + 7.6);
+        ctx.lineTo(-8.8, headY + 3.4);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Swept-back dark hair leaving the ridged forehead exposed
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.2, 7.5, Math.PI * 0.90, Math.PI * 1.62);
+        ctx.quadraticCurveTo(1.2, headY - 7.8, -1.2, headY - 5.6);
+        ctx.quadraticCurveTo(-3.6, headY - 3.6, -4.4, headY + 2.0);
+        ctx.lineTo(-5.4, headY + 8.2);
+        ctx.lineTo(-7.6, headY + 6.4);
+        ctx.lineTo(-8.8, headY + 7.4);
+        ctx.lineTo(-8.6, headY + 2.2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sculpted Klingon forehead cranial ridges + stern brow
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#5c361e';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0.8, headY - 5.2);
+        ctx.lineTo(3.2, headY - 4.5);
+        ctx.lineTo(4.8, headY - 5.1);
+        ctx.moveTo(0.6, headY - 3.5);
+        ctx.lineTo(3.6, headY - 2.8);
+        ctx.lineTo(5.8, headY - 3.4);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#c28c66';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(1.0, headY - 5.8);
+        ctx.lineTo(3.2, headY - 5.1);
+        ctx.lineTo(4.6, headY - 5.7);
+        ctx.moveTo(0.8, headY - 4.1);
+        ctx.lineTo(3.6, headY - 3.4);
+        ctx.lineTo(5.6, headY - 4.0);
+        ctx.stroke();
+
+        ctx.strokeStyle = classDef.hair;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(1.2, headY - 2.1);
+        ctx.lineTo(3.9, headY - 1.5);
+        ctx.lineTo(6.4, headY - 2.0);
+        ctx.stroke();
+        ctx.restore();
+
+        // Sharp trim Klingon goatee hugging the chin
+        ctx.fillStyle = classDef.hair;
+        ctx.beginPath();
+        ctx.moveTo(0.4, headY + 3.4);
+        ctx.quadraticCurveTo(3.6, headY + 2.8, 6.2, headY + 3.4);
+        ctx.quadraticCurveTo(5.8, headY + 6.4, 3.6, headY + 8.0);
+        ctx.quadraticCurveTo(1.2, headY + 6.6, 0.4, headY + 3.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
     default:
       ctx.fillStyle = classDef.hair;
       ctx.beginPath();
@@ -497,10 +572,13 @@ export function drawHero(ctx, sx, sy, opts) {
   }
 
   const isOgre = classDef.helmet === 'horns';
+  const isKlingon = classDef.helmet === 'ridge';
   if (classDef.helmet === 'dwarfhelm') {
     ctx.scale(1.1, 0.86);
   } else if (isOgre) {
     ctx.scale(1.18, 1.12);
+  } else if (isKlingon) {
+    ctx.scale(1.06, 1.04);
   }
 
   const isRambo = Boolean(classDef.rambo || classDef.helmet === 'bandana');
@@ -655,6 +733,56 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.fill();
   }
 
+  if (isKlingon && !isBack) {
+    // Wide ribbed metallic silver Klingon baldric sash (stays visible over armor)
+    const kx0 = -5.6;
+    const ky0 = -25.2 + bodyY;
+    const kx1 = 6.6;
+    const ky1 = -13.8 + bodyY;
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(kx0, ky0);
+    ctx.lineTo(kx1, ky1);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(kx0, ky0);
+    ctx.lineTo(kx1, ky1);
+    ctx.stroke();
+
+    // Articulated metallic rib notches
+    const knx = -0.68;
+    const kny = 0.73;
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (const t of [0.22, 0.44, 0.66, 0.84]) {
+      const rx = kx0 + (kx1 - kx0) * t;
+      const ry = ky0 + (ky1 - ky0) * t;
+      ctx.moveTo(rx - knx * 1.6, ry - kny * 1.6);
+      ctx.lineTo(rx + knx * 1.6, ry + kny * 1.6);
+    }
+    ctx.stroke();
+
+    // Gold warrior crest diamond at mid-chest
+    const cx = kx0 + (kx1 - kx0) * 0.44;
+    const cy = ky0 + (ky1 - ky0) * 0.44;
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 1.9);
+    ctx.lineTo(cx + 1.9, cy);
+    ctx.lineTo(cx, cy + 1.9);
+    ctx.lineTo(cx - 1.9, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   if (isWizardRobe) {
     ctx.fillStyle = '#1e1b4b';
     ctx.fillRect(-8.6, -14.5 + bodyY, 17.2, 2.8);
@@ -672,7 +800,7 @@ export function drawHero(ctx, sx, sy, opts) {
       ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
     }
   }
-  if (armCol.trim && !isBareOgre) {
+  if (armCol.trim && !isBareOgre && !isKlingon) {
     ctx.fillStyle = armCol.trim;
     ctx.fillRect(-6, -25 + bodyY, 12, 2.5);
   }
