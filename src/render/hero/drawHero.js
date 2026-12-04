@@ -243,10 +243,72 @@ function drawHeadgear(ctx, helmet, headY, isBack, classDef) {
       }
       break;
     case 'hood':
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath();
-      ctx.arc(0, headY - 1, 8, Math.PI * 0.85, Math.PI * 2.15);
-      ctx.fill();
+      if (isBack) {
+        // Full draped assassin hood covering the head down into the cowl shoulders
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(-7.8, headY + 6.8);
+        ctx.quadraticCurveTo(-8.8, headY - 1.5, -7.2, headY - 5.8);
+        ctx.quadraticCurveTo(-4.8, headY - 10.6, -1.6, headY - 12.2);
+        ctx.quadraticCurveTo(3.8, headY - 10.4, 7.2, headY - 5.6);
+        ctx.quadraticCurveTo(8.8, headY - 1.5, 7.8, headY + 6.8);
+        ctx.quadraticCurveTo(0, headY + 9.2, -7.8, headY + 6.8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle darker center hood fold seam
+        ctx.save();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-1.4, headY - 11.4);
+        ctx.quadraticCurveTo(0, headY - 2.0, 0, headY + 7.6);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // Lower-face dark stealth cloth mask (leaves only eyes peeking out)
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(-5.0, headY + 1.6);
+        ctx.quadraticCurveTo(3.4, headY + 0.8, 7.1, headY + 1.5);
+        ctx.arc(0, headY, 7.2, 0.21, Math.PI * 0.78);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle cloth fold rim along top of mask
+        ctx.save();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-4.4, headY + 1.7);
+        ctx.quadraticCurveTo(3.4, headY + 1.0, 6.8, headY + 1.6);
+        ctx.stroke();
+        ctx.restore();
+
+        // Pointed thief/assassin cowl hood framing the eyes
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(-7.6, headY + 5.8);
+        ctx.quadraticCurveTo(-9.0, headY - 2.4, -7.8, headY - 7.0);
+        ctx.quadraticCurveTo(-7.2, headY - 10.6, -5.6, headY - 11.8);
+        ctx.quadraticCurveTo(2.6, headY - 10.4, 7.6, headY - 3.4);
+        ctx.lineTo(7.4, headY - 2.1);
+        ctx.quadraticCurveTo(3.4, headY - 3.0, -1.6, headY - 2.2);
+        ctx.quadraticCurveTo(-4.0, headY - 1.2, -4.4, headY + 6.4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Deep hood inner shadow just above the eyes
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(-3.4, headY - 2.0);
+        ctx.quadraticCurveTo(3.2, headY - 3.0, 7.2, headY - 2.2);
+        ctx.lineTo(6.9, headY - 1.3);
+        ctx.quadraticCurveTo(3.2, headY - 2.1, -2.6, headY - 1.1);
+        ctx.closePath();
+        ctx.fill();
+      }
       break;
     case 'bandana':
       // Shaggy 80s dark hair (back mullet in Back view, crown + left side hair in Front view)
@@ -634,6 +696,7 @@ export function drawHero(ctx, sx, sy, opts) {
   const isOgre = classDef.helmet === 'horns';
   const isKlingon = classDef.helmet === 'ridge';
   const isElf = classDef.helmet === 'circlet';
+  const isRogue = classDef.helmet === 'hood';
   if (classDef.helmet === 'dwarfhelm') {
     ctx.scale(1.1, 0.86);
   } else if (isOgre) {
@@ -642,6 +705,8 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.scale(1.06, 1.04);
   } else if (isElf) {
     ctx.scale(0.92, 1.05);
+  } else if (isRogue) {
+    ctx.scale(0.95, 0.98);
   }
 
   const isRambo = Boolean(classDef.rambo || classDef.helmet === 'bandana');
@@ -674,6 +739,12 @@ export function drawHero(ctx, sx, sy, opts) {
       ctx.lineTo(8.2 - sway * 0.5, -6.5 + bodyY);
       ctx.lineTo(0 - sway * 0.75, -2.4 + bodyY);
       ctx.lineTo(-9.0 - sway, -6.0 + bodyY);
+    } else if (isRogue) {
+      ctx.lineTo(8.4 - sway * 0.5, -7.2 + bodyY);
+      ctx.lineTo(1.2 - sway * 0.68, -6.4 + bodyY);
+      ctx.lineTo(-0.2 - sway * 0.72, -10.2 + bodyY);
+      ctx.lineTo(-1.8 - sway * 0.78, -6.2 + bodyY);
+      ctx.lineTo(-9.2 - sway, -6.8 + bodyY);
     } else {
       ctx.lineTo(9 - sway * 0.5, -5 + bodyY);
       ctx.lineTo(-10 - sway, -4 + bodyY);
@@ -688,6 +759,17 @@ export function drawHero(ctx, sx, sy, opts) {
       ctx.moveTo(7.8 - sway * 0.5, -6.8 + bodyY);
       ctx.lineTo(0 - sway * 0.75, -2.9 + bodyY);
       ctx.lineTo(-8.6 - sway, -6.3 + bodyY);
+      ctx.stroke();
+      ctx.restore();
+    } else if (isRogue) {
+      ctx.save();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(8.0 - sway * 0.5, -7.5 + bodyY);
+      ctx.lineTo(1.2 - sway * 0.68, -6.8 + bodyY);
+      ctx.moveTo(-1.8 - sway * 0.78, -6.6 + bodyY);
+      ctx.lineTo(-8.8 - sway, -7.1 + bodyY);
       ctx.stroke();
       ctx.restore();
     }
@@ -714,8 +796,8 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.fill();
   };
 
-  drawLeg(-3.2, -stride, rightLift, isRambo ? '#36452b' : isElf ? '#065f46' : '#1e293b');
-  drawLeg(3.2, stride, leftLift, isRambo ? '#4a5d3b' : isElf ? '#047857' : '#334155');
+  drawLeg(-3.2, -stride, rightLift, isRambo ? '#36452b' : isElf ? '#065f46' : isRogue ? '#0f172a' : '#1e293b');
+  drawLeg(3.2, stride, leftLift, isRambo ? '#4a5d3b' : isElf ? '#047857' : isRogue ? '#1e293b' : '#334155');
 
   ctx.fillStyle = armCol.body;
   ctx.strokeStyle = '#0f172a';
@@ -871,10 +953,10 @@ export function drawHero(ctx, sx, sy, opts) {
       ctx.fillRect(1.4, -11.7 + bodyY, 1.6, 4.8);
     }
   } else {
-    ctx.fillStyle = '#451a03';
+    ctx.fillStyle = isRogue ? '#1e293b' : '#451a03';
     ctx.fillRect(-8, -14 + bodyY, 16, 3);
     if (!isBack) {
-      ctx.fillStyle = isBareOgre ? '#d6d3d1' : '#facc15';
+      ctx.fillStyle = isBareOgre ? '#d6d3d1' : isRogue ? '#64748b' : '#facc15';
       ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
     }
   }
@@ -902,6 +984,25 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.fill();
     ctx.fillStyle = '#10b981';
     ctx.fillRect(bx - 0.6, by - 0.6, 1.2, 1.2);
+  } else if (isRogue && !isBack) {
+    // Draped shadow-slate cowl mantle connecting hood into shoulders (visible over Leather Armor)
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.moveTo(-7.4, -25.4 + bodyY);
+    ctx.lineTo(7.4, -25.4 + bodyY);
+    ctx.lineTo(6.4, -21.2 + bodyY);
+    ctx.quadraticCurveTo(1.4, -19.0 + bodyY, -6.4, -21.0 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.save();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(-6.4, -21.0 + bodyY);
+    ctx.quadraticCurveTo(1.4, -19.0 + bodyY, 6.4, -21.2 + bodyY);
+    ctx.stroke();
+    ctx.restore();
   } else if (armCol.trim && !isBareOgre && !isKlingon) {
     ctx.fillStyle = armCol.trim;
     ctx.fillRect(-6, -25 + bodyY, 12, 2.5);
