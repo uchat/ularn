@@ -1,4 +1,4 @@
-// Humanoid monsters: goblin, orc, brute, undead, fey, imp, gnome_king, umber_hulk
+// Humanoid monsters: goblin, orc, brute, undead, fey, imp, gnome_king, umber_hulk, xvart
 
 export function drawHumanoid(ctx, { mon, col, bob, stride }) {
   const s = mon.kind === 'brute' ? 1.22 : (mon.kind === 'goblin' || mon.kind === 'imp') ? 0.92 : 1.0;
@@ -308,4 +308,101 @@ export function drawUmberHulk(ctx, { col, bob, stride, time }) {
   ctx.quadraticCurveTo(16, -18.5 - floatY, 10, -20.5 - floatY);
   ctx.closePath();
   ctx.fill();
+}
+
+export function drawXvart(ctx, { col, bob, stride }) {
+  const floatY = bob * 0.5;
+  ctx.lineCap = 'round';
+
+  // 1. Sturdy legs
+  ctx.strokeStyle = '#1e3a8a';
+  ctx.lineWidth = 3.8;
+  ctx.beginPath();
+  ctx.moveTo(-3.5, -10 - floatY); ctx.lineTo(-4.5 - stride, 0);
+  ctx.moveTo(3.5, -10 - floatY); ctx.lineTo(4.5 + stride, 0);
+  ctx.stroke();
+
+  // 2. Monolithic cobalt torso (full 1.0x scale)
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.roundRect(-7.5, -23.5 - floatY, 15, 14.5, 4);
+  ctx.fill();
+
+  // 3. Arms
+  const shieldX = -10.5 + stride * 0.5;
+  const shieldY = -15 - floatY;
+  const handX = 10.5 - stride * 0.5;
+  const handY = -16 - floatY;
+
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(-7, -20.5 - floatY); ctx.lineTo(shieldX, shieldY);
+  ctx.moveTo(7, -20.5 - floatY); ctx.lineTo(handX, handY);
+  ctx.stroke();
+
+  // 4. Round steel-bossed buckler
+  const bx = shieldX - 0.5;
+  ctx.fillStyle = '#1e3a8a';
+  ctx.beginPath(); ctx.arc(bx, shieldY, 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#60a5fa';
+  ctx.beginPath(); ctx.arc(bx, shieldY, 3.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath(); ctx.arc(bx, shieldY, 1.7, 0, Math.PI * 2); ctx.fill();
+
+  // 5. Jagged curved steel blade in right hand
+  ctx.strokeStyle = '#1e3a8a';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(handX - 1.5, handY + 2);
+  ctx.lineTo(handX + 1.5, handY - 1);
+  ctx.moveTo(handX - 1, handY - 2.2);
+  ctx.lineTo(handX + 3.2, handY + 0.8);
+  ctx.stroke();
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.moveTo(handX + 0.5, handY - 1);
+  ctx.lineTo(handX + 3.0, -22 - floatY);
+  ctx.lineTo(handX + 1.4, -23.2 - floatY);
+  ctx.lineTo(handX + 5.2, -27 - floatY);
+  ctx.lineTo(handX + 3.6, -28.2 - floatY);
+  ctx.lineTo(handX + 8.5, -31.5 - floatY);
+  ctx.quadraticCurveTo(handX + 7.5, -22.5 - floatY, handX + 2.6, handY + 0.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // 6. Pointed ears, head, crested dark-blue war-helm & glowing eyes
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-5, -29 - floatY); ctx.lineTo(-11, -32 - floatY); ctx.lineTo(-5, -26 - floatY);
+  ctx.moveTo(5, -29 - floatY); ctx.lineTo(11, -32 - floatY); ctx.lineTo(5, -26 - floatY);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(0, -27.5 - floatY, 5.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dark-blue war-helm/hood + steel crest peaking at -33.5 - floatY
+  // ctx.fillStyle = '#cbd5e1';
+  // ctx.beginPath();
+  // ctx.moveTo(-2.5, -31.5 - floatY);
+  // ctx.lineTo(-4.5, -33.5 - floatY);
+  // ctx.lineTo(1.5, -33.5 - floatY);
+  // ctx.lineTo(3.5, -31 - floatY);
+  // ctx.closePath();
+  // ctx.fill();
+
+  // ctx.fillStyle = '#1e3a8a';
+  // ctx.beginPath();
+  // ctx.arc(0, -28.2 - floatY, 6.1, Math.PI * 0.96, Math.PI * 2.04);
+  // ctx.lineTo(4.2, -24.5 - floatY);
+  // ctx.lineTo(1.5, -29.2 - floatY);
+  // ctx.lineTo(-4.5, -24.5 - floatY);
+  // ctx.closePath();
+  // ctx.fill();
+
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(0.8, -28.2 - floatY, 2.1, 2.0);
+  ctx.fillRect(3.8, -28.2 - floatY, 2.1, 2.0);
 }

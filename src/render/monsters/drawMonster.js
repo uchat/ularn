@@ -1,5 +1,5 @@
 import { drawRodent, drawBeast, drawInsect, drawSerpent, drawRustMonster, drawCentaur } from './creatures.js';
-import { drawHumanoid, drawGnomeKing, drawUmberHulk } from './humanoids.js';
+import { drawHumanoid, drawGnomeKing, drawUmberHulk, drawXvart } from './humanoids.js';
 import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord, drawDisenchantress, drawMimic, drawXorn } from './mystics.js';
 import { drawDragon, drawDemon, drawLucifer } from './bosses.js';
 
@@ -14,6 +14,7 @@ const KIND_RENDERERS = {
   water_lord: drawWaterLord,
   gnome_king: drawGnomeKing,
   umber_hulk: drawUmberHulk,
+  xvart: drawXvart,
   ooze: drawOoze,
   cube: drawGelatinousCube,
   ghost: drawGhost,
