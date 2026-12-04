@@ -1,6 +1,6 @@
 import { drawRodent, drawBeast, drawInsect, drawSerpent, drawRustMonster, drawCentaur, drawPurpleWorm } from './creatures.js';
 import { drawHumanoid, drawGnomeKing, drawUmberHulk, drawXvart, drawVampire } from './humanoids.js';
-import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord, drawDisenchantress, drawMimic, drawXorn, drawGreenUrchin } from './mystics.js';
+import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord, drawDisenchantress, drawMimic, drawXorn, drawGreenUrchin, drawSpiritNaga } from './mystics.js';
 import { drawDragon, drawDemon, drawLucifer } from './bosses.js';
 
 const KIND_RENDERERS = {
@@ -29,6 +29,7 @@ const KIND_RENDERERS = {
   mimic: drawMimic,
   xorn: drawXorn,
   green_urchin: drawGreenUrchin,
+  spirit_naga: drawSpiritNaga,
 };
 
 export function drawMonster(ctx, sx, sy, opts) {
@@ -39,7 +40,7 @@ export function drawMonster(ctx, sx, sy, opts) {
   const bob = Math.abs(Math.sin(walkPhase)) * 3.5 * walkAmt + Math.sin(time * 3.5 + mon.id) * 1.1;
   const stride = Math.sin(walkPhase) * 5 * walkAmt;
 
-  const isHuge = mon.kind === 'dragon' || mon.kind === 'demon' || mon.kind === 'demon_prince' || mon.kind === 'lucifer' || mon.kind === 'brute' || mon.kind === 'water_lord' || mon.kind === 'gnome_king' || mon.kind === 'umber_hulk' || mon.kind === 'xorn' || mon.kind === 'purple_worm';
+  const isHuge = mon.kind === 'dragon' || mon.kind === 'demon' || mon.kind === 'demon_prince' || mon.kind === 'lucifer' || mon.kind === 'brute' || mon.kind === 'water_lord' || mon.kind === 'gnome_king' || mon.kind === 'umber_hulk' || mon.kind === 'xorn' || mon.kind === 'purple_worm' || mon.kind === 'spirit_naga';
   ctx.fillStyle = 'rgba(0,0,0,0.42)';
   ctx.beginPath();
   ctx.ellipse(0, 2, isHuge ? 17 : 12, isHuge ? 8 : 5.5, 0, 0, Math.PI * 2);

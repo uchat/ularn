@@ -1,4 +1,4 @@
-// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic, xorn, green_urchin
+// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic, xorn, green_urchin, spirit_naga
 
 export function drawOrbOrVortex(ctx, { mon, col, time }) {
   const floatY = -18 + Math.sin(time * 4.5 + mon.id) * 4;
@@ -522,4 +522,108 @@ export function drawGreenUrchin(ctx, { mon, col, time }) {
   ctx.beginPath();
   ctx.arc(3.5, floatY, 2.5, 0, Math.PI * 2);
   ctx.fill();
+}
+
+export function drawSpiritNaga(ctx, { col, bob, walkPhase, time }) {
+  const floatY = bob * 0.45;
+  const sway = Math.sin(time * 3.8 + walkPhase * 0.6) * 1.8;
+  const hx = sway * 0.6;
+
+  ctx.lineCap = 'round';
+
+  // 1. Coiled magenta serpent base
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(-10, -2.5);
+  ctx.quadraticCurveTo(-14.5, -1, -17, -2 + sway * 0.35);
+  ctx.stroke();
+
+  ctx.fillStyle = '#86198f';
+  ctx.beginPath();
+  ctx.ellipse(-1, -2.5, 14.5, 5.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(-1, -4, 14, 4.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#86198f';
+  ctx.beginPath();
+  ctx.ellipse(0, -8.5, 10.5, 4.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(0, -10, 10, 3.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Flaring cobra hood behind upright torso & head
+  // ctx.fillStyle = '#e879f9';
+  // ctx.beginPath();
+  // ctx.moveTo(-5, -12);
+  // ctx.quadraticCurveTo(hx - 14, -22 - floatY, hx - 12.5, -26 - floatY);
+  // ctx.quadraticCurveTo(hx - 10, -35 - floatY, hx, -35.5 - floatY);
+  // ctx.quadraticCurveTo(hx + 10, -35 - floatY, hx + 12.5, -26 - floatY);
+  // ctx.quadraticCurveTo(hx + 14, -22 - floatY, 5, -12);
+  // ctx.closePath();
+  // ctx.fill();
+
+  // ctx.fillStyle = '#a21caf';
+  // ctx.beginPath();
+  // ctx.moveTo(-3.5, -13);
+  // ctx.quadraticCurveTo(hx - 10.5, -22 - floatY, hx - 9.2, -26 - floatY);
+  // ctx.quadraticCurveTo(hx - 7.5, -32.5 - floatY, hx, -33 - floatY);
+  // ctx.quadraticCurveTo(hx + 7.5, -32.5 - floatY, hx + 9.2, -26 - floatY);
+  // ctx.quadraticCurveTo(hx + 10.5, -22 - floatY, 3.5, -13);
+  // ctx.closePath();
+  // ctx.fill();
+
+  // 3. Upright serpent torso, orchid belly strip & rounded head
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(0, -10);
+  ctx.quadraticCurveTo(hx * 0.4 - 1.5, -20 - floatY * 0.5, hx, -30 - floatY);
+  ctx.stroke();
+
+  // ctx.strokeStyle = '#f0abfc';
+  // ctx.lineWidth = 3.2;
+  // ctx.beginPath();
+  // ctx.moveTo(1.2, -11);
+  // ctx.quadraticCurveTo(hx * 0.4 + 0.5, -20 - floatY * 0.5, hx + 1.5, -27 - floatY);
+  // ctx.stroke();
+
+  // ctx.fillStyle = col;
+  // ctx.beginPath();
+  // ctx.arc(hx, -32 - floatY, 6.0, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // 4. 3-point gold arcane crown & glowing arcane eyes
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.moveTo(hx - 5.2, -37 - floatY);
+  ctx.lineTo(hx - 5.2, -42.5 - floatY);
+  ctx.lineTo(hx - 2.0, -39.5 - floatY);
+  ctx.lineTo(hx, -43.5 - floatY);
+  ctx.lineTo(hx + 2.0, -39.5 - floatY);
+  ctx.lineTo(hx + 5.2, -42.5 - floatY);
+  ctx.lineTo(hx + 5.2, -37 - floatY);
+  ctx.closePath();
+  ctx.fill();
+
+  // ctx.fillStyle = '#38bdf8';
+  // ctx.beginPath();
+  // ctx.arc(hx, -38.5 - floatY, 1.2, 0, Math.PI * 2);
+  // ctx.fill();
+
+  for (const ex of [hx + 0.8, hx + 4.0]) {
+    // ctx.fillStyle = '#38bdf8';
+    // ctx.beginPath();
+    // ctx.arc(ex, -32.2 - floatY, 1.9, 0, Math.PI * 2);
+    // ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(ex, -32.2 - floatY, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }

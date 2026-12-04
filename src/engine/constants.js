@@ -433,7 +433,7 @@ export const MONSTERS = [
   { id: 49, name: 'green dragon',        lv: 9,  ac: 4,    dam: 4,   att: 10, int: 15,  gold: 200,  hp: 80,    exp: 2500,    flags: 2, kind: 'dragon', color: '#16a34a' },
   { id: 50, name: 'purple worm',         lv: 9,  ac: -1,   dam: 13,  att: 0,  int: 3,   gold: 100,  hp: 130,   exp: 15000,   flags: 2, kind: 'purple_worm', color: '#7e22ce' },
   { id: 51, name: 'xvart',               lv: 9,  ac: -2,   dam: 14,  att: 0,  int: 13,  gold: 0,    hp: 100,   exp: 1000,    flags: 2, kind: 'xvart', color: '#2563eb' },
-  { id: 52, name: 'spirit naga',         lv: 10, ac: -20,  dam: 15,  att: 12, int: 23,  gold: 0,    hp: 100,   exp: 20000,   flags: 6, kind: 'serpent', color: '#c026d3' },
+  { id: 52, name: 'spirit naga',         lv: 10, ac: -20,  dam: 15,  att: 12, int: 23,  gold: 0,    hp: 100,   exp: 20000,   flags: 6, kind: 'spirit_naga', color: '#c026d3' },
   { id: 53, name: 'silver dragon',       lv: 10, ac: -4,   dam: 10,  att: 3,  int: 20,  gold: 700,  hp: 110,   exp: 10000,   flags: 2, kind: 'dragon', color: '#cbd5e1' },
   { id: 54, name: 'platinum dragon',     lv: 10, ac: -7,   dam: 15,  att: 13, int: 22,  gold: 1000, hp: 150,   exp: 25000,   flags: 2, kind: 'dragon', color: '#fef08a' },
   { id: 55, name: 'green urchin',        lv: 10, ac: -5,   dam: 12,  att: 0,  int: 3,   gold: 0,    hp: 95,    exp: 5000,    flags: 0, kind: 'green_urchin', color: '#4ade80' },
