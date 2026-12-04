@@ -1250,36 +1250,58 @@ export class IsoRenderer {
       const dy = bc.endY - bc.startY;
       const fullLen = Math.hypot(dx, dy) || 1;
       const angle = Math.atan2(dy, dx);
-      const extend = bc.progress < 0.28 ? 1 - (1 - bc.progress / 0.28) ** 2 : 1;
-      const alpha = bc.progress < 0.68 ? 1 : Math.max(0, 1 - (bc.progress - 0.68) / 0.32);
-      const wScale = bc.heavy ? 1 : 0.72;
+      const extend = bc.progress < 0.30 ? 1 - (1 - bc.progress / 0.30) ** 2 : 1;
+      const shrink = bc.progress < 0.68 ? 1 : Math.max(0, 1 - (bc.progress - 0.68) / 0.32);
+      const alpha = Math.min(1, shrink * 1.25);
+      const wScale = bc.heavy ? 1 : 0.74;
 
-      const drawFlameTongue = (len, nozzleHalf, tipHalf, color, phaseOff) => {
-        const flick = (k) => Math.sin(bc.seed + bc.progress * 28 + phaseOff + k * 2.3);
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(0, -nozzleHalf);
-        ctx.lineTo(len * 0.45, -nozzleHalf - (tipHalf - nozzleHalf) * 0.46 + flick(1) * 2.2);
-        ctx.lineTo(len * 0.78, -nozzleHalf - (tipHalf - nozzleHalf) * 0.84 + flick(2) * 2.6);
-        ctx.lineTo(len + flick(3) * 3.5, -tipHalf * 0.55);
-        ctx.lineTo(len * 0.86, -tipHalf * 0.18);
-        ctx.lineTo(len * 1.04 + flick(4) * 3.5, flick(5) * 1.5);
-        ctx.lineTo(len * 0.86, tipHalf * 0.18);
-        ctx.lineTo(len + flick(6) * 3.5, tipHalf * 0.55);
-        ctx.lineTo(len * 0.78, nozzleHalf + (tipHalf - nozzleHalf) * 0.84 + flick(7) * 2.6);
-        ctx.lineTo(len * 0.45, nozzleHalf + (tipHalf - nozzleHalf) * 0.46 + flick(8) * 2.2);
-        ctx.lineTo(0, nozzleHalf);
-        ctx.closePath();
-        ctx.fill();
-      };
+      const puffs = [
+        // { t: 0.08, y: 0,    r: 4.5,  phase: 0.0, core: true },
+        { t: 0.28, y: -1.5, r: 7.0,  phase: 1.3, core: true },
+        { t: 0.48, y: 1.5,  r: 9.5,  phase: 2.6, core: true },
+        { t: 0.68, y: -2.0, r: 11.5, phase: 3.9, core: true },
+        { t: 0.80, y: -6.0, r: 9.0,  phase: 5.1, core: false },
+        // { t: 0.82, y: 6.0,  r: 9.0,  phase: 0.8, core: false },
+        // { t: 0.92, y: 0,    r: 13.0, phase: 2.0, core: true },
+      ];
+
+      const computed = [];
+      for (const p of puffs) {
+        const pop = Math.max(0, Math.min(1, (extend - p.t * 0.72) / 0.28)) * (0.45 + 0.55 * shrink);
+        if (pop <= 0.02) continue;
+        const px = fullLen * p.t * (0.35 + 0.65 * extend);
+        const py = p.y * wScale + Math.sin(bc.seed + bc.progress * 18 + p.phase) * 2.0;
+        const pr = p.r * wScale * pop * (0.93 + 0.12 * Math.sin(bc.seed + bc.progress * 22 + p.phase));
+        computed.push({ px, py, pr, core: p.core });
+      }
 
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(bc.startX, bc.startY);
       ctx.rotate(angle);
-      drawFlameTongue(fullLen * extend, 3.5 * wScale, 15 * wScale, '#dc2626', 0);
-      drawFlameTongue(fullLen * extend * 0.9, 2.4 * wScale, 10.5 * wScale, '#f97316', 2.1);
-      drawFlameTongue(fullLen * extend * 0.66, 1.4 * wScale, 5.5 * wScale, '#fef08a', 4.3);
+
+      ctx.fillStyle = '#ea580c';
+      for (const c of computed) {
+        ctx.beginPath();
+        ctx.arc(c.px, c.py, c.pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#f97316';
+      for (const c of computed) {
+        ctx.beginPath();
+        ctx.arc(c.px - 1.2, c.py, c.pr * 0.76, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#fef08a';
+      for (const c of computed) {
+        if (!c.core) continue;
+        ctx.beginPath();
+        ctx.arc(c.px - 2.0, c.py, c.pr * 0.44, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.restore();
     }
 
