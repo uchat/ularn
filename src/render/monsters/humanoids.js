@@ -1,4 +1,4 @@
-// Humanoid monsters: goblin, orc, brute, undead, fey, imp
+// Humanoid monsters: goblin, orc, brute, undead, fey, imp, gnome_king, umber_hulk
 
 export function drawHumanoid(ctx, { mon, col, bob, stride }) {
   const s = mon.kind === 'brute' ? 1.22 : (mon.kind === 'goblin' || mon.kind === 'imp') ? 0.92 : 1.0;
@@ -192,4 +192,120 @@ export function drawGnomeKing(ctx, { col, bob, stride }) {
   ctx.fillStyle = '#fef08a';
   ctx.fillRect(1, -34.5 - bob, 2.2, 2.2);
   ctx.fillRect(4, -34.5 - bob, 2.2, 2.2);
+}
+
+export function drawUmberHulk(ctx, { col, bob, stride, time }) {
+  const floatY = bob * 0.5;
+  const pinch = Math.sin(time * 5.2) * 1.4;
+
+  ctx.lineCap = 'round';
+
+  const drawClawHand = (hx, hy, dir) => {
+    ctx.fillStyle = '#d6d3d1';
+    for (const dy of [-1.2, 1.5]) {
+      ctx.beginPath();
+      ctx.moveTo(hx, hy + dy - 1.1);
+      ctx.lineTo(hx + dir * 4.2, hy + dy + 1.2);
+      ctx.lineTo(hx, hy + dy + 1.3);
+      ctx.closePath();
+      ctx.fill();
+    }
+  };
+
+  // 1. Thick pillar legs
+  ctx.lineWidth = 5.4;
+  ctx.strokeStyle = '#44403c';
+  ctx.beginPath();
+  ctx.moveTo(-5, -13 - floatY);
+  ctx.lineTo(-7 - stride, 0);
+  ctx.stroke();
+
+  ctx.strokeStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(5, -13 - floatY);
+  ctx.lineTo(7 + stride, 0);
+  ctx.stroke();
+
+  // 2. Back clawed arm
+  // const backHandX = 11 - stride * 0.6;
+  // const backHandY = -12 - floatY;
+  // ctx.strokeStyle = '#44403c';
+  // ctx.lineWidth = 4.6;
+  // ctx.beginPath();
+  // ctx.moveTo(6, -24 - floatY);
+  // ctx.lineTo(backHandX, backHandY);
+  // ctx.stroke();
+  // drawClawHand(backHandX, backHandY, 1);
+
+  // 3. Heavy hunched chitinous torso & dorsal plates
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(-1, -24 - floatY, 14.5, 13.5, 0.14, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#78716c';
+  // ctx.beginPath();
+  // ctx.ellipse(-4, -33 - floatY, 10.5, 6.5, -0.18, 0, Math.PI * 2);
+  // ctx.fill();
+
+  ctx.strokeStyle = '#44403c';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-11, -30 - floatY);
+  ctx.quadraticCurveTo(-4, -27 - floatY, 2, -29 - floatY);
+  ctx.moveTo(-12, -23 - floatY);
+  ctx.quadraticCurveTo(-5, -20 - floatY, 1, -22 - floatY);
+  ctx.stroke();
+
+  // 4. Front clawed arm
+  // const frontHandX = -12 + stride * 0.6;
+  // const frontHandY = -11 - floatY;
+  // ctx.strokeStyle = col;
+  // ctx.lineWidth = 5.0;
+  // ctx.beginPath();
+  // ctx.moveTo(-8, -24 - floatY);
+  // ctx.lineTo(frontHandX, frontHandY);
+  // ctx.stroke();
+  // drawClawHand(frontHandX, frontHandY, -1);
+
+  // 5. Low-set hunched head, 4 yellow compound eyes & oversized mandibles
+  // ctx.fillStyle = col;
+  // ctx.beginPath();
+  // ctx.ellipse(8.5, -27 - floatY, 7.2, 6.4, 0.1, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // ctx.fillStyle = '#44403c';
+  // ctx.beginPath();
+  // ctx.ellipse(9.2, -28 - floatY, 5.0, 3.6, 0, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // Four glowing yellow compound eyes
+  ctx.fillStyle = '#fde047';
+  for (const [ex, ey] of [[6.2, -29.5], [11.8, -29.8]]) {
+    ctx.beginPath();
+    ctx.arc(ex, ey - floatY, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#fef08a';
+  for (const [ex, ey] of [[7.8, -26.5], [11.5, -26.8]]) {
+    ctx.beginPath();
+    ctx.arc(ex, ey - floatY, 0.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Oversized pinching mandibles
+  ctx.fillStyle = '#e7e5e4';
+  ctx.beginPath();
+  ctx.moveTo(11, -25.5 - floatY);
+  ctx.quadraticCurveTo(18, -26.5 - floatY, 22, -22.5 - floatY - pinch * 0.5);
+  ctx.quadraticCurveTo(17, -23.5 - floatY, 11, -23 - floatY);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(10, -22.5 - floatY);
+  ctx.quadraticCurveTo(17, -20 - floatY, 21.5, -21 - floatY + pinch * 0.5);
+  ctx.quadraticCurveTo(16, -18.5 - floatY, 10, -20.5 - floatY);
+  ctx.closePath();
+  ctx.fill();
 }
