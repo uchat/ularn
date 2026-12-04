@@ -1,4 +1,4 @@
-// Creature monsters: rodent (lemming), beast (jackal, hell hound, rothe), centaur, insect, rust_monster, serpent
+// Creature monsters: rodent (lemming), beast (jackal, hell hound, rothe), centaur, insect, rust_monster, serpent, purple_worm
 
 export function drawRodent(ctx, { col, walkPhase, walkAmt, time }) {
   const stride = Math.sin(walkPhase) * 5 * walkAmt;
@@ -367,5 +367,62 @@ export function drawCentaur(ctx, { col, bob, stride, time }) {
   ctx.lineTo(tipX + px * 2.3, tipY + py * 2.3);
   ctx.lineTo(tipX - px * 2.3, tipY - py * 2.3);
   ctx.closePath();
+  ctx.fill();
+}
+
+export function drawPurpleWorm(ctx, { col, bob, walkPhase, time }) {
+  ctx.scale(0.55, 0.55);
+  const floatY = bob * 0.45;
+
+  // 1. Burrowed floor breach at emerging base
+  ctx.fillStyle = '#3b0764';
+  ctx.beginPath();
+  ctx.ellipse(-12, 1, 11, 5.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Thick segmented arching body
+  const segments = [
+    [-12, -3, 9.2],
+    [-11.5, -12, 9.0],
+    [-8.5, -21.5, 9.0],
+    [-3, -29, 9.2],
+    [4, -32, 9.4],
+    [10.5, -29, 9.6],
+  ];
+
+  let headRipple = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const [bx, by, r] = segments[i];
+    const ripple = i === 0 ? 0 : Math.sin(time * 4.5 + walkPhase - i * 0.75) * 1.6;
+    if (i === segments.length - 1) headRipple = ripple;
+    const sx = bx + ripple * 0.4;
+    const sy = by - floatY + ripple * 0.6;
+
+    // Soft segment ring crease
+    ctx.fillStyle = '#581c87';
+    ctx.beginPath();
+    ctx.arc(sx - 1.2, sy + 1.0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Main monolithic purple segment
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle lavender ridge highlight
+    ctx.fillStyle = '#9333ea';
+    ctx.beginPath();
+    ctx.ellipse(sx - 1.2, sy - r * 0.48, r * 0.44, r * 0.22, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 3. White eyes on the front of the head segment
+  const headX = 10.5 + headRipple * 0.4;
+  const headY = -24 - floatY + headRipple * 0.6;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(headX + 2.5, headY - 2.5, 2.0, 0, Math.PI * 2);
+  ctx.arc(headX + 6.8, headY - 2.2, 2.0, 0, Math.PI * 2);
   ctx.fill();
 }
