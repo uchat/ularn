@@ -40,10 +40,10 @@ export function drawDragon(ctx, { col, bob, stride, walkPhase, time }) {
 }
 
 export function drawDemon(ctx, { mon, col, bob, stride, time }) {
-  const hScale = mon.kind === 'lucifer' ? 1.25 : mon.kind === 'demon_prince' ? 1.15 : 1.05;
+  const hScale = mon.kind === 'demon_prince' ? 1.15 : 1.05;
   ctx.scale(hScale, hScale);
 
-  ctx.fillStyle = mon.kind === 'lucifer' ? 'rgba(250,204,21,0.28)' : 'rgba(220,38,38,0.25)';
+  ctx.fillStyle = 'rgba(220,38,38,0.25)';
   ctx.beginPath(); ctx.arc(0, -22 - bob, 20, 0, Math.PI * 2); ctx.fill();
 
   ctx.fillStyle = '#18181b';
@@ -73,4 +73,322 @@ export function drawDemon(ctx, { mon, col, bob, stride, time }) {
   ctx.fillStyle = '#fef08a';
   ctx.fillRect(-3.5, -38 - bob, 2.5, 2.5);
   ctx.fillRect(2, -38 - bob, 2.5, 2.5);
+}
+
+function drawFlameTongues(ctx, tongues, time, ringY, rx, ry) {
+  for (let i = 0; i < tongues.length; i++) {
+    const { angle, height, width, speed, phase } = tongues[i];
+    const fx = Math.cos(angle) * rx;
+    const fy = ringY + Math.sin(angle) * ry;
+    const flicker = 0.78 + 0.22 * Math.sin(time * speed + phase);
+    const h = height * flicker;
+    const lean = Math.sin(time * (speed * 0.8) + phase) * 1.4;
+
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(fx - width, fy);
+    ctx.lineTo(fx + lean, fy - h);
+    ctx.lineTo(fx + width, fy);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.moveTo(fx - width * 0.48, fy);
+    ctx.lineTo(fx + lean * 0.65, fy - h * 0.58);
+    ctx.lineTo(fx + width * 0.48, fy);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+export function drawLucifer(ctx, { col, bob, stride, time }) {
+  const floatY = bob * 0.5;
+  const pulse = 0.72 + 0.28 * Math.sin(time * 5.2);
+  const wingWave = Math.sin(time * 5.5) * 2.5;
+  const ringY = 1;
+  const rx = 19;
+  const ry = 9.5;
+
+  // 1. Back half of 2:1 isometric glowing flame circle (behind legs)
+  ctx.fillStyle = `rgba(249, 115, 22, ${(0.22 * pulse).toFixed(2)})`;
+  ctx.beginPath();
+  ctx.ellipse(0, ringY, 21, 10.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.ellipse(0, ringY, rx, ry, 0, Math.PI, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(0, ringY, rx, ry, 0, Math.PI, Math.PI * 2);
+  ctx.stroke();
+
+  drawFlameTongues(
+    ctx,
+    [
+      { angle: Math.PI * 1.12, height: 7.5, width: 2.3, speed: 9.2, phase: 0.4 },
+      { angle: Math.PI * 1.31, height: 9.2, width: 2.5, speed: 8.5, phase: 1.7 },
+      // { angle: Math.PI * 1.5,  height: 10,  width: 2.6, speed: 9.8, phase: 3.1 },
+      { angle: Math.PI * 1.69, height: 9.0, width: 2.5, speed: 8.8, phase: 4.5 },
+      { angle: Math.PI * 1.88, height: 7.5, width: 2.3, speed: 9.4, phase: 5.6 },
+    ],
+    time,
+    ringY,
+    rx,
+    ry
+  );
+
+  // 2. Living flame-feather wings (3 layered flat pinion tiers per side)
+  for (const side of [-1, 1]) {
+    const sx = side * 5;
+    const sy = -24 - floatY;
+    const flutter = Math.sin(time * 7.2 + side) * 1.2;
+
+    // Outer crimson tier
+    ctx.fillStyle = '#dc2626';
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(side * 15, -39 - floatY + wingWave * 0.5);
+    ctx.lineTo(side * 27, -42 - floatY + wingWave);
+    ctx.lineTo(side * 21, -31 - floatY + wingWave * 0.7);
+    ctx.lineTo(side * 26, -27 - floatY + wingWave * 0.6 + flutter);
+    ctx.lineTo(side * 19, -20 - floatY + wingWave * 0.4);
+    ctx.lineTo(side * 22, -16 - floatY + wingWave * 0.3 + flutter);
+    ctx.lineTo(side * 9, -15 - floatY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Mid blazing orange tier
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy + 1);
+    ctx.lineTo(side * 13, -34 - floatY + wingWave * 0.45);
+    ctx.lineTo(side * 22, -36 - floatY + wingWave * 0.85 - flutter * 0.5);
+    ctx.lineTo(side * 17, -27 - floatY + wingWave * 0.55);
+    ctx.lineTo(side * 21, -24 - floatY + wingWave * 0.45 + flutter * 0.6);
+    ctx.lineTo(side * 15, -18 - floatY + wingWave * 0.3);
+    ctx.lineTo(side * 8, -16 - floatY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner hot-gold core tier
+    ctx.fillStyle = '#f3f2e7';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy + 1.5);
+    ctx.lineTo(side * 10, -29 - floatY + wingWave * 0.35);
+    ctx.lineTo(side * 15, -29 - floatY + wingWave * 0.6);
+    ctx.lineTo(side * 12, -23 - floatY + wingWave * 0.35);
+    ctx.lineTo(side * 14, -20 - floatY + wingWave * 0.3);
+    ctx.lineTo(side * 7, -17 - floatY);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 3. Golden-armored body, limbs, head, horns & crown
+  // Dark obsidian greaves with gold shin trim
+  // ctx.strokeStyle = '#1c1917';
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4.6;
+  ctx.beginPath();
+  ctx.moveTo(-4.5, -12 - floatY); ctx.lineTo(-6 - stride, 0);
+  ctx.moveTo(4.5, -12 - floatY); ctx.lineTo(6 + stride, 0);
+  ctx.stroke();
+
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-4.5, -11 - floatY); ctx.lineTo(-5.5 - stride * 0.8, -2);
+  ctx.moveTo(4.5, -11 - floatY); ctx.lineTo(5.5 + stride * 0.8, -2);
+  ctx.stroke();
+
+  // Golden breastplate
+  ctx.fillStyle = col;
+  // ctx.strokeStyle = '#0f172a';
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.roundRect(-10, -30 - floatY, 20, 19, 4.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Dark obsidian shoulder guards + golden pauldrons
+  // for (const side of [-1, 1]) {
+  //   ctx.fillStyle = '#1c1917';
+  //   ctx.beginPath();
+  //   ctx.ellipse(side * 9.5, -28.5 - floatY, 4.2, 2.8, side * 0.25, 0, Math.PI * 2);
+  //   ctx.fill();
+  //   ctx.fillStyle = col;
+  //   ctx.strokeStyle = '#0f172a';
+  //   ctx.lineWidth = 1;
+  //   ctx.beginPath();
+  //   ctx.ellipse(side * 9, -29.5 - floatY, 3.4, 2.2, side * 0.2, 0, Math.PI * 2);
+  //   ctx.fill();
+  //   ctx.stroke();
+  // }
+
+  // Dark chest harness V-plate + iron belt with crimson gem
+  // ctx.strokeStyle = '#1c1917';
+  // ctx.lineWidth = 2;
+  // ctx.beginPath();
+  // ctx.moveTo(-6, -28 - floatY); ctx.lineTo(0, -21 - floatY); ctx.lineTo(6, -28 - floatY);
+  // ctx.stroke();
+
+  // ctx.fillStyle = '#1c1917';
+  // ctx.fillRect(-10, -15 - floatY, 20, 3.2);
+  // ctx.fillStyle = '#ef4444';
+  // ctx.fillRect(-2, -15.2 - floatY, 4, 3.4);
+
+  // Golden-armored arms & dark obsidian bracers
+  const leftHandX = -13 + stride * 0.5;
+  const leftHandY = -17 - floatY;
+  const rightHandX = 13 - stride * 0.5;
+  const rightHandY = -18 - floatY;
+
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-9, -26 - floatY); ctx.lineTo(leftHandX, leftHandY);
+  ctx.moveTo(9, -26 - floatY); ctx.lineTo(rightHandX, rightHandY);
+  ctx.stroke();
+
+  // ctx.strokeStyle = '#1c1917';
+  // ctx.lineWidth = 4.4;
+  // ctx.beginPath();
+  // ctx.moveTo(-11.5 + stride * 0.3, -20.5 - floatY); ctx.lineTo(leftHandX, leftHandY);
+  // ctx.moveTo(11.5 - stride * 0.3, -21 - floatY); ctx.lineTo(rightHandX, rightHandY);
+  // ctx.stroke();
+
+  // Helmed head, obsidian visor & glowing eyes
+  ctx.fillStyle = col;
+  // ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(0, -35.5 - floatY, 6.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // ctx.fillStyle = '#1c1917';
+  // ctx.fillRect(-5.2, -37.5 - floatY, 10.4, 3.6);
+  // ctx.fillStyle = '#ef4444';
+  ctx.fillStyle = '#efefef';
+  ctx.fillRect(-3.5, -36.8 - floatY, 2.5, 2.2);
+  ctx.fillRect(1, -36.8 - floatY, 2.5, 2.2);
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(-2.7, -36.3 - floatY, 1, 1.1);
+  ctx.fillRect(1.8, -36.3 - floatY, 1, 1.1);
+
+  // Curved dark-obsidian horns (strictly <= -45.5 - floatY to clear HP bar at -55..-49)
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-4.8, -39.5 - floatY);
+  ctx.quadraticCurveTo(-9.5, -42 - floatY, -9, -45.5 - floatY);
+  ctx.moveTo(4.8, -39.5 - floatY);
+  ctx.quadraticCurveTo(9.5, -42 - floatY, 9, -45.5 - floatY);
+  ctx.stroke();
+
+  // 3-point crimson & gold flame crown between the horns
+  ctx.fillStyle = '#dc2626';
+  // ctx.strokeStyle = '#0f172a';
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-4.8, -40.5 - floatY);
+  ctx.lineTo(-4.5, -44.5 - floatY);
+  ctx.lineTo(-1.8, -42.5 - floatY);
+  ctx.lineTo(0, -45.5 - floatY);
+  ctx.lineTo(1.8, -42.5 - floatY);
+  ctx.lineTo(4.5, -44.5 - floatY);
+  ctx.lineTo(4.8, -40.5 - floatY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.arc(0, -41.8 - floatY, 1.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Dark obsidian pitchfork in right hand
+  // const forkTopX = rightHandX + 2;
+  // const forkTopY = -37 - floatY;
+  // ctx.strokeStyle = '#18181b';
+  // ctx.lineWidth = 2.6;
+  // ctx.beginPath();
+  // ctx.moveTo(rightHandX - 1, -2 - floatY * 0.3);
+  // ctx.lineTo(forkTopX, forkTopY);
+  // ctx.stroke();
+
+  // ctx.strokeStyle = '#475569';
+  // ctx.lineWidth = 0.9;
+  // ctx.beginPath();
+  // ctx.moveTo(rightHandX - 0.5, -4 - floatY * 0.3);
+  // ctx.lineTo(forkTopX + 0.4, forkTopY);
+  // ctx.stroke();
+
+  // // Crossbar + 3 sharp tines (peaking at -45.5 - floatY to clear HP bar)
+  // ctx.strokeStyle = '#18181b';
+  // ctx.lineWidth = 2.2;
+  // ctx.beginPath();
+  // ctx.moveTo(forkTopX - 4.5, forkTopY);
+  // ctx.lineTo(forkTopX + 4.5, forkTopY);
+  // ctx.moveTo(forkTopX - 4.5, forkTopY);
+  // ctx.quadraticCurveTo(forkTopX - 5.2, forkTopY - 4, forkTopX - 4, forkTopY - 7);
+  // ctx.moveTo(forkTopX + 4.5, forkTopY);
+  // ctx.quadraticCurveTo(forkTopX + 5.2, forkTopY - 4, forkTopX + 4, forkTopY - 7);
+  // ctx.moveTo(forkTopX, forkTopY);
+  // ctx.lineTo(forkTopX, forkTopY - 8.5);
+  // ctx.stroke();
+
+  // ctx.strokeStyle = '#64748b';
+  // ctx.lineWidth = 0.8;
+  // ctx.beginPath();
+  // ctx.moveTo(forkTopX, forkTopY - 1);
+  // ctx.lineTo(forkTopX, forkTopY - 8.2);
+  // ctx.stroke();
+
+  // 5. Front half of glowing isometric flame circle (in front of feet)
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.ellipse(0, ringY, rx, ry, 0, 0, Math.PI);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(0, ringY, rx, ry, 0, 0, Math.PI);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.globalAlpha = 0.7 * pulse;
+  ctx.strokeStyle = '#fef08a';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.ellipse(0, ringY, rx, ry, 0, 0, Math.PI);
+  ctx.stroke();
+  ctx.restore();
+
+  drawFlameTongues(
+    ctx,
+    [
+      { angle: Math.PI * 0.14, height: 5.5, width: 2.0, speed: 9.0, phase: 0.9 },
+      { angle: Math.PI * 0.37, height: 6.2, width: 2.1, speed: 10.1, phase: 2.3 },
+      { angle: Math.PI * 0.63, height: 6.0, width: 2.1, speed: 8.7, phase: 3.8 },
+      { angle: Math.PI * 0.86, height: 5.2, width: 2.0, speed: 9.6, phase: 5.1 },
+    ],
+    time,
+    ringY,
+    rx,
+    ry
+  );
 }

@@ -1,13 +1,13 @@
 import { drawRodent, drawBeast, drawInsect, drawSerpent } from './creatures.js';
 import { drawHumanoid, drawGnomeKing } from './humanoids.js';
 import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord } from './mystics.js';
-import { drawDragon, drawDemon } from './bosses.js';
+import { drawDragon, drawDemon, drawLucifer } from './bosses.js';
 
 const KIND_RENDERERS = {
   dragon: drawDragon,
   demon: drawDemon,
   demon_prince: drawDemon,
-  lucifer: drawDemon,
+  lucifer: drawLucifer,
   serpent: drawSerpent,
   eye: drawOrbOrVortex,
   vortex: drawOrbOrVortex,

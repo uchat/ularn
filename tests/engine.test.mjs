@@ -402,3 +402,26 @@ test('dart trap emits dartTrap and dart sfx events and drains 1 STR above minimu
   assert.equal(g.stats.str, 9);
   assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'dart'));
 });
+
+test('arrow trap emits arrowTrap and dart sfx events without draining STR', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'ArrowTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 50;
+  g.stats.hpMax = 50;
+  g.stats.str = 10;
+
+  g.currentLevel.item[g.px][g.py] = OBJ.OTRAPARROW;
+  g.consumeEvents();
+  g.lookForObject();
+  const events = g.consumeEvents();
+
+  const arrowEv = events.find((e) => e.type === 'arrowTrap');
+  assert.ok(arrowEv, 'Expected arrowTrap event to be emitted');
+  assert.equal(arrowEv.x, g.px);
+  assert.equal(arrowEv.y, g.py);
+  assert.ok(arrowEv.dmg >= 1 + g.level && arrowEv.dmg <= 10 + g.level);
+  assert.equal(g.stats.hp, 50 - arrowEv.dmg);
+  assert.equal(g.stats.str, 10);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'dart'));
+});

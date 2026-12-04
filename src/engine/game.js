@@ -695,6 +695,8 @@ export class UlarnGame {
         const dmg = rnd(10) + this.level;
         this.addLog(`You are hit by an arrow trap for ${dmg} damage!`, 'danger');
         this.lastNum = 'an arrow trap';
+        this.emit('arrowTrap', { x: this.px, y: this.py, dmg });
+        this.emit('sfx', { name: 'dart' });
         this.loseHp(dmg);
         return;
       }

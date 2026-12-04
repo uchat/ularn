@@ -249,7 +249,11 @@ export class IsoRenderer {
       } else if (ev.type === 'dartTrap') {
         this.shakeAmt = Math.max(this.shakeAmt, 4);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: '#84cc16', progress: 0 });
-        this.spawnDartTrap(ev.x, ev.y, ev.dmg, ev.strLost);
+        this.spawnDartTrap(ev.x, ev.y, ev.dmg, ev.strLost, true);
+      } else if (ev.type === 'arrowTrap') {
+        this.shakeAmt = Math.max(this.shakeAmt, 4);
+        this.aoeRings.push({ x: ev.x, y: ev.y, color: '#ef4444', progress: 0 });
+        this.spawnDartTrap(ev.x, ev.y, ev.dmg, 0, false);
       } else if (ev.type === 'floatingText') {
         const iso = gridToIso(ev.x, ev.y);
         this.floatingTexts.push({
@@ -357,7 +361,7 @@ export class IsoRenderer {
     }
   }
 
-  spawnDartTrap(gx, gy, dmg, strLost) {
+  spawnDartTrap(gx, gy, dmg, strLost = 0, poison = true) {
     const iso = gridToIso(gx, gy);
     const dir = Math.random() < 0.5 ? 1 : -1;
     this.dartHits.push({
@@ -367,9 +371,12 @@ export class IsoRenderer {
       endY: iso.y - 18,
       progress: 0,
       duration: 0.34,
+      poison,
     });
 
-    const poisonCols = ['#84cc16', '#4ade80', '#bef264'];
+    const particleCols = poison
+      ? ['#84cc16', '#4ade80', '#bef264']
+      : ['#f87171', '#fca5a5', '#fde047'];
     for (let i = 0; i < 6; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 22 + Math.random() * 42;
@@ -381,7 +388,7 @@ export class IsoRenderer {
         vy: Math.sin(a) * spd * 0.65 - 16,
         gravity: 65,
         size: 2 + Math.random() * 2,
-        color: poisonCols[i % poisonCols.length],
+        color: particleCols[i % particleCols.length],
         life,
         maxLife: life,
       });
@@ -882,10 +889,10 @@ export class IsoRenderer {
       ctx.save();
       ctx.globalAlpha = alpha;
 
-      // Thin flight streak behind the dart
+      // Thin flight streak behind the projectile
       if (dh.progress < 0.55) {
         const tailFrac = Math.max(0, ease - 0.35);
-        ctx.strokeStyle = 'rgba(190, 242, 100, 0.55)';
+        ctx.strokeStyle = dh.poison ? 'rgba(190, 242, 100, 0.55)' : 'rgba(226, 232, 240, 0.6)';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(dh.startX + dx * tailFrac, dh.startY + dy * tailFrac);
@@ -895,7 +902,7 @@ export class IsoRenderer {
 
       // Brief flat impact spark cross
       if (dh.progress >= 0.48 && dh.progress < 0.72) {
-        ctx.strokeStyle = '#bef264';
+        ctx.strokeStyle = dh.poison ? '#bef264' : '#fde047';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(dh.endX - 6, dh.endY - 6);
@@ -905,10 +912,10 @@ export class IsoRenderer {
         ctx.stroke();
       }
 
-      // Flat dart body: shaft, fletching, lime-green poison tip
+      // Flat projectile body: shaft, fletching, tip
       ctx.translate(x, y);
       ctx.rotate(angle);
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = dh.poison ? '#334155' : '#92400e';
       ctx.fillRect(-10, -1.2, 12, 2.4);
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
@@ -918,7 +925,7 @@ export class IsoRenderer {
       ctx.lineTo(-14, 3.5);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#84cc16';
+      ctx.fillStyle = dh.poison ? '#84cc16' : '#cbd5e1';
       ctx.beginPath();
       ctx.moveTo(7, 0);
       ctx.lineTo(1, -3);
