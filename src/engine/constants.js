@@ -552,7 +552,7 @@ export const CHARACTER_CLASSES = [
     hp: 12, spells: 1, spellMax: 1,
     stats: { str: 16, int: 6, wis: 8, con: 16, dex: 4, cha: 4 },
     knownSpells: [0], // pro
-    skin: '#e8be9e', tunic: '#b45309', cape: '#78350f', hair: '#c2410c', helmet: 'dwarfhelm',
+    skin: '#e8be9e', tunic: '#57534e', cape: '#78350f', hair: '#ea580c', helmet: 'dwarfhelm',
     startItems: () => [
       { id: OBJ.OSPEAR, arg: 0 },
     ],

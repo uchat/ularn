@@ -16,70 +16,595 @@ function armorColors(wearObj, cls) {
 function drawHeadgear(ctx, helmet, headY, isBack, classDef) {
   switch (helmet) {
     case 'wizhat':
+      // Silver-white wizard hair (full flowing hair in Back view; side lock + slender wispy beard in Front view)
+      ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        // Long flowing silver hair cascading down the back over the robe
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 4.2);
+        ctx.lineTo(7.2, headY - 4.2);
+        ctx.quadraticCurveTo(8.4, headY + 3.5, 6.2, headY + 14.8);
+        ctx.quadraticCurveTo(3.8, headY + 18.2, 1.4, headY + 16.0);
+        ctx.quadraticCurveTo(0, headY + 19.2, -1.6, headY + 16.2);
+        ctx.quadraticCurveTo(-4.0, headY + 18.2, -6.2, headY + 14.8);
+        ctx.quadraticCurveTo(-8.4, headY + 3.5, -7.2, headY - 4.2);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 4.2);
+        ctx.lineTo(-3.2, headY - 4.2);
+        ctx.quadraticCurveTo(-4.0, headY + 2.0, -5.6, headY + 6.2);
+        ctx.quadraticCurveTo(-8.0, headY + 3.8, -7.2, headY - 4.2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Slender, tapering silver wizard beard
+        ctx.beginPath();
+        ctx.moveTo(-1.4, headY + 2.6);
+        ctx.quadraticCurveTo(2.6, headY + 1.8, 6.2, headY + 2.6);
+        ctx.quadraticCurveTo(6.0, headY + 9.5, 2.2, headY + 17.2);
+        ctx.quadraticCurveTo(-1.0, headY + 10.5, -1.4, headY + 2.6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Wide brim & curved drooping wizard hat cone
       ctx.fillStyle = '#312e81';
       ctx.beginPath();
-      ctx.ellipse(0, headY - 5, 11, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, headY - 5, 11.4, 3.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(-7, headY - 5);
-      ctx.lineTo(1, headY - 21);
-      ctx.lineTo(7, headY - 5);
+      ctx.moveTo(-6.8, headY - 5.2);
+      ctx.quadraticCurveTo(-3.6, headY - 15.0, -4.8, headY - 20.5);
+      ctx.quadraticCurveTo(4.6, headY - 18.5, 6.8, headY - 5.2);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(-1, headY - 13, 2.5, 2.5);
-      break;
-    case 'horns':
-      ctx.fillStyle = '#fef3c7';
+
+      // Curved gold hatband above the brim
+      ctx.fillStyle = '#facc15';
       ctx.beginPath();
-      ctx.moveTo(-5, headY - 5); ctx.lineTo(-10, headY - 11); ctx.lineTo(-2, headY - 6);
-      ctx.moveTo(5, headY - 5); ctx.lineTo(10, headY - 11); ctx.lineTo(2, headY - 6);
+      ctx.moveTo(-6.7, headY - 5.5);
+      ctx.quadraticCurveTo(0, headY - 4.2, 6.7, headY - 5.5);
+      ctx.lineTo(6.3, headY - 7.3);
+      ctx.quadraticCurveTo(0, headY - 6.0, -6.3, headY - 7.3);
+      ctx.closePath();
       ctx.fill();
-      break;
-    case 'dwarfhelm':
-      ctx.fillStyle = '#94a3b8';
-      ctx.beginPath();
-      ctx.arc(0, headY - 2, 7.5, Math.PI, 0);
-      ctx.fill();
+
+      // 4-point gold star on the front of the hat
       if (!isBack) {
-        ctx.fillStyle = classDef.hair;
+        const sx = 1.0;
+        const sy = headY - 12.2;
+        ctx.fillStyle = '#fde047';
         ctx.beginPath();
-        ctx.moveTo(-4, headY + 3); ctx.lineTo(5, headY + 3); ctx.lineTo(1, headY + 11);
+        ctx.moveTo(sx, sy - 2.8);
+        ctx.lineTo(sx + 0.9, sy - 0.9);
+        ctx.lineTo(sx + 2.8, sy);
+        ctx.lineTo(sx + 0.9, sy + 0.9);
+        ctx.lineTo(sx, sy + 2.8);
+        ctx.lineTo(sx - 0.9, sy + 0.9);
+        ctx.lineTo(sx - 2.8, sy);
+        ctx.lineTo(sx - 0.9, sy - 0.9);
         ctx.closePath();
         ctx.fill();
       }
       break;
-    case 'hood':
-      ctx.fillStyle = '#1e293b';
+    case 'horns':
+      // Pointed ogre ears (both sides in Back view, left side in 3/4 Front view)
+      ctx.fillStyle = classDef.skin;
       ctx.beginPath();
-      ctx.arc(0, headY - 1, 8, Math.PI * 0.85, Math.PI * 2.15);
+      ctx.moveTo(-6.4, headY - 1.4);
+      ctx.lineTo(-10.2, headY - 2.4);
+      ctx.lineTo(-7.2, headY + 1.6);
+      ctx.closePath();
+      if (isBack) {
+        ctx.moveTo(6.4, headY - 1.4);
+        ctx.lineTo(10.2, headY - 2.4);
+        ctx.lineTo(7.2, headY + 1.6);
+        ctx.closePath();
+      }
       ctx.fill();
+
+      // Shaggy dark hair (full coarse mane in Back view, rough back-crown tuft in Front view)
+      ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        ctx.beginPath();
+        ctx.arc(0, headY - 0.8, 7.2, Math.PI * 0.88, Math.PI * 2.12);
+        ctx.lineTo(6.6, headY + 4.4);
+        ctx.lineTo(3.5, headY + 5.8);
+        ctx.lineTo(0.8, headY + 4.5);
+        ctx.lineTo(-1.8, headY + 6.0);
+        ctx.lineTo(-4.8, headY + 4.6);
+        ctx.lineTo(-6.8, headY + 3.4);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.0, 7.2, Math.PI * 0.96, Math.PI * 1.65);
+        ctx.lineTo(-1.2, headY - 4.8);
+        ctx.lineTo(-5.8, headY - 3.6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Compact curved ivory horns (Front & Back)
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.moveTo(-5.2, headY - 4.6);
+      ctx.quadraticCurveTo(-8.0, headY - 6.2, -7.2, headY - 10.0);
+      ctx.quadraticCurveTo(-5.4, headY - 8.2, -2.6, headY - 6.4);
+      ctx.closePath();
+      ctx.moveTo(5.2, headY - 4.6);
+      ctx.quadraticCurveTo(8.0, headY - 6.2, 7.2, headY - 10.0);
+      ctx.quadraticCurveTo(5.4, headY - 8.2, 2.6, headY - 6.4);
+      ctx.closePath();
+      ctx.fill();
+
+      if (!isBack) {
+        // Heavy scowling brow ridge over the eyes
+        ctx.fillStyle = '#4d6b35';
+        ctx.beginPath();
+        ctx.moveTo(0.4, headY - 3.3);
+        ctx.lineTo(3.9, headY - 2.3);
+        ctx.lineTo(6.9, headY - 3.1);
+        ctx.lineTo(6.8, headY - 1.5);
+        ctx.lineTo(3.9, headY - 1.0);
+        ctx.lineTo(0.6, headY - 1.7);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    case 'dwarfhelm':
+      if (isBack) {
+        // Thick copper hair spilling out beneath the back of the helm
+        ctx.fillStyle = classDef.hair;
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 1.5);
+        ctx.lineTo(7.2, headY - 1.5);
+        ctx.lineTo(7.6, headY + 4.8);
+        ctx.quadraticCurveTo(3.8, headY + 7.2, 0, headY + 6.2);
+        ctx.quadraticCurveTo(-3.8, headY + 7.2, -7.6, headY + 4.8);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Full bushy beard wrapping cheeks and chin down toward the belt
+        ctx.fillStyle = classDef.hair;
+        ctx.beginPath();
+        ctx.moveTo(-6.6, headY - 1.8);
+        ctx.quadraticCurveTo(-7.2, headY + 5.5, -4.6, headY + 10.5);
+        ctx.quadraticCurveTo(-2.4, headY + 14.8, 1.2, headY + 15.0);
+        ctx.quadraticCurveTo(5.0, headY + 14.5, 6.4, headY + 9.5);
+        ctx.quadraticCurveTo(7.4, headY + 5.2, 6.8, headY + 1.6);
+        ctx.lineTo(4.6, headY + 2.2);
+        ctx.lineTo(-0.5, headY + 1.8);
+        ctx.lineTo(-3.6, headY - 1.8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sweeping darker-copper mustache
+        ctx.fillStyle = '#c2410c';
+        ctx.beginPath();
+        ctx.moveTo(3.4, headY + 1.4);
+        ctx.quadraticCurveTo(0.2, headY + 1.4, -1.6, headY + 4.4);
+        ctx.quadraticCurveTo(1.0, headY + 4.2, 3.4, headY + 3.0);
+        ctx.quadraticCurveTo(5.6, headY + 4.2, 7.6, headY + 4.0);
+        ctx.quadraticCurveTo(6.6, headY + 1.4, 3.4, headY + 1.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Forged steel dome
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(0, headY - 2.2, 7.6, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Raised steel center crown ridge (follows 3/4 dome meridian to noseguard in Front view)
+      if (isBack) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.roundRect(-1.2, headY - 10.4, 2.4, 7.2, 1.2);
+        ctx.fill();
+      } else {
+        ctx.save();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-0.2, headY - 9.5);
+        ctx.quadraticCurveTo(3.9, headY - 8.6, 3.9, headY - 3.2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Cheek-guard (Front) or flared neck-guard flange (Back)
+      ctx.fillStyle = '#64748b';
+      if (isBack) {
+        ctx.beginPath();
+        ctx.moveTo(-7.8, headY - 2.2);
+        ctx.lineTo(7.8, headY - 2.2);
+        ctx.lineTo(8.4, headY + 0.4);
+        ctx.lineTo(-8.4, headY + 0.4);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillRect(-7.7, headY - 2.0, 2.4, 3.4);
+      }
+
+      // Bronze brow band
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(-8.0, headY - 3.4, 16.0, 2.0);
+
+      // Steel noseguard between the eyes (Front view)
+      if (!isBack) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(3.35, headY - 2.0, 1.1, 3.2);
+      }
+      break;
+    case 'hood':
+      if (isBack) {
+        // Full draped assassin hood covering the head down into the cowl shoulders
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(-7.8, headY + 6.8);
+        ctx.quadraticCurveTo(-8.8, headY - 1.5, -7.2, headY - 5.8);
+        ctx.quadraticCurveTo(-4.8, headY - 10.6, -1.6, headY - 12.2);
+        ctx.quadraticCurveTo(3.8, headY - 10.4, 7.2, headY - 5.6);
+        ctx.quadraticCurveTo(8.8, headY - 1.5, 7.8, headY + 6.8);
+        ctx.quadraticCurveTo(0, headY + 9.2, -7.8, headY + 6.8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle darker center hood fold seam
+        ctx.save();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-1.4, headY - 11.4);
+        ctx.quadraticCurveTo(0, headY - 2.0, 0, headY + 7.6);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // Lower-face dark stealth cloth mask (leaves only eyes peeking out)
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(-5.0, headY + 1.6);
+        ctx.quadraticCurveTo(3.4, headY + 0.8, 7.1, headY + 1.5);
+        ctx.arc(0, headY, 7.2, 0.21, Math.PI * 0.78);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle cloth fold rim along top of mask
+        ctx.save();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-4.4, headY + 1.7);
+        ctx.quadraticCurveTo(3.4, headY + 1.0, 6.8, headY + 1.6);
+        ctx.stroke();
+        ctx.restore();
+
+        // Pointed thief/assassin cowl hood framing the eyes
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(-7.6, headY + 5.8);
+        ctx.quadraticCurveTo(-9.0, headY - 2.4, -7.8, headY - 7.0);
+        ctx.quadraticCurveTo(-7.2, headY - 10.6, -5.6, headY - 11.8);
+        ctx.quadraticCurveTo(2.6, headY - 10.4, 7.6, headY - 3.4);
+        ctx.lineTo(7.4, headY - 2.1);
+        ctx.quadraticCurveTo(3.4, headY - 3.0, -1.6, headY - 2.2);
+        ctx.quadraticCurveTo(-4.0, headY - 1.2, -4.4, headY + 6.4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Deep hood inner shadow just above the eyes
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(-3.4, headY - 2.0);
+        ctx.quadraticCurveTo(3.2, headY - 3.0, 7.2, headY - 2.2);
+        ctx.lineTo(6.9, headY - 1.3);
+        ctx.quadraticCurveTo(3.2, headY - 2.1, -2.6, headY - 1.1);
+        ctx.closePath();
+        ctx.fill();
+      }
       break;
     case 'bandana':
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(-7, headY - 5, 14, 3);
+      // Shaggy 80s dark hair (back mullet in Back view, crown + left side hair in Front view)
+      ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.0, 7.4, Math.PI * 0.9, Math.PI * 2.1);
+        ctx.lineTo(7.4, headY + 5.2);
+        ctx.lineTo(4.4, headY + 6.8);
+        ctx.lineTo(2.0, headY + 5.4);
+        ctx.lineTo(-0.4, headY + 7.2);
+        ctx.lineTo(-3.2, headY + 5.5);
+        ctx.lineTo(-6.2, headY + 6.6);
+        ctx.lineTo(-7.6, headY + 4.4);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.2, 7.4, Math.PI * 0.92, Math.PI * 1.96);
+        ctx.lineTo(6.8, headY - 4.0);
+        ctx.lineTo(-3.6, headY - 3.8);
+        ctx.lineTo(-4.2, headY + 2.4);
+        ctx.lineTo(-5.8, headY + 6.2);
+        ctx.lineTo(-7.8, headY + 4.2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Tousled crown tufts (visible from both Front and Back)
       ctx.beginPath();
-      ctx.moveTo(-7, headY - 4); ctx.lineTo(-13, headY - 1); ctx.lineTo(-11, headY - 6);
+      ctx.moveTo(-4.5, headY - 7.0);
+      ctx.lineTo(-2.5, headY - 9.8);
+      ctx.lineTo(-0.4, headY - 8.2);
+      ctx.lineTo(1.8, headY - 10.0);
+      ctx.lineTo(3.6, headY - 7.8);
+      ctx.lineTo(5.6, headY - 8.6);
+      ctx.lineTo(5.4, headY - 6.0);
+      ctx.closePath();
       ctx.fill();
+
+      // Red headband wrap
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-7.4, headY - 5.2, 14.8, 2.8);
+
+      if (isBack) {
+        // Centered back knot + twin hanging bandana tails
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.moveTo(-0.4, headY - 3.4);
+        ctx.lineTo(-4.4, headY + 1.6);
+        ctx.lineTo(-2.2, headY + 2.0);
+        ctx.lineTo(0.4, headY - 2.8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(0.4, headY - 3.4);
+        ctx.lineTo(4.4, headY + 1.4);
+        ctx.lineTo(2.2, headY + 1.9);
+        ctx.lineTo(-0.4, headY - 2.8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, headY - 3.8, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Back-left knot + twin fluttering bandana tails
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 3.6);
+        ctx.lineTo(-13.8, headY - 0.6);
+        ctx.lineTo(-12.2, headY - 3.2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 4.2);
+        ctx.lineTo(-14.6, headY - 4.6);
+        ctx.lineTo(-12.8, headY - 6.6);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(-7.4, headY - 3.8, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
       break;
     case 'circlet':
+      // Sleek long golden-blonde hair (flowing straight over cloak in Back view; swept bangs + shoulder lock in Front view)
       ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        ctx.beginPath();
+        ctx.arc(0, headY - 0.8, 7.3, Math.PI * 0.92, Math.PI * 2.08);
+        ctx.lineTo(6.4, headY + 13.8);
+        ctx.quadraticCurveTo(0, headY + 17.0, -6.4, headY + 13.8);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.0, 7.3, Math.PI * 0.92, Math.PI * 1.94);
+        ctx.quadraticCurveTo(3.4, headY - 4.4, -0.8, headY - 3.2);
+        ctx.quadraticCurveTo(-3.2, headY - 2.2, -4.0, headY + 2.6);
+        ctx.lineTo(-4.8, headY + 11.4);
+        ctx.quadraticCurveTo(-7.6, headY + 9.4, -7.8, headY + 2.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Sleek pointed elf ears peeking through the hair
+      ctx.fillStyle = classDef.skin;
       ctx.beginPath();
-      ctx.arc(0, headY - 2, 7.2, Math.PI, 0);
+      ctx.moveTo(-6.2, headY - 1.2);
+      ctx.lineTo(-11.8, headY - 3.6);
+      ctx.lineTo(-6.8, headY + 1.0);
+      ctx.closePath();
+      if (isBack) {
+        ctx.moveTo(6.2, headY - 1.2);
+        ctx.lineTo(11.8, headY - 3.6);
+        ctx.lineTo(6.8, headY + 1.0);
+        ctx.closePath();
+      }
       ctx.fill();
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(-6, headY - 5, 12, 2);
+
+      // High-contrast silver circlet band
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-6.8, headY - 4.8);
+      ctx.quadraticCurveTo(0, headY - 3.6, 6.8, headY - 4.8);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-6.6, headY - 5.0);
+      ctx.quadraticCurveTo(0, headY - 3.8, 6.6, headY - 5.0);
+      ctx.stroke();
+      ctx.restore();
+
+      // Emerald diamond gem on the forehead (Front view, aligned above the eyes)
+      if (!isBack) {
+        const gx = 3.6;
+        const gy = headY - 4.2;
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - 1.9);
+        ctx.lineTo(gx + 1.5, gy);
+        ctx.lineTo(gx, gy + 1.9);
+        ctx.lineTo(gx - 1.5, gy);
+        ctx.closePath();
+        ctx.fill();
+      }
       break;
     case 'glasses':
       ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        // Full back-of-head hair down to the nape
+        ctx.beginPath();
+        ctx.arc(0, headY - 0.5, 7.2, Math.PI * 0.82, Math.PI * 2.18);
+        ctx.quadraticCurveTo(0, headY + 5.2, -6.08, headY + 3.36);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Swept side-parted hair with left temple/sideburn
+        ctx.beginPath();
+        ctx.arc(0, headY - 0.8, 7.3, Math.PI * 0.88, Math.PI * 1.92);
+        ctx.quadraticCurveTo(3.2, headY - 4.4, -0.5, headY - 3.4);
+        ctx.quadraticCurveTo(-3.4, headY - 2.6, -4.4, headY + 1.6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Signature messy cowlick tuft (visible from both Front and Back)
       ctx.beginPath();
-      ctx.arc(0, headY - 3, 7, Math.PI, 0);
+      ctx.moveTo(-2.4, headY - 7.4);
+      ctx.quadraticCurveTo(-1.8, headY - 11.2, 0.8, headY - 10.6);
+      ctx.quadraticCurveTo(-0.2, headY - 9.0, 0.4, headY - 7.6);
+      ctx.quadraticCurveTo(1.8, headY - 10.0, 3.6, headY - 9.0);
+      ctx.quadraticCurveTo(2.0, headY - 8.0, 2.2, headY - 7.2);
+      ctx.closePath();
       ctx.fill();
+
       if (!isBack) {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(0.5, headY - 2.5, 3, 2.5);
-        ctx.strokeRect(4, headY - 2.5, 3, 2.5);
+        // Subtle pale lens tint
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.32)';
+        ctx.beginPath();
+        ctx.roundRect(0.6, headY - 2.5, 3.2, 3.4, 0.7);
+        ctx.roundRect(4.2, headY - 2.5, 2.7, 3.4, 0.7);
+        ctx.fill();
+
+        // Dark horn-rimmed frames + temple arm
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.95;
+        ctx.beginPath();
+        ctx.moveTo(-4.8, headY - 1.1);
+        ctx.lineTo(0.6, headY - 1.1);
+        ctx.roundRect(0.6, headY - 2.5, 3.2, 3.4, 0.7);
+        ctx.roundRect(4.2, headY - 2.5, 2.7, 3.4, 0.7);
+        ctx.stroke();
+
+        // Classic white tape bridge
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(3.55, headY - 1.6, 0.9, 1.3);
+
+        // Flat red bow tie at the neckline (stays visible over armor)
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(-2.2, headY + 6.2);
+        ctx.lineTo(0.8, headY + 7.8);
+        ctx.lineTo(-2.2, headY + 9.4);
+        ctx.closePath();
+        ctx.moveTo(4.2, headY + 6.2);
+        ctx.lineTo(1.2, headY + 7.8);
+        ctx.lineTo(4.2, headY + 9.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(0.2, headY + 7.0, 1.6, 1.6);
+      }
+      break;
+    case 'ridge':
+      // Wild, voluminous dark Klingon mane
+      ctx.fillStyle = classDef.hair;
+      if (isBack) {
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.2, 7.6, Math.PI * 0.88, Math.PI * 2.12);
+        ctx.lineTo(8.8, headY + 3.4);
+        ctx.lineTo(7.4, headY + 7.6);
+        ctx.lineTo(4.6, headY + 6.2);
+        ctx.lineTo(2.4, headY + 8.6);
+        ctx.lineTo(0, headY + 6.6);
+        ctx.lineTo(-2.6, headY + 8.6);
+        ctx.lineTo(-4.8, headY + 6.2);
+        ctx.lineTo(-7.6, headY + 7.6);
+        ctx.lineTo(-8.8, headY + 3.4);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Swept-back dark hair leaving the ridged forehead exposed
+        ctx.beginPath();
+        ctx.arc(0, headY - 1.2, 7.5, Math.PI * 0.90, Math.PI * 1.62);
+        ctx.quadraticCurveTo(1.2, headY - 7.8, -1.2, headY - 5.6);
+        ctx.quadraticCurveTo(-3.6, headY - 3.6, -4.4, headY + 2.0);
+        ctx.lineTo(-5.4, headY + 8.2);
+        ctx.lineTo(-7.6, headY + 6.4);
+        ctx.lineTo(-8.8, headY + 7.4);
+        ctx.lineTo(-8.6, headY + 2.2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sculpted Klingon forehead cranial ridges + stern brow
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#5c361e';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0.8, headY - 5.2);
+        ctx.lineTo(3.2, headY - 4.5);
+        ctx.lineTo(4.8, headY - 5.1);
+        ctx.moveTo(0.6, headY - 3.5);
+        ctx.lineTo(3.6, headY - 2.8);
+        ctx.lineTo(5.8, headY - 3.4);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#c28c66';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(1.0, headY - 5.8);
+        ctx.lineTo(3.2, headY - 5.1);
+        ctx.lineTo(4.6, headY - 5.7);
+        ctx.moveTo(0.8, headY - 4.1);
+        ctx.lineTo(3.6, headY - 3.4);
+        ctx.lineTo(5.6, headY - 4.0);
+        ctx.stroke();
+
+        ctx.strokeStyle = classDef.hair;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(1.2, headY - 2.1);
+        ctx.lineTo(3.9, headY - 1.5);
+        ctx.lineTo(6.4, headY - 2.0);
+        ctx.stroke();
+        ctx.restore();
+
+        // Sharp trim Klingon goatee hugging the chin
+        ctx.fillStyle = classDef.hair;
+        ctx.beginPath();
+        ctx.moveTo(0.4, headY + 3.4);
+        ctx.quadraticCurveTo(3.6, headY + 2.8, 6.2, headY + 3.4);
+        ctx.quadraticCurveTo(5.8, headY + 6.4, 3.6, headY + 8.0);
+        ctx.quadraticCurveTo(1.2, headY + 6.6, 0.4, headY + 3.4);
+        ctx.closePath();
+        ctx.fill();
       }
       break;
     default:
@@ -168,7 +693,33 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.rotate(lean);
   }
 
-  const armCol = armorColors(wearObj, classDef);
+  const isOgre = classDef.helmet === 'horns';
+  const isKlingon = classDef.helmet === 'ridge';
+  const isElf = classDef.helmet === 'circlet';
+  const isRogue = classDef.helmet === 'hood';
+  if (classDef.helmet === 'dwarfhelm') {
+    ctx.scale(1.1, 0.86);
+  } else if (isOgre) {
+    ctx.scale(1.18, 1.12);
+  } else if (isKlingon) {
+    ctx.scale(1.06, 1.04);
+  } else if (isElf) {
+    ctx.scale(0.92, 1.05);
+  } else if (isRogue) {
+    ctx.scale(0.95, 0.98);
+  }
+
+  const isRambo = Boolean(classDef.rambo || classDef.helmet === 'bandana');
+  const isShirtless = isRambo && !wearObj;
+  const isBareOgre = isOgre && !wearObj;
+  const isWizard = classDef.helmet === 'wizhat';
+  const isWizardRobe = isWizard && !wearObj;
+  const hasCape = !isRambo && !isWizard;
+  const armCol = isShirtless
+    ? { body: classDef.skin, trim: null }
+    : armorColors(wearObj, classDef);
+  const armStroke = isBareOgre ? classDef.skin : armCol.body;
+  const armWidth = isBareOgre ? 4.4 : 3.8;
 
   const drawCape = () => {
     const sway = Math.sin(walkPhase) * 3.5 * walkAmt + Math.sin(time * 2.5) * 1.2;
@@ -176,13 +727,59 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.beginPath();
     ctx.moveTo(-6, -24 + bodyY);
     ctx.lineTo(6, -24 + bodyY);
-    ctx.lineTo(9 - sway * 0.5, -5 + bodyY);
-    ctx.lineTo(-10 - sway, -4 + bodyY);
+    if (isOgre) {
+      ctx.lineTo(9.5 - sway * 0.5, -7 + bodyY);
+      ctx.lineTo(6.2 - sway * 0.6, -9.5 + bodyY);
+      ctx.lineTo(3.5 - sway * 0.7, -5.5 + bodyY);
+      ctx.lineTo(0 - sway * 0.75, -8.5 + bodyY);
+      ctx.lineTo(-3.8 - sway * 0.85, -4.8 + bodyY);
+      ctx.lineTo(-6.8 - sway * 0.9, -8.0 + bodyY);
+      ctx.lineTo(-10.5 - sway, -5.5 + bodyY);
+    } else if (isElf) {
+      ctx.lineTo(8.2 - sway * 0.5, -6.5 + bodyY);
+      ctx.lineTo(0 - sway * 0.75, -2.4 + bodyY);
+      ctx.lineTo(-9.0 - sway, -6.0 + bodyY);
+    } else if (isRogue) {
+      ctx.lineTo(8.4 - sway * 0.5, -7.2 + bodyY);
+      ctx.lineTo(1.2 - sway * 0.68, -6.4 + bodyY);
+      ctx.lineTo(-0.2 - sway * 0.72, -10.2 + bodyY);
+      ctx.lineTo(-1.8 - sway * 0.78, -6.2 + bodyY);
+      ctx.lineTo(-9.2 - sway, -6.8 + bodyY);
+    } else {
+      ctx.lineTo(9 - sway * 0.5, -5 + bodyY);
+      ctx.lineTo(-10 - sway, -4 + bodyY);
+    }
     ctx.closePath();
     ctx.fill();
+    if (isElf) {
+      ctx.save();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(7.8 - sway * 0.5, -6.8 + bodyY);
+      ctx.lineTo(0 - sway * 0.75, -2.9 + bodyY);
+      ctx.lineTo(-8.6 - sway, -6.3 + bodyY);
+      ctx.stroke();
+      ctx.restore();
+    } else if (isRogue) {
+      ctx.save();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(8.0 - sway * 0.5, -7.5 + bodyY);
+      ctx.lineTo(1.2 - sway * 0.68, -6.8 + bodyY);
+      ctx.moveTo(-1.8 - sway * 0.78, -6.6 + bodyY);
+      ctx.lineTo(-8.8 - sway, -7.1 + bodyY);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (isBack && isOgre) {
+      ctx.fillStyle = '#b08968';
+      ctx.fillRect(-6.4, -24.5 + bodyY, 12.8, 2.6);
+    }
   };
 
-  if (!isBack) drawCape();
+  if (!isBack && hasCape) drawCape();
 
   const drawLeg = (hipX, swingX, liftY, shade) => {
     ctx.strokeStyle = shade;
@@ -199,27 +796,221 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.fill();
   };
 
-  drawLeg(-3.2, -stride, rightLift, '#1e293b');
-  drawLeg(3.2, stride, leftLift, '#334155');
+  drawLeg(-3.2, -stride, rightLift, isRambo ? '#36452b' : isElf ? '#065f46' : isRogue ? '#0f172a' : '#1e293b');
+  drawLeg(3.2, stride, leftLift, isRambo ? '#4a5d3b' : isElf ? '#047857' : isRogue ? '#1e293b' : '#334155');
 
   ctx.fillStyle = armCol.body;
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.roundRect(-8, -26 + bodyY, 16, 16, 4);
-  ctx.fill();
-  ctx.stroke();
+  if (isWizardRobe) {
+    const hemSway = Math.sin(walkPhase) * 1.4 * aliveWalk;
+    ctx.beginPath();
+    ctx.moveTo(-5.0, -26 + bodyY);
+    ctx.lineTo(5.0, -26 + bodyY);
+    ctx.quadraticCurveTo(8.0, -26 + bodyY, 8.0, -22 + bodyY);
+    ctx.lineTo(10.2 + hemSway * 0.4, -2.5 + bodyY);
+    ctx.quadraticCurveTo(hemSway * 0.45, -1.2 + bodyY, -10.2 + hemSway * 0.5, -2.5 + bodyY);
+    ctx.lineTo(-8.0, -22 + bodyY);
+    ctx.quadraticCurveTo(-8.0, -26 + bodyY, -5.0, -26 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
 
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(-8, -14 + bodyY, 16, 3);
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
-  ctx.fillStyle = armCol.trim;
-  ctx.fillRect(-6, -25 + bodyY, 12, 2.5);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-9.2 + hemSway * 0.45, -4.4 + bodyY, 18.4, 1.5);
+    if (!isBack) {
+      ctx.fillRect(-1.1, -24.5 + bodyY, 2.2, 21.5);
+    }
+  } else {
+    ctx.beginPath();
+    ctx.roundRect(-8, -26 + bodyY, 16, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  if (isShirtless) {
+    // Olive fatigues waistband beneath the belt
+    ctx.fillStyle = '#36452b';
+    ctx.beginPath();
+    ctx.roundRect(-7.4, -12 + bodyY, 14.8, 2.2, 1.5);
+    ctx.fill();
+
+    // Diagonal ammo bandolier across bare chest / back
+    const sx0 = isBack ? 6.4 : -6.4;
+    const sy0 = -25.0 + bodyY;
+    const sx1 = isBack ? -6.8 : 6.8;
+    const sy1 = -14.0 + bodyY;
+    ctx.save();
+    ctx.strokeStyle = '#292524';
+    ctx.lineWidth = 3.0;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.moveTo(sx0, sy0);
+    ctx.lineTo(sx1, sy1);
+    ctx.stroke();
+
+    const nx = isBack ? 0.64 : -0.64;
+    const ny = 0.77;
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (const t of [0.2, 0.42, 0.64, 0.85]) {
+      const bx = sx0 + (sx1 - sx0) * t;
+      const by = sy0 + (sy1 - sy0) * t;
+      ctx.moveTo(bx - nx * 1.2, by - ny * 1.2);
+      ctx.lineTo(bx + nx * 1.2, by + ny * 1.2);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (isBareOgre && !isBack) {
+    // Bare green upper-right shoulder matching the diagonal pelt cut
+    ctx.fillStyle = classDef.skin;
+    ctx.beginPath();
+    ctx.moveTo(-2.8, -25.4 + bodyY);
+    ctx.lineTo(4.2, -25.4 + bodyY);
+    ctx.quadraticCurveTo(7.4, -25.4 + bodyY, 7.4, -22.2 + bodyY);
+    ctx.lineTo(7.4, -18.8 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Shaggy tan fur trim overlapping the diagonal pelt neckline and wrapping under the right arm
+    ctx.fillStyle = '#b08968';
+    ctx.beginPath();
+    ctx.moveTo(-7.4, -22.6 + bodyY);
+    ctx.quadraticCurveTo(-7.4, -25.4 + bodyY, -4.2, -25.4 + bodyY);
+    ctx.lineTo(-2.4, -25.4 + bodyY);
+    ctx.lineTo(7.4, -18.8 + bodyY);
+    ctx.lineTo(7.4, -16.4 + bodyY);
+    ctx.lineTo(4.6, -18.0 + bodyY);
+    ctx.lineTo(2.4, -17.6 + bodyY);
+    ctx.lineTo(-0.4, -20.2 + bodyY);
+    ctx.lineTo(-3.2, -20.0 + bodyY);
+    ctx.lineTo(-5.4, -22.0 + bodyY);
+    ctx.lineTo(-7.4, -21.2 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  if (isKlingon && !isBack) {
+    // Wide ribbed metallic silver Klingon baldric sash (stays visible over armor)
+    const kx0 = -5.6;
+    const ky0 = -25.2 + bodyY;
+    const kx1 = 6.6;
+    const ky1 = -13.8 + bodyY;
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(kx0, ky0);
+    ctx.lineTo(kx1, ky1);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(kx0, ky0);
+    ctx.lineTo(kx1, ky1);
+    ctx.stroke();
+
+    // Articulated metallic rib notches
+    const knx = -0.68;
+    const kny = 0.73;
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (const t of [0.22, 0.44, 0.66, 0.84]) {
+      const rx = kx0 + (kx1 - kx0) * t;
+      const ry = ky0 + (ky1 - ky0) * t;
+      ctx.moveTo(rx - knx * 1.6, ry - kny * 1.6);
+      ctx.lineTo(rx + knx * 1.6, ry + kny * 1.6);
+    }
+    ctx.stroke();
+
+    // Gold warrior crest diamond at mid-chest
+    const cx = kx0 + (kx1 - kx0) * 0.44;
+    const cy = ky0 + (ky1 - ky0) * 0.44;
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 1.9);
+    ctx.lineTo(cx + 1.9, cy);
+    ctx.lineTo(cx, cy + 1.9);
+    ctx.lineTo(cx - 1.9, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  if (isWizardRobe) {
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillRect(-8.6, -14.5 + bodyY, 17.2, 2.8);
+    if (!isBack) {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-1.6, -14.5 + bodyY, 3.2, 2.8);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(1.4, -11.7 + bodyY, 1.6, 4.8);
+    }
+  } else {
+    ctx.fillStyle = isRogue ? '#1e293b' : '#451a03';
+    ctx.fillRect(-8, -14 + bodyY, 16, 3);
+    if (!isBack) {
+      ctx.fillStyle = isBareOgre ? '#d6d3d1' : isRogue ? '#64748b' : '#facc15';
+      ctx.fillRect(-1.5, -14 + bodyY, 3, 3);
+    }
+  }
+  if (isElf && !isBack) {
+    // Emerald cloak shoulder collar & silver leaf brooch (stays visible over Leather Armor)
+    ctx.fillStyle = classDef.cape;
+    ctx.beginPath();
+    ctx.moveTo(-7.2, -25.4 + bodyY);
+    ctx.lineTo(7.2, -25.4 + bodyY);
+    ctx.lineTo(6.2, -22.2 + bodyY);
+    ctx.lineTo(1.0, -20.6 + bodyY);
+    ctx.lineTo(-6.2, -22.4 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+
+    const bx = 1.0;
+    const by = -22.4 + bodyY;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(bx, by - 2.0);
+    ctx.lineTo(bx + 1.8, by);
+    ctx.lineTo(bx, by + 2.0);
+    ctx.lineTo(bx - 1.8, by);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#10b981';
+    ctx.fillRect(bx - 0.6, by - 0.6, 1.2, 1.2);
+  } else if (isRogue && !isBack) {
+    // Draped shadow-slate cowl mantle connecting hood into shoulders (visible over Leather Armor)
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.moveTo(-7.4, -25.4 + bodyY);
+    ctx.lineTo(7.4, -25.4 + bodyY);
+    ctx.lineTo(6.4, -21.2 + bodyY);
+    ctx.quadraticCurveTo(1.4, -19.0 + bodyY, -6.4, -21.0 + bodyY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.save();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(-6.4, -21.0 + bodyY);
+    ctx.quadraticCurveTo(1.4, -19.0 + bodyY, 6.4, -21.2 + bodyY);
+    ctx.stroke();
+    ctx.restore();
+  } else if (armCol.trim && !isBareOgre && !isKlingon) {
+    ctx.fillStyle = armCol.trim;
+    ctx.fillRect(-6, -25 + bodyY, 12, 2.5);
+  }
 
   const offSwing = stride * 0.85;
-  ctx.strokeStyle = armCol.body;
-  ctx.lineWidth = 3.8;
+  ctx.strokeStyle = armStroke;
+  ctx.lineWidth = armWidth;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(-7, -23 + bodyY);
@@ -235,40 +1026,13 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.stroke();
   }
 
-  const headY = -32 + bodyY;
-  ctx.fillStyle = classDef.skin;
-  ctx.strokeStyle = '#1c1917';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(0, headY, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  if (deathAmt > 0.2) {
-    ctx.strokeStyle = '#7f1d1d';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(0.8, headY - 2); ctx.lineTo(3.2, headY + 0.4);
-    ctx.moveTo(3.2, headY - 2); ctx.lineTo(0.8, headY + 0.4);
-    ctx.moveTo(4.0, headY - 2); ctx.lineTo(6.4, headY + 0.4);
-    ctx.moveTo(6.4, headY - 2); ctx.lineTo(4.0, headY + 0.4);
-    ctx.stroke();
-  } else if (!isBack) {
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(1.5, headY - 1.5, 1.8, 2);
-    ctx.fillRect(4.5, headY - 1.5, 1.8, 2);
-  }
-
-  drawHeadgear(ctx, classDef.helmet, headY, isBack, classDef);
-  if (isBack) drawCape();
-
   const attackSwing = Math.sin(attackAmt * Math.PI) * 1.4;
   const armAngle = -0.35 + (-stride * 0.08) + attackSwing;
   ctx.save();
   ctx.translate(7, -22 + bodyY);
   ctx.rotate(armAngle);
-  ctx.strokeStyle = armCol.body;
-  ctx.lineWidth = 3.8;
+  ctx.strokeStyle = armStroke;
+  ctx.lineWidth = armWidth;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(0, 0);
@@ -508,6 +1272,34 @@ export function drawHero(ctx, sx, sy, opts) {
     }
   }
   ctx.restore();
+
+  if (isBack && hasCape) drawCape();
+
+  const headY = -32 + bodyY;
+  ctx.fillStyle = classDef.skin;
+  ctx.strokeStyle = '#1c1917';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, headY, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (deathAmt > 0.2) {
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0.8, headY - 2); ctx.lineTo(3.2, headY + 0.4);
+    ctx.moveTo(3.2, headY - 2); ctx.lineTo(0.8, headY + 0.4);
+    ctx.moveTo(4.0, headY - 2); ctx.lineTo(6.4, headY + 0.4);
+    ctx.moveTo(6.4, headY - 2); ctx.lineTo(4.0, headY + 0.4);
+    ctx.stroke();
+  } else if (!isBack) {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(1.5, headY - 1.5, 1.8, 2);
+    ctx.fillRect(4.5, headY - 1.5, 1.8, 2);
+  }
+
+  drawHeadgear(ctx, classDef.helmet, headY, isBack, classDef);
 
   if (attackAmt > 0.05 && attackAmt < 0.95) {
     ctx.strokeStyle = `rgba(254, 240, 138, ${(Math.sin(attackAmt * Math.PI) * 0.85).toFixed(2)})`;
