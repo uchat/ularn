@@ -39,9 +39,8 @@ export function drawDragon(ctx, { col, bob, stride, walkPhase, time }) {
   ctx.stroke();
 }
 
-export function drawDemon(ctx, { mon, col, bob, stride, time }) {
-  const hScale = mon.kind === 'demon_prince' ? 1.15 : 1.05;
-  ctx.scale(hScale, hScale);
+export function drawDemon(ctx, { col, bob, stride, time }) {
+  ctx.scale(1.05, 1.05);
 
   ctx.fillStyle = 'rgba(220,38,38,0.25)';
   ctx.beginPath(); ctx.arc(0, -22 - bob, 20, 0, Math.PI * 2); ctx.fill();
@@ -73,6 +72,122 @@ export function drawDemon(ctx, { mon, col, bob, stride, time }) {
   ctx.fillStyle = '#fef08a';
   ctx.fillRect(-3.5, -38 - bob, 2.5, 2.5);
   ctx.fillRect(2, -38 - bob, 2.5, 2.5);
+}
+
+export function drawDemonPrince(ctx, { col, bob, stride, time }) {
+  const floatY = bob * 0.5;
+  const sway = Math.sin(time * 4.2) * 1.5;
+  const wingFlap = Math.sin(time * 5.8) * 3.5;
+
+  ctx.lineCap = 'round';
+
+  // 1. Dark bat wings & royal dark cape/mantle
+  ctx.fillStyle = '#18181b';
+  ctx.beginPath();
+  ctx.moveTo(-6, -24 - floatY);
+  ctx.lineTo(-22, -37 - floatY + wingFlap);
+  ctx.lineTo(-14, -14 - floatY);
+  ctx.moveTo(6, -24 - floatY);
+  ctx.lineTo(22, -37 - floatY + wingFlap);
+  ctx.lineTo(14, -14 - floatY);
+  ctx.fill();
+
+  ctx.fillStyle = '#27272a';
+  ctx.beginPath();
+  ctx.moveTo(-10, -29 - floatY);
+  ctx.lineTo(10, -29 - floatY);
+  ctx.lineTo(12.5 + sway * 0.4, -1);
+  ctx.lineTo(-13.5 + sway * 0.4, -1);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#7f1d1d';
+  ctx.beginPath();
+  ctx.moveTo(-8.2, -28 - floatY);
+  ctx.lineTo(8.2, -28 - floatY);
+  ctx.lineTo(10 + sway * 0.35, -2.5);
+  ctx.lineTo(-11 + sway * 0.35, -2.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // 2. Legs, monolithic fiery-orange torso & broader shoulder spikes (Lucifer body proportions)
+  ctx.strokeStyle = '#220606';
+  ctx.lineWidth = 4.6;
+  ctx.beginPath();
+  ctx.moveTo(-4.5, -12 - floatY); ctx.lineTo(-6 - stride, 0);
+  ctx.moveTo(4.5, -12 - floatY); ctx.lineTo(6 + stride, 0);
+  ctx.stroke();
+
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.roundRect(-10, -30 - floatY, 20, 19, 4.5);
+  ctx.fill();
+
+  ctx.fillStyle = '#5e1111';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 9.5, -28.5 - floatY);
+    ctx.lineTo(side * 15.5, -33.5 - floatY);
+    ctx.lineTo(side * 11, -23 - floatY);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 3. Arms & crimson blade
+  const leftHx = -13 + stride * 0.5;
+  const leftHy = -17 - floatY;
+  const handX = 13 - stride * 0.5;
+  const handY = -18 - floatY;
+
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-9, -26 - floatY); ctx.lineTo(leftHx, leftHy);
+  ctx.moveTo(9, -26 - floatY); ctx.lineTo(handX, handY);
+  ctx.stroke();
+
+  // Hilt & crossguard
+  ctx.strokeStyle = '#5f5f66';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(handX - 1.5, handY + 2);
+  ctx.lineTo(handX + 1.5, handY - 1);
+  ctx.moveTo(handX - 1, handY - 2.2);
+  ctx.lineTo(handX + 3.2, handY + 0.8);
+  ctx.stroke();
+
+  // Jagged curved crimson blade (Xvart silhouette)
+  ctx.fillStyle = '#fcf6f6';
+  ctx.beginPath();
+  ctx.moveTo(handX + 0.5, handY - 1);
+  ctx.lineTo(handX + 3.0, handY - 6);
+  ctx.lineTo(handX + 1.4, handY - 7.2);
+  ctx.lineTo(handX + 5.2, handY - 11);
+  ctx.lineTo(handX + 3.6, handY - 12.2);
+  ctx.lineTo(handX + 8.5, handY - 15.5);
+  ctx.quadraticCurveTo(handX + 7.5, handY - 6.5, handX + 2.6, handY + 0.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // 4. Head, curved rams' horns & glowing eyes
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(0, -35.5 - floatY, 6.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 2.6;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 4.8, -38.5 - floatY);
+    ctx.quadraticCurveTo(side * 12.8, -44.5 - floatY, side * 12.5, -38 - floatY);
+    ctx.quadraticCurveTo(side * 12, -33.5 - floatY, side * 9.5, -34.5 - floatY);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(-3.5, -36.8 - floatY, 2.5, 2.2);
+  ctx.fillRect(1, -36.8 - floatY, 2.5, 2.2);
 }
 
 function drawFlameTongues(ctx, tongues, time, ringY, rx, ry) {
