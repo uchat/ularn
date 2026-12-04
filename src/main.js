@@ -7,6 +7,7 @@ import { showBuildingGallery } from './ui/buildingGallery.js';
 import { showMonsterGallery } from './ui/monsterGallery.js';
 import { showFixtureGallery } from './ui/fixtureGallery.js';
 import { showItemGallery } from './ui/itemGallery.js';
+import { showHeroGallery } from './ui/heroGallery.js';
 import { sound } from './audio.js';
 import { MAXX, MAXY } from './engine/constants.js';
 
@@ -51,7 +52,12 @@ globalThis.show_items = function show_items() {
   return showItemGallery();
 };
 
-console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters(), show_fixtures(), show_items().');
+/** Open a modal gallery displaying all playable hero class designs. */
+globalThis.show_heroes = function show_heroes() {
+  return showHeroGallery();
+};
+
+console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters(), show_fixtures(), show_items(), show_heroes().');
 
 let walkQueue = [];
 let walkStepTimer = 0;

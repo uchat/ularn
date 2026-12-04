@@ -98,6 +98,7 @@ web/
     └── ui/
         ├── buildingGallery.js # DevTools show_building() modal gallery
         ├── fixtureGallery.js  # DevTools show_fixtures() scrollable modal gallery
+        ├── heroGallery.js     # DevTools show_heroes() modal gallery
         ├── itemGallery.js     # DevTools show_items() scrollable modal gallery
         ├── monsterGallery.js  # DevTools show_monsters() scrollable modal gallery
         └── hud.js             # UIController: HUD bars, buffs, inventory, spells, shops, dialogs
@@ -132,7 +133,8 @@ When running in the browser (`src/main.js`), the following globals are available
 - `show_building()` — Opens a modal gallery rendering all 12 buildings and portals with live animation and zoom controls.
 - `show_monsters()` — Opens a scrollable modal gallery rendering all monsters with live animation, Idle/Walk toggle, and zoom controls.
 - `show_fixtures()` — Opens a scrollable modal gallery rendering all 20 dungeon fixtures, doors, and traps with live animation and zoom controls.
-- `show_items()` — Opens a scrollable modal gallery rendering all collectible floor items and artifacts with live animation and zoom controls.
+- `show_items()` — Opens a scrollable modal gallery displaying all collectible floor items and artifacts with live animation and zoom controls.
+- `show_heroes()` — Opens a modal gallery rendering all playable hero classes with live animation, Idle/Walk toggle, Front/Back view toggle, and zoom controls.
 - **Wizard Mode**: Press `=` in-game (password: `main(){}`) to toggle full-map reveal and wizard visibility.
 
 ---
@@ -148,7 +150,7 @@ Original Ularn was a text-based roguelike where single ASCII characters represen
 5. **Respect 2:1 isometric geometry**: Align architectural elements (doors, stairs, portals, windows, wall lanterns) along the 2:1 isometric axes so steps, openings, and heights read cleanly.
 6. **Clean monster silhouettes**: Keep monster bodies monolithic and solid in their primary `col` (avoid micro-armor trim such as pauldrons, chest straps, belts, bracers, or visors, and skip heavy dark outlines on body parts). Favor cohesive palettes over harsh black trim, and let **1–2 signature features** (e.g., wings, crown, ground ring, or a single prop) carry the silhouette instead of stacking extra weapons, capes, and effects.
 7. **Respect HP-bar clearance**: Keep monster heads, horns, crowns, and props at `y >= -48` for `isHuge` monsters (HP bar at `y = -55..-49`) and `y >= -36` for normal monsters (HP bar at `y = -43..-37`) so sprites don't collide with their health bar.
-8. **Review in the debug galleries**: Check new or updated designs side-by-side against existing art using `show_building()`, `show_monsters()`, `show_fixtures()`, and `show_items()` in the browser console.
+8. **Review in the debug galleries**: Check new or updated designs side-by-side against existing art using `show_building()`, `show_monsters()`, `show_fixtures()`, `show_items()`, and `show_heroes()` in the browser console.
 
 ---
 
