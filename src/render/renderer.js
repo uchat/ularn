@@ -43,6 +43,7 @@ export class IsoRenderer {
     this.particles = [];
     this.explosions = [];
     this.breathCones = [];
+    this.psionicWaves = [];
     this.dartHits = [];
     this.electricShocks = [];
     this.projectiles = [];
@@ -175,6 +176,7 @@ export class IsoRenderer {
         this.particles = [];
         this.explosions = [];
         this.breathCones = [];
+        this.psionicWaves = [];
         this.dartHits = [];
         this.electricShocks = [];
         this.projectiles = [];
@@ -248,11 +250,34 @@ export class IsoRenderer {
         const toY = ev.toY ?? game.py;
         this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.25);
         if (!ev.resisted && ev.dmg > 0) {
-          this.playerAnim.hurtFlash = ev.element === 'frost' ? 0.24 : 0.28;
-          this.playerAnim.hurtFlashColor = ev.element === 'frost' ? '#ffffff' : '#09090b';
+          this.playerAnim.hurtFlash = ev.element === 'fire' ? 0.28 : 0.24;
+          this.playerAnim.hurtFlashColor = ev.element === 'water'
+            ? '#e0f2fe'
+            : ev.element === 'frost'
+              ? '#ffffff'
+              : '#09090b';
           this.shakeAmt = Math.max(this.shakeAmt, ev.heavy ? 6.5 : 5);
         }
         this.spawnMonsterBreath(ev.fromX, ev.fromY, toX, toY, ev);
+      } else if (ev.type === 'monsterPsionics') {
+        const toX = ev.toX ?? game.px;
+        const toY = ev.toY ?? game.py;
+        const variant = ev.variant || 'psionic';
+        this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.15);
+        if (variant === 'confuse') {
+          this.playerAnim.hurtFlash = 0.2;
+          this.playerAnim.hurtFlashColor = '#fef08a';
+          this.shakeAmt = Math.max(this.shakeAmt, 3);
+        } else if (variant === 'disenchant') {
+          this.playerAnim.hurtFlash = 0.22;
+          this.playerAnim.hurtFlashColor = '#cbd5e1';
+          this.shakeAmt = Math.max(this.shakeAmt, 3);
+        } else if (ev.dmg > 0) {
+          this.playerAnim.hurtFlash = 0.24;
+          this.playerAnim.hurtFlashColor = '#f5d0fe';
+          this.shakeAmt = Math.max(this.shakeAmt, 5.5);
+        }
+        this.spawnPsionicBlast(ev.fromX, ev.fromY, toX, toY, ev);
       } else if (ev.type === 'monsterTheft') {
         this.shakeAmt = Math.max(this.shakeAmt, 2.5);
         this.spawnMonsterTheft(ev.fromX, ev.fromY, ev.x, ev.y, ev.label || '');
@@ -454,66 +479,6 @@ export class IsoRenderer {
     }
   }
 
-  spawnMonsterBreath(fromGx, fromGy, toGx, toGy, ev) {
-    const fromIso = gridToIso(fromGx, fromGy);
-    const toIso = gridToIso(toGx, toGy);
-    const isHuge = ev.monId ? isHugeMonster(MONSTERS[ev.monId]) : Boolean(ev.heavy);
-    const rawStartX = fromIso.x;
-    const rawStartY = fromIso.y - (isHuge ? 26 : 18);
-    const rawEndX = toIso.x;
-    const rawEndY = toIso.y - 18;
-    const dx = rawEndX - rawStartX;
-    const dy = rawEndY - rawStartY;
-    const startX = rawStartX + dx * 0.12;
-    const startY = rawStartY + dy * 0.12;
-    const endX = rawStartX + dx * 1.15;
-    const endY = rawStartY + dy * 1.15;
-
-    this.breathCones.push({
-      startX,
-      startY,
-      endX,
-      endY,
-      element: ev.element || 'fire',
-      heavy: Boolean(ev.heavy),
-      progress: 0,
-      duration: 0.42,
-      seed: Math.random() * 100,
-    });
-
-    const isFrost = (ev.element || 'fire') === 'frost';
-    const puffCount = ev.heavy ? 10 : 7;
-    const puffRgb = isFrost
-      ? ['224, 242, 254', '186, 230, 253', '241, 245, 249', '125, 211, 252']
-      : ['68, 64, 60', '41, 37, 36', '87, 83, 78', '28, 25, 23'];
-    for (let i = 0; i < puffCount; i++) {
-      const t = 0.55 + Math.random() * 0.5;
-      const sx = startX + (endX - startX) * t + (Math.random() - 0.5) * 14;
-      const sy = startY + (endY - startY) * t + (Math.random() - 0.5) * 10;
-      const life = 0.75 + Math.random() * 0.45;
-      this.particles.push({
-        wx: sx,
-        wy: sy,
-        vx: (Math.random() - 0.5) * 18,
-        vy: isFrost ? (-4 + Math.random() * 8) : (-12 - Math.random() * 14),
-        gravity: isFrost ? 14 : -10,
-        drag: 2.2,
-        size: 6 + Math.random() * 5,
-        grow: 9 + Math.random() * 5,
-        soft: true,
-        alpha: isFrost ? 0.52 : 0.62,
-        rgb: puffRgb[i % puffRgb.length],
-        color: isFrost ? '#e0f2fe' : '#44403c',
-        life,
-        maxLife: life,
-      });
-    }
-
-    if (!ev.resisted && ev.dmg > 0) {
-      this.pushFloatingText(toIso.x, toIso.y - 38, `-${ev.dmg}`, '#ef4444', 1.05);
-    }
-  }
-
   pushFloatingText(wx, wy, text, color, life = 1.05) {
     let y = wy;
     for (let i = 0; i < 4; i++) {
@@ -645,47 +610,104 @@ export class IsoRenderer {
     const endX = rawStartX + dx * 1.15;
     const endY = rawStartY + dy * 1.15;
 
+    const elem = ev.element || 'fire';
+    const isWater = elem === 'water';
+    const isFrost = elem === 'frost';
+
     this.breathCones.push({
       startX,
       startY,
       endX,
       endY,
-      element: ev.element || 'fire',
+      element: elem,
       heavy: Boolean(ev.heavy),
       progress: 0,
-      duration: 0.42,
+      duration: isWater ? 0.36 : 0.42,
       seed: Math.random() * 100,
     });
 
-    const isFrost = (ev.element || 'fire') === 'frost';
-    const puffCount = ev.heavy ? 10 : 7;
-    const puffRgb = isFrost
-      ? ['224, 242, 254', '186, 230, 253', '241, 245, 249', '125, 211, 252']
-      : ['68, 64, 60', '41, 37, 36', '87, 83, 78', '28, 25, 23'];
-    for (let i = 0; i < puffCount; i++) {
-      const t = 0.55 + Math.random() * 0.5;
-      const sx = startX + (endX - startX) * t + (Math.random() - 0.5) * 14;
-      const sy = startY + (endY - startY) * t + (Math.random() - 0.5) * 10;
-      const life = 0.75 + Math.random() * 0.45;
-      this.particles.push({
-        wx: sx,
-        wy: sy,
-        vx: (Math.random() - 0.5) * 18,
-        vy: isFrost ? (-4 + Math.random() * 8) : (-12 - Math.random() * 14),
-        gravity: isFrost ? 14 : -10,
-        drag: 2.2,
-        size: 6 + Math.random() * 5,
-        grow: 9 + Math.random() * 5,
-        soft: true,
-        alpha: isFrost ? 0.52 : 0.62,
-        rgb: puffRgb[i % puffRgb.length],
-        color: isFrost ? '#e0f2fe' : '#44403c',
-        life,
-        maxLife: life,
-      });
+    if (isWater) {
+      const dropCols = ['#0284c7', '#0ea5e9', '#38bdf8', '#e0f2fe'];
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 26 + Math.random() * 54;
+        const life = 0.32 + Math.random() * 0.22;
+        this.particles.push({
+          wx: toIso.x,
+          wy: toIso.y - 18,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd * 0.65 - 26 - Math.random() * 20,
+          gravity: 130,
+          size: 1.8 + Math.random() * 2.0,
+          color: dropCols[i % dropCols.length],
+          life,
+          maxLife: life,
+        });
+      }
+    } else {
+      const puffCount = ev.heavy ? 10 : 7;
+      const puffRgb = isFrost
+        ? ['224, 242, 254', '186, 230, 253', '241, 245, 249', '125, 211, 252']
+        : ['68, 64, 60', '41, 37, 36', '87, 83, 78', '28, 25, 23'];
+      for (let i = 0; i < puffCount; i++) {
+        const t = 0.55 + Math.random() * 0.5;
+        const sx = startX + (endX - startX) * t + (Math.random() - 0.5) * 14;
+        const sy = startY + (endY - startY) * t + (Math.random() - 0.5) * 10;
+        const life = 0.75 + Math.random() * 0.45;
+        this.particles.push({
+          wx: sx,
+          wy: sy,
+          vx: (Math.random() - 0.5) * 18,
+          vy: isFrost ? (-4 + Math.random() * 8) : (-12 - Math.random() * 14),
+          gravity: isFrost ? 14 : -10,
+          drag: 2.2,
+          size: 6 + Math.random() * 5,
+          grow: 9 + Math.random() * 5,
+          soft: true,
+          alpha: isFrost ? 0.52 : 0.62,
+          rgb: puffRgb[i % puffRgb.length],
+          color: isFrost ? '#e0f2fe' : '#44403c',
+          life,
+          maxLife: life,
+        });
+      }
     }
 
     if (!ev.resisted && ev.dmg > 0) {
+      this.pushFloatingText(toIso.x, toIso.y - 38, `-${ev.dmg}`, '#ef4444', 1.05);
+    }
+  }
+
+  spawnPsionicBlast(fromGx, fromGy, toGx, toGy, ev) {
+    const fromIso = gridToIso(fromGx, fromGy);
+    const toIso = gridToIso(toGx, toGy);
+    const isHuge = ev.monId ? isHugeMonster(MONSTERS[ev.monId]) : true;
+    const variant = ev.variant || 'psionic';
+    const isDisenchant = variant === 'disenchant';
+    const isConfuse = variant === 'confuse';
+
+    const startX = isDisenchant ? toIso.x : fromIso.x;
+    const startY = isDisenchant ? toIso.y - 20 : fromIso.y - (isHuge ? 30 : 22);
+    const endX = isDisenchant ? fromIso.x : toIso.x;
+    const endY = isDisenchant ? fromIso.y - (isHuge ? 26 : 20) : toIso.y - 30;
+
+    this.psionicWaves.push({
+      startX,
+      startY,
+      endX,
+      endY,
+      ringX: toIso.x,
+      ringY: isDisenchant ? toIso.y - 22 : toIso.y - 30,
+      variant,
+      progress: 0,
+      duration: isConfuse ? 0.36 : isDisenchant ? 0.38 : 0.42,
+    });
+
+    if (isConfuse) {
+      this.pushFloatingText(toIso.x, toIso.y - 38, 'CONFUSED!', '#facc15', 1.05);
+    } else if (isDisenchant) {
+      this.pushFloatingText(toIso.x, toIso.y - 38, 'DISENCHANT!', '#38bdf8', 1.05);
+    } else if (ev.dmg > 0) {
       this.pushFloatingText(toIso.x, toIso.y - 38, `-${ev.dmg}`, '#ef4444', 1.05);
     }
   }
@@ -898,6 +920,11 @@ export class IsoRenderer {
       const bc = this.breathCones[i];
       bc.progress += dt / bc.duration;
       if (bc.progress >= 1) this.breathCones.splice(i, 1);
+    }
+    for (let i = this.psionicWaves.length - 1; i >= 0; i--) {
+      const pw = this.psionicWaves[i];
+      pw.progress += dt / pw.duration;
+      if (pw.progress >= 1) this.psionicWaves.splice(i, 1);
     }
     for (let i = this.dartHits.length - 1; i >= 0; i--) {
       const dh = this.dartHits[i];
@@ -1258,56 +1285,131 @@ export class IsoRenderer {
       const shrink = bc.progress < 0.68 ? 1 : Math.max(0, 1 - (bc.progress - 0.68) / 0.32);
       const alpha = Math.min(1, shrink * 1.25);
       const wScale = bc.heavy ? 1 : 0.74;
+      const isWater = bc.element === 'water';
+      const isFrost = bc.element === 'frost';
 
-      const puffs = [
-        // { t: 0.08, y: 0,    r: 4.5,  phase: 0.0, core: true },
-        { t: 0.28, y: -1.5, r: 7.0,  phase: 1.3, core: true },
-        { t: 0.48, y: 1.5,  r: 9.5,  phase: 2.6, core: true },
-        { t: 0.68, y: -2.0, r: 11.5, phase: 3.9, core: true },
-        { t: 0.80, y: -6.0, r: 9.0,  phase: 5.1, core: false },
-        // { t: 0.82, y: 6.0,  r: 9.0,  phase: 0.8, core: false },
-        // { t: 0.92, y: 0,    r: 13.0, phase: 2.0, core: true },
-      ];
+      const puffs = isWater
+        ? [
+            { t: 0.22, y: 0,    r: 5.5, phase: 0.0, core: true,  cap: false },
+            { t: 0.42, y: 0,    r: 6.2, phase: 1.4, core: true,  cap: false },
+            { t: 0.63, y: 0,    r: 6.8, phase: 2.8, core: true,  cap: false },
+            { t: 0.84, y: 0,    r: 7.4, phase: 4.2, core: true,  cap: false },
+            { t: 0.88, y: 0,    r: 9.5, phase: 1.0, core: true,  cap: true  },
+          ]
+        : [
+            // { t: 0.08, y: 0,    r: 4.5,  phase: 0.0, core: true },
+            { t: 0.28, y: -1.5, r: 7.0,  phase: 1.3, core: true },
+            { t: 0.48, y: 1.5,  r: 9.5,  phase: 2.6, core: true },
+            { t: 0.68, y: -2.0, r: 11.5, phase: 3.9, core: true },
+            { t: 0.80, y: -6.0, r: 9.0,  phase: 5.1, core: false },
+            // { t: 0.82, y: 6.0,  r: 9.0,  phase: 0.8, core: false },
+            // { t: 0.92, y: 0,    r: 13.0, phase: 2.0, core: true },
+          ];
 
       const computed = [];
       for (const p of puffs) {
         const pop = Math.max(0, Math.min(1, (extend - p.t * 0.72) / 0.28)) * (0.45 + 0.55 * shrink);
         if (pop <= 0.02) continue;
         const px = fullLen * p.t * (0.35 + 0.65 * extend);
-        const py = p.y * wScale + Math.sin(bc.seed + bc.progress * 18 + p.phase) * 2.0;
+        const py = p.y * wScale + Math.sin(bc.seed + bc.progress * 18 + p.phase) * (isWater ? 0.8 : 2.0);
         const pr = p.r * wScale * pop * (0.93 + 0.12 * Math.sin(bc.seed + bc.progress * 22 + p.phase));
-        computed.push({ px, py, pr, core: p.core });
+        const rx = isWater && !p.cap ? pr * 1.45 : pr;
+        const ry = isWater && !p.cap ? pr * 0.68 : pr;
+        computed.push({ px, py, rx, ry, core: p.core });
       }
 
-      const isFrost = bc.element === 'frost';
+      const outerCol = isWater ? '#0284c7' : isFrost ? '#38bdf8' : '#ea580c';
+      const midCol = isWater ? '#0ea5e9' : isFrost ? '#bae6fd' : '#f97316';
+      const coreCol = isWater ? '#e0f2fe' : isFrost ? '#f8fafc' : '#fef08a';
+
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(bc.startX, bc.startY);
       ctx.rotate(angle);
 
-      ctx.fillStyle = isFrost ? '#38bdf8' : '#ea580c';
+      ctx.fillStyle = outerCol;
       for (const c of computed) {
         ctx.beginPath();
-        ctx.arc(c.px, c.py, c.pr, 0, Math.PI * 2);
+        ctx.ellipse(c.px, c.py, c.rx, c.ry, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      ctx.fillStyle = isFrost ? '#bae6fd' : '#f97316';
+      ctx.fillStyle = midCol;
       for (const c of computed) {
         ctx.beginPath();
-        ctx.arc(c.px - 1.2, c.py, c.pr * 0.76, 0, Math.PI * 2);
+        ctx.ellipse(c.px - 1.2, c.py, c.rx * 0.76, c.ry * 0.76, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      ctx.fillStyle = isFrost ? '#f8fafc' : '#fef08a';
+      ctx.fillStyle = coreCol;
       for (const c of computed) {
         if (!c.core) continue;
         ctx.beginPath();
-        ctx.arc(c.px - 2.0, c.py, c.pr * 0.44, 0, Math.PI * 2);
+        ctx.ellipse(c.px - 2.0, c.py, c.rx * 0.44, c.ry * 0.44, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
       ctx.restore();
+    }
+
+    for (const pw of this.psionicWaves) {
+      const dx = pw.endX - pw.startX;
+      const dy = pw.endY - pw.startY;
+      const fullLen = Math.hypot(dx, dy) || 1;
+      const angle = Math.atan2(dy, dx);
+      const isDisenchant = pw.variant === 'disenchant';
+      const isConfuse = pw.variant === 'confuse';
+      const twoWave = isConfuse || isDisenchant;
+      const offsets = twoWave ? [0, 0.2] : [0, 0.14, 0.28];
+      const colors = isDisenchant
+        ? ['#38bdf8', '#94a3b8']
+        : isConfuse
+          ? ['#facc15', '#c084fc']
+          : ['#e879f9', '#a855f7', '#f5d0fe'];
+      const widths = twoWave ? [2.6, 2.2] : [3.0, 2.5, 2.0];
+      const span = twoWave ? 0.68 : 0.62;
+
+      ctx.save();
+      ctx.translate(pw.startX, pw.startY);
+      ctx.rotate(angle);
+      ctx.lineCap = 'round';
+
+      for (let i = 0; i < offsets.length; i++) {
+        const u = (pw.progress - offsets[i]) / span;
+        if (u <= 0 || u >= 1) continue;
+        const r = isDisenchant ? 10 - u * 4.5 : 5 + u * (isConfuse ? 6.5 : 8);
+        ctx.globalAlpha = Math.sin(u * Math.PI);
+        ctx.strokeStyle = colors[i];
+        ctx.lineWidth = widths[i];
+        ctx.beginPath();
+        ctx.arc(fullLen * u - r * 0.45, 0, r, -0.78, 0.78);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const ringX = pw.ringX ?? pw.endX;
+      const ringY = pw.ringY ?? pw.endY;
+      if (isDisenchant && pw.progress < 0.7) {
+        const hp = pw.progress / 0.7;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, (1 - hp) * 0.85);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(ringX, ringY, 15 - hp * 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (!isDisenchant && pw.progress > 0.35) {
+        const hp = (pw.progress - 0.35) / 0.65;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, (1 - hp) * (isConfuse ? 0.85 : 0.9));
+        ctx.strokeStyle = isConfuse ? '#facc15' : '#e879f9';
+        ctx.lineWidth = isConfuse ? 2.0 : 2.2;
+        ctx.beginPath();
+        ctx.arc(ringX, ringY, 6 + hp * (isConfuse ? 9 : 11), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     for (const proj of this.projectiles) {

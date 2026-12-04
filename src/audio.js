@@ -150,6 +150,25 @@ class SoundEngine {
         this.tone(1280, 0.14, 'sine', 0.04, 1760, 0.03);
         this.tone(1620, 0.16, 'triangle', 0.035, 980, 0.08);
         break;
+      case 'water':
+        this.noise(0.34, 1400, 500, 0.11, 0, 1.3);
+        this.tone(280, 0.12, 'sine', 0.055, 460, 0.01);
+        this.tone(420, 0.16, 'triangle', 0.05, 190, 0.10);
+        break;
+      case 'psionic':
+        this.tone(680, 0.34, 'sine', 0.065, 390, 0);
+        this.tone(715, 0.34, 'triangle', 0.055, 425, 0.015);
+        this.tone(1120, 0.22, 'sine', 0.035, 640, 0.05);
+        break;
+      case 'confuse':
+        this.tone(540, 0.26, 'sine', 0.055, 760, 0);
+        this.tone(575, 0.26, 'triangle', 0.045, 420, 0.02);
+        break;
+      case 'disenchant':
+        this.tone(880, 0.16, 'triangle', 0.05, 420, 0);
+        this.tone(660, 0.20, 'sine', 0.055, 240, 0.06);
+        this.tone(420, 0.20, 'triangle', 0.04, 150, 0.14);
+        break;
       case 'dart':
         this.tone(920, 0.08, 'sawtooth', 0.07, 240);
         this.tone(170, 0.11, 'triangle', 0.08, 70, 0.05);

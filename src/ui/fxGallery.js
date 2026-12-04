@@ -40,6 +40,8 @@ const QUICK_PRESETS = [
   { label: 'Frost Breath', monId: MON_ID.WHITEDRAGON },
   { label: 'Water Gusher', monId: MON_ID.WATERLORD },
   { label: 'Psionics', monId: MON_ID.PLATINUMDRAGON },
+  { label: 'Confusion Gaze', monId: MON_ID.UMBERHULK },
+  { label: 'Disenchant', monId: MON_ID.DISENCHANTRESS },
   { label: 'Bite', monId: MON_ID.OSEQUIP },
   { label: 'Barbed Tail', monId: MON_ID.GREENDRAGON },
   { label: 'Theft (Leprechaun)', monId: MON_ID.LEPRECHAUN },
@@ -73,6 +75,10 @@ function formatEventTag(ev) {
       return `monsterLunge(att:${ev.att})`;
     case 'monsterBreath':
       return `monsterBreath(${ev.element}${ev.dmg > 0 ? ` -${ev.dmg}` : ''})`;
+    case 'monsterPsionics':
+      return ev.variant
+        ? `monsterPsionics(${ev.variant})`
+        : `monsterPsionics(${ev.dmg > 0 ? `-${ev.dmg}` : '0'})`;
     case 'monsterTheft':
       return `monsterTheft(${ev.label || 'vanish'})`;
     case 'playerDebuff':

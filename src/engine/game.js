@@ -2812,10 +2812,14 @@ export class UlarnGame {
         return false;
       }
       case 7: { // water gusher
-        lunge();
         const dmg = Math.max(0, rnd(15) + 25 - s.ac);
         this.addLog(`The ${mon.name} hits you with a pressurized water gusher (${dmg} dmg)!`, 'danger');
-        if (dmg > 0) this.loseHp(dmg);
+        this.emit('monsterBreath', {
+          fromX: x, fromY: y, toX: this.px, toY: this.py,
+          element: 'water', heavy: true, dmg, resisted: false, monName: mon.name, monId: m,
+        });
+        this.emit('sfx', { name: 'water' });
+        if (dmg > 0) this.loseHp(dmg, { customFx: true });
         return false;
       }
       case 8: { // leprechaun steal gold
@@ -2842,9 +2846,14 @@ export class UlarnGame {
           const idx = rund(IVENSIZE);
           const it = this.iven[idx];
           if (it && it.arg > 0 && it.obj !== OBJ.OSCROLL && it.obj !== OBJ.OPOTION) {
+            const lost = Math.min(3, it.arg);
             it.arg = Math.max(0, it.arg - 3);
-            lunge();
             this.addLog(`The ${mon.name} disenchants your ${OBJECT_NAMES[it.obj]}!`, 'warn');
+            this.emit('monsterPsionics', {
+              fromX: x, fromY: y, toX: this.px, toY: this.py,
+              dmg: 0, variant: 'disenchant', lost, monName: mon.name, monId: m,
+            });
+            this.emit('sfx', { name: 'disenchant' });
             this.recalc();
             return false;
           }
@@ -2859,19 +2868,27 @@ export class UlarnGame {
         return false;
       }
       case 11: // confuse
-        lunge();
         this.timers.confuse += 10 + rnd(10);
         this.addLog(`The ${mon.name}'s gaze confuses you!`, 'warn');
+        this.emit('monsterPsionics', {
+          fromX: x, fromY: y, toX: this.px, toY: this.py,
+          dmg: 0, variant: 'confuse', monName: mon.name, monId: m,
+        });
+        this.emit('sfx', { name: 'confuse' });
         return false;
       case 12: { // spirit naga random special
         const picks = [1, 2, 3, 5, 6, 8, 9, 11, 13, 14];
         return this.specialAttack(picks[rund(picks.length)], x, y, mon);
       }
       case 13: { // psionics
-        lunge();
         const dmg = Math.max(0, rnd(15) + 30 - s.ac);
         this.addLog(`The ${mon.name} batters your mind with psionics (${dmg} dmg)!`, 'danger');
-        if (dmg > 0) this.loseHp(dmg);
+        this.emit('monsterPsionics', {
+          fromX: x, fromY: y, toX: this.px, toY: this.py,
+          dmg, monName: mon.name, monId: m,
+        });
+        this.emit('sfx', { name: 'psionic' });
+        if (dmg > 0) this.loseHp(dmg, { customFx: true });
         return false;
       }
       case 14: { // nymph steal item

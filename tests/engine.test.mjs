@@ -1207,3 +1207,167 @@ test('frost breath emits monsterBreath and frost sfx without lunge or duplicate 
   assert.ok(!events.some((e) => e.type === 'playerHurt'));
   assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
 });
+
+test('water gusher emits monsterBreath and water sfx without lunge or duplicate hurt', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'WaterTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 100;
+  g.stats.hpMax = 100;
+  g.stats.ac = 0;
+
+  const mx = g.px + 1;
+  const my = g.py;
+  g.currentLevel.mon[mx][my] = MON_ID.WATERLORD;
+  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.WATERLORD].hp;
+
+  g.consumeEvents();
+  g.specialAttack(7, mx, my, MONSTERS[MON_ID.WATERLORD]);
+  const events = g.consumeEvents();
+
+  const expectedDmg = 100 - g.stats.hp;
+  assert.ok(expectedDmg > 0, 'Water Lord gusher should deal damage at 0 AC');
+  const breathEv = events.find((e) => e.type === 'monsterBreath');
+  assert.ok(breathEv, 'Expected monsterBreath for Water Lord');
+  assert.equal(breathEv.element, 'water');
+  assert.equal(breathEv.heavy, true);
+  assert.equal(breathEv.resisted, false);
+  assert.equal(breathEv.dmg, expectedDmg);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'water'));
+  assert.ok(!events.some((e) => e.type === 'monsterLunge'));
+  assert.ok(!events.some((e) => e.type === 'playerHurt'));
+  assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+});
+
+test('psionic mind blast emits monsterPsionics and psionic sfx without lunge or duplicate hurt and sequences on Beat 2', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'PsionicsTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 100;
+  g.stats.hpMax = 100;
+  g.stats.ac = 0;
+
+  const mx = g.px + 1;
+  const my = g.py;
+  g.currentLevel.mon[mx][my] = MON_ID.PLATINUMDRAGON;
+  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.PLATINUMDRAGON].hp;
+
+  g.consumeEvents();
+  g.specialAttack(13, mx, my, MONSTERS[MON_ID.PLATINUMDRAGON]);
+  const events = g.consumeEvents();
+
+  const expectedDmg = 100 - g.stats.hp;
+  assert.ok(expectedDmg > 0, 'Platinum dragon psionics should deal damage at 0 AC');
+  const psiEv = events.find((e) => e.type === 'monsterPsionics');
+  assert.ok(psiEv, 'Expected monsterPsionics event');
+  assert.equal(psiEv.fromX, mx);
+  assert.equal(psiEv.fromY, my);
+  assert.equal(psiEv.toX, g.px);
+  assert.equal(psiEv.toY, g.py);
+  assert.equal(psiEv.dmg, expectedDmg);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'psionic'));
+  assert.ok(!events.some((e) => e.type === 'monsterLunge'));
+  assert.ok(!events.some((e) => e.type === 'playerHurt'));
+  assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+
+  const beats = splitTurnEvents([
+    { type: 'playerAttack', x: 20, y: 8, targetX: 21, targetY: 8, hit: true, dmg: 10, killed: false },
+    { type: 'sfx', name: 'hit' },
+    psiEv,
+    { type: 'sfx', name: 'psionic' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.equal(beats[1].events[0].type, 'monsterPsionics');
+});
+
+test('confusion gaze emits monsterPsionics confuse variant and confuse sfx without lunge or hp loss and sequences on Beat 2', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'ConfuseTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 100;
+  g.stats.hpMax = 100;
+  g.timers.confuse = 0;
+
+  const mx = g.px + 1;
+  const my = g.py;
+  g.currentLevel.mon[mx][my] = MON_ID.UMBERHULK;
+  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.UMBERHULK].hp;
+
+  g.consumeEvents();
+  g.specialAttack(11, mx, my, MONSTERS[MON_ID.UMBERHULK]);
+  const events = g.consumeEvents();
+
+  assert.ok(g.timers.confuse > 0, 'Umber Hulk confusion gaze should increase timers.confuse');
+  assert.equal(g.stats.hp, 100, 'Confusion gaze should not deal HP damage');
+  const gazeEv = events.find((e) => e.type === 'monsterPsionics');
+  assert.ok(gazeEv, 'Expected monsterPsionics event for confusion gaze');
+  assert.equal(gazeEv.fromX, mx);
+  assert.equal(gazeEv.fromY, my);
+  assert.equal(gazeEv.toX, g.px);
+  assert.equal(gazeEv.toY, g.py);
+  assert.equal(gazeEv.dmg, 0);
+  assert.equal(gazeEv.variant, 'confuse');
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'confuse'));
+  assert.ok(!events.some((e) => e.type === 'monsterLunge'));
+  assert.ok(!events.some((e) => e.type === 'playerHurt'));
+
+  const beats = splitTurnEvents([
+    { type: 'playerAttack', x: 20, y: 8, targetX: 21, targetY: 8, hit: true, dmg: 10, killed: false },
+    { type: 'sfx', name: 'hit' },
+    gazeEv,
+    { type: 'sfx', name: 'confuse' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.equal(beats[1].events[0].type, 'monsterPsionics');
+  assert.equal(beats[1].events[0].variant, 'confuse');
+});
+
+test('disenchant emits monsterPsionics disenchant variant and disenchant sfx without lunge or hp loss and sequences on Beat 2', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'DisenchantTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 100;
+  g.stats.hpMax = 100;
+  g.iven = Array.from({ length: 26 }, () => ({ obj: OBJ.OSWORD, arg: 4 }));
+
+  const mx = g.px + 1;
+  const my = g.py;
+  g.currentLevel.mon[mx][my] = MON_ID.DISENCHANTRESS;
+  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.DISENCHANTRESS].hp;
+
+  g.consumeEvents();
+  g.specialAttack(9, mx, my, MONSTERS[MON_ID.DISENCHANTRESS]);
+  const events = g.consumeEvents();
+
+  const drained = g.iven.filter((it) => it && it.arg === 1);
+  assert.equal(drained.length, 1, 'Expected one inventory item to lose 3 enchantment');
+  assert.equal(g.stats.hp, 100, 'Disenchant should not deal HP damage');
+  const disEv = events.find((e) => e.type === 'monsterPsionics');
+  assert.ok(disEv, 'Expected monsterPsionics event for disenchant');
+  assert.equal(disEv.fromX, mx);
+  assert.equal(disEv.fromY, my);
+  assert.equal(disEv.toX, g.px);
+  assert.equal(disEv.toY, g.py);
+  assert.equal(disEv.dmg, 0);
+  assert.equal(disEv.variant, 'disenchant');
+  assert.equal(disEv.lost, 3);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'disenchant'));
+  assert.ok(!events.some((e) => e.type === 'monsterLunge'));
+  assert.ok(!events.some((e) => e.type === 'playerHurt'));
+
+  const beats = splitTurnEvents([
+    { type: 'playerAttack', x: 20, y: 8, targetX: 21, targetY: 8, hit: true, dmg: 10, killed: false },
+    { type: 'sfx', name: 'hit' },
+    disEv,
+    { type: 'sfx', name: 'disenchant' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.equal(beats[1].events[0].type, 'monsterPsionics');
+  assert.equal(beats[1].events[0].variant, 'disenchant');
+});
