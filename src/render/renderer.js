@@ -256,6 +256,10 @@ export class IsoRenderer {
           const iso = gridToIso(ev.x, ev.y);
           this.pushFloatingText(iso.x + (Math.random() - 0.5) * 14, iso.y - 38, ev.label, col, 1.15);
         }
+      } else if (ev.type === 'playerFall') {
+        this.shakeAmt = Math.max(this.shakeAmt, ev.dmg > 0 ? 6 : 3.5);
+        if (ev.dmg > 0) this.playerAnim.hurtFlash = 0.22;
+        this.spawnPlayerFall(ev.x, ev.y, ev.dmg || 0);
       } else if (ev.type === 'playerDied') {
         this.playerAnim.dying = true;
         this.playerAnim.deathAmt = 0.01;
@@ -376,6 +380,54 @@ export class IsoRenderer {
 
     if (label) {
       this.pushFloatingText(toIso.x, toIso.y - 38, label, '#facc15', 1.25);
+    }
+  }
+
+  spawnPlayerFall(gx, gy, dmg = 0) {
+    const iso = gridToIso(gx, gy);
+    const dustRgb = ['203, 213, 225', '148, 163, 184', '168, 162, 158'];
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 18 + Math.random() * 30;
+      const life = 0.45 + Math.random() * 0.25;
+      this.particles.push({
+        wx: iso.x + Math.cos(a) * 6,
+        wy: iso.y - 2 + Math.sin(a) * 3,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.45 - 6 - Math.random() * 6,
+        gravity: -4,
+        drag: 2.8,
+        size: 5 + Math.random() * 4,
+        grow: 7 + Math.random() * 4,
+        soft: true,
+        alpha: 0.55,
+        rgb: dustRgb[i % dustRgb.length],
+        color: '#cbd5e1',
+        life,
+        maxLife: life,
+      });
+    }
+
+    const pebbleCols = dmg > 0 ? ['#cbd5e1', '#94a3b8', '#ef4444'] : ['#cbd5e1', '#94a3b8'];
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 22 + Math.random() * 42;
+      const life = 0.3 + Math.random() * 0.2;
+      this.particles.push({
+        wx: iso.x,
+        wy: iso.y - 4,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.5 - 20 - Math.random() * 14,
+        gravity: 110,
+        size: 1.6 + Math.random() * 1.8,
+        color: pebbleCols[i % pebbleCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+
+    if (dmg > 0) {
+      this.pushFloatingText(iso.x, iso.y - 38, `-${dmg}`, '#ef4444', 1.05);
     }
   }
 

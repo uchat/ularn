@@ -385,7 +385,7 @@ export class UlarnGame {
     s.cha = Math.max(3, s.cha);
   }
 
-  enterLevel(lev, targetX = null, targetY = null, emitChange = true) {
+  enterLevel(lev, targetX = null, targetY = null, emitChange = true, sfxName = 'stairs') {
     const prevLev = this.level;
     this.level = lev;
     if (!this.levels[lev]) {
@@ -415,7 +415,7 @@ export class UlarnGame {
     this.revealAround(this.px, this.py);
     if (emitChange) {
       this.emit('levelChange', { fromLevel: prevLev, toLevel: lev });
-      this.emit('sfx', { name: 'stairs' });
+      if (sfxName) this.emit('sfx', { name: sfxName });
       this.addLog(`Entered ${this.stats.teleFlag ? 'an unknown floor' : LEVEL_NAMES[lev]}.`, 'info');
     }
   }
@@ -743,8 +743,8 @@ export class UlarnGame {
         this.addLog('You fall through a trapdoor to the level below!', 'danger');
         this.lastNum = 'a trapdoor';
         this.loseHp(dmg, { customFx: true });
-        if (this.state === 'playing') this.enterLevel(this.level + 1);
-        this.emitPlayerHurt(dmg);
+        if (this.state === 'playing') this.enterLevel(this.level + 1, null, null, true, null);
+        this.emitPlayerFall(dmg);
         return;
 
       case OBJ.OPIT:
@@ -1016,7 +1016,8 @@ export class UlarnGame {
     const dmg = Math.min(this.stats.hp - 1, Math.max(5, Math.floor(this.stats.hpMax * 0.4)));
     this.addLog(`You tumble into a bottomless ${hazardName} and barely claw your way back (-${dmg} HP)!`, 'danger');
     this.lastNum = `a bottomless ${hazardName}`;
-    this.loseHp(dmg);
+    this.loseHp(dmg, { customFx: true });
+    this.emitPlayerFall(dmg);
   }
 
   handlePit() {
@@ -1039,8 +1040,8 @@ export class UlarnGame {
         this.lastNum = 'a pit';
         this.loseHp(fallDmg, { customFx: true });
       }
-      if (this.state === 'playing') this.enterLevel(this.level + 1);
-      if (fallDmg > 0) this.emitPlayerHurt(fallDmg);
+      if (this.state === 'playing') this.enterLevel(this.level + 1, null, null, true, null);
+      this.emitPlayerFall(fallDmg);
     }
   }
 
@@ -1083,8 +1084,12 @@ export class UlarnGame {
     } else {
       this.addLog('You carefully climb down the smoking volcanic shaft...', 'info');
     }
-    if (this.state === 'playing') this.enterLevel(DBOTTOM + 1);
-    if (fallDmg > 0) this.emitPlayerHurt(fallDmg);
+    if (fallDmg > 0) {
+      if (this.state === 'playing') this.enterLevel(DBOTTOM + 1, null, null, true, null);
+      this.emitPlayerFall(fallDmg);
+    } else if (this.state === 'playing') {
+      this.enterLevel(DBOTTOM + 1);
+    }
   }
 
   climbVolcanoUp() {
@@ -1092,7 +1097,8 @@ export class UlarnGame {
       const dmg = 15 + rnd(20);
       this.addLog(`You are too weighed down and slip back down the shaft for ${dmg} damage!`, 'danger');
       this.lastNum = 'falling down the volcanic shaft';
-      this.loseHp(dmg);
+      this.loseHp(dmg, { customFx: true });
+      this.emitPlayerFall(dmg);
       return;
     }
     this.addLog('You climb back up to the cool surface air of Town!', 'info');
@@ -2948,6 +2954,11 @@ export class UlarnGame {
     if (dmg <= 0) return;
     this.emit('playerHurt', { x: this.px, y: this.py, dmg });
     this.emit('sfx', { name: 'hurt' });
+  }
+
+  emitPlayerFall(dmg) {
+    this.emit('playerFall', { x: this.px, y: this.py, dmg: Math.max(0, dmg) });
+    this.emit('sfx', { name: 'fall' });
   }
 
   loseHp(dmg, { customFx = false } = {}) {

@@ -101,6 +101,11 @@ class SoundEngine {
         this.tone(320, 0.08, 'triangle', 0.06, 260);
         this.tone(240, 0.12, 'triangle', 0.06, 180, 0.08);
         break;
+      case 'fall':
+        this.tone(520, 0.16, 'sine', 0.06, 120, 0);
+        this.tone(110, 0.14, 'triangle', 0.11, 42, 0.13);
+        this.tone(75, 0.12, 'sawtooth', 0.07, 36, 0.14);
+        break;
       case 'explosion':
         this.tone(120, 0.28, 'sawtooth', 0.11, 35);
         break;

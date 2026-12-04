@@ -622,7 +622,7 @@ test('bespoke damage callers do not double-emit playerHurt or extra hurt sfx', (
   }
 });
 
-test('trapdoor fall emits playerHurt after levelChange at new landing coordinates', () => {
+test('trapdoor fall emits playerFall and fall sfx after levelChange without stairs or double hurt', () => {
   const g = new UlarnGame();
   g.startNewGame('f', 'TrapdoorTester', 0);
   g.enterLevel(1, 20, 8, true);
@@ -637,14 +637,17 @@ test('trapdoor fall emits playerHurt after levelChange at new landing coordinate
 
   assert.equal(g.level, 2);
   const lvlIdx = events.findIndex((e) => e.type === 'levelChange');
-  const hurtIdx = events.findIndex((e) => e.type === 'playerHurt');
+  const fallIdx = events.findIndex((e) => e.type === 'playerFall');
   assert.ok(lvlIdx >= 0, 'Expected levelChange event');
-  assert.ok(hurtIdx > lvlIdx, 'Expected playerHurt after levelChange so renderer does not clear it');
-  const hurtEv = events[hurtIdx];
-  assert.equal(hurtEv.x, g.px);
-  assert.equal(hurtEv.y, g.py);
-  assert.equal(hurtEv.dmg, 100 - g.stats.hp);
-  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+  assert.ok(fallIdx > lvlIdx, 'Expected playerFall after levelChange so renderer does not clear it');
+  const fallEv = events[fallIdx];
+  assert.equal(fallEv.x, g.px);
+  assert.equal(fallEv.y, g.py);
+  assert.equal(fallEv.dmg, 100 - g.stats.hp);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'fall'));
+  assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'stairs'));
+  assert.ok(!events.some((e) => e.type === 'playerHurt'));
+  assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
 });
 
 test('Drain Life spell routes self-cost through loseHp and Life Protection emits rescue FX', () => {

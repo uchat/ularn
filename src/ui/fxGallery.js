@@ -74,6 +74,8 @@ function formatEventTag(ev) {
       return `monsterTheft(${ev.label || 'vanish'})`;
     case 'playerDebuff':
       return `playerDebuff(${ev.label})`;
+    case 'playerFall':
+      return `playerFall(${ev.dmg > 0 ? `-${ev.dmg}` : 'safe'})`;
     case 'floatingText':
       return `text(${ev.text})`;
     default:
@@ -449,7 +451,7 @@ function ensureFxDialog() {
     }),
     makeBtn('Fall / Pit', () => {
       prepareStage({ monId: 0, fixtureAtHero: OBJ.OPIT });
-      sandboxGame.emitPlayerHurt(11);
+      sandboxGame.emitPlayerFall(11);
       flushSandboxEvents('Fall / Pit', eventBar);
     }),
   );
