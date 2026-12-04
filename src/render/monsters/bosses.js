@@ -1,42 +1,98 @@
 // Boss & high-tier monsters: dragons, demon lords, demon princes, God of Hellfire (Lucifer)
 
-export function drawDragon(ctx, { col, bob, stride, walkPhase, time }) {
-  const flap = Math.sin(time * 7 + walkPhase) * 8;
+export function drawDragon(ctx, { mon, col, bob, stride, walkPhase, time }) {
+  const floatY = bob * 0.45;
+  const flap = Math.sin(time * 6.2 + walkPhase) * 4.5;
+  const tailWag = Math.sin(time * 4.2 + walkPhase * 0.5) * 2.2;
+  const eyeCol = mon?.id === 56 ? '#fef08a' : '#ef4444';
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1. Far scalloped wing
+  ctx.save();
+  ctx.globalAlpha = 0.72;
   ctx.fillStyle = col;
-  ctx.globalAlpha = 0.82;
   ctx.beginPath();
-  ctx.moveTo(-4, -22 - bob);
-  ctx.lineTo(-24, -34 - bob + flap);
-  ctx.lineTo(-16, -12 - bob);
+  ctx.moveTo(2, -20 - floatY);
+  ctx.lineTo(-6, -34 - floatY + flap * 0.65);
+  ctx.lineTo(-17, -40 - floatY + flap);
+  ctx.quadraticCurveTo(-13, -30 - floatY + flap * 0.5, -15, -24 - floatY + flap * 0.35);
+  ctx.quadraticCurveTo(-9, -22 - floatY, -6, -18 - floatY);
   ctx.closePath();
   ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(4, -22 - bob);
-  ctx.lineTo(22, -32 - bob + flap);
-  ctx.lineTo(14, -12 - bob);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalAlpha = 1;
+  ctx.restore();
 
+  // 2. Long sweeping rounded tail
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(-9, -11 - floatY);
+  ctx.quadraticCurveTo(-17, -9 - floatY + tailWag * 0.4, -24, -14 - floatY + tailWag);
+  ctx.stroke();
+
+  // 3. Far crouched legs
+  ctx.save();
+  ctx.globalAlpha = 0.72;
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(-7, -10 - floatY); ctx.lineTo(-10 + stride * 0.85, 0);
+  ctx.moveTo(5, -10 - floatY); ctx.lineTo(7 - stride * 0.85, 0);
+  ctx.stroke();
+  ctx.restore();
+
+  // 4. Lean angled torso & arched S-neck
   ctx.fillStyle = col;
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.ellipse(0, -16 - bob, 13, 9, 0, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(10, -28 - bob, 8, 5.5, -0.2, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ef4444';
-  ctx.fillRect(12, -30 - bob, 2.5, 2.5);
+  ctx.ellipse(-1, -13 - floatY, 12.5, 6.8, -0.18, 0, Math.PI * 2);
+  ctx.fill();
 
   ctx.strokeStyle = col;
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 7.4;
   ctx.beginPath();
-  ctx.moveTo(-5, -9 - bob); ctx.lineTo(-6 - stride, 0);
-  ctx.moveTo(5, -9 - bob); ctx.lineTo(6 + stride, 0);
+  ctx.moveTo(7, -16 - floatY);
+  ctx.quadraticCurveTo(7.5, -24 - floatY, 13.5, -29 - floatY);
   ctx.stroke();
+
+  // 5. Near crouched legs with grounded claws
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3.8;
+  ctx.beginPath();
+  ctx.moveTo(-9, -11 - floatY);
+  ctx.lineTo(-12 - stride * 0.85, 1);
+  ctx.lineTo(-9.5 - stride * 0.85, 1.5);
+  ctx.moveTo(7, -11 - floatY);
+  ctx.lineTo(9.5 + stride * 0.85, 1);
+  ctx.lineTo(12 + stride * 0.85, 1.5);
+  ctx.stroke();
+
+  // 6. Near scalloped wing
+  ctx.save();
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(0, -18 - floatY);
+  ctx.lineTo(-10, -32 - floatY + flap * 0.65);
+  ctx.lineTo(-23, -38 - floatY + flap);
+  ctx.quadraticCurveTo(-17, -27 - floatY + flap * 0.55, -18, -22 - floatY + flap * 0.4);
+  ctx.quadraticCurveTo(-12, -22 - floatY + flap * 0.25, -11, -17 - floatY);
+  ctx.quadraticCurveTo(-6, -17 - floatY, -2, -14 - floatY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 7. Rounded dragon snout & fierce slanted eye
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(14.5, -29.2 - floatY, 6.2, 4.8, -0.08, 0, Math.PI * 2);
+  ctx.ellipse(20.2, -27.6 - floatY, 4.6, 3.0, 0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = eyeCol;
+  ctx.beginPath();
+  ctx.ellipse(16.6, -29.6 - floatY, 2.0, 1.3, 0.22, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 const DEMON_BUCKLES = [
