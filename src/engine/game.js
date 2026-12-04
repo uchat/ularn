@@ -585,18 +585,22 @@ export class UlarnGame {
       if (trap === 6) {
         this.timers.aggravate += rnd(400);
         this.addLog('An alarm shrieks from the door!', 'danger');
+        this.emit('sfx', { name: 'alarm' });
       } else if (trap === 7 || trap === 8) {
         const dmg = rnd(20);
         this.addLog(`You are jolted by an electric shock for ${dmg} damage!`, 'danger');
         this.lastNum = 'an electric shock';
+        this.emit('electricShock', { fromX: x, fromY: y, x: this.px, y: this.py, dmg });
+        this.emit('sfx', { name: 'shock' });
         this.loseHp(dmg);
       } else if (trap === 9) {
         this.addLog('A trap door latch drains your strength!', 'danger');
         if (this.stats.str > 3) this.stats.str--;
+        this.emit('sfx', { name: 'bump' });
       } else {
         this.addLog('The door resists your push.', 'muted');
+        this.emit('sfx', { name: 'bump' });
       }
-      this.emit('sfx', { name: 'bump' });
     } else {
       lv.item[x][y] = OBJ.OOPENDOOR;
       lv.iarg[x][y] = 0;

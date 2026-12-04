@@ -108,6 +108,19 @@ class SoundEngine {
         this.tone(920, 0.08, 'sawtooth', 0.07, 240);
         this.tone(170, 0.11, 'triangle', 0.08, 70, 0.05);
         break;
+      case 'alarm':
+        this.tone(880, 0.11, 'sawtooth', 0.065, 1480, 0);
+        this.tone(880, 0.11, 'sawtooth', 0.065, 1480, 0.12);
+        this.tone(940, 0.16, 'square', 0.055, 1680, 0.24);
+        break;
+      case 'shock':
+        this.tone(120, 0.24, 'sawtooth', 0.065, 95, 0);
+        this.tone(1650, 0.045, 'sawtooth', 0.065, 420, 0);
+        this.tone(2100, 0.04, 'square', 0.055, 680, 0.045);
+        this.tone(1450, 0.05, 'sawtooth', 0.065, 340, 0.095);
+        this.tone(1900, 0.045, 'square', 0.05, 520, 0.155);
+        this.tone(1100, 0.07, 'sawtooth', 0.05, 240, 0.21);
+        break;
       case 'levelup':
         [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.07, null, i * 0.09));
         break;

@@ -425,3 +425,63 @@ test('arrow trap emits arrowTrap and dart sfx events without draining STR', () =
   assert.equal(g.stats.str, 10);
   assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'dart'));
 });
+
+test('door alarm trap emits alarm sfx, logs shriek, and aggravates monsters', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'AlarmTester', 0);
+  g.enterLevel(1, 20, 8, true);
+
+  const dx = g.px + 1;
+  const dy = g.py;
+  let alarmed = false;
+  for (let attempt = 0; attempt < 40 && !alarmed; attempt++) {
+    g.currentLevel.item[dx][dy] = OBJ.OCLOSEDDOOR;
+    g.currentLevel.iarg[dx][dy] = 6;
+    g.timers.aggravate = 0;
+    g.consumeEvents();
+    g.tryOpenDoor(dx, dy);
+    const events = g.consumeEvents();
+    if (g.currentLevel.item[dx][dy] === OBJ.OCLOSEDDOOR) {
+      alarmed = true;
+      assert.ok(g.timers.aggravate > 0);
+      assert.ok(g.log.some((m) => m.text === 'An alarm shrieks from the door!'));
+      assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'alarm'));
+      assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'bump'));
+    }
+  }
+  assert.ok(alarmed, 'Door alarm trap should trigger within 40 attempts (6/11 chance each)');
+});
+
+test('door electric shock emits electricShock and shock sfx events and deals damage', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'ShockTester', 0);
+  g.enterLevel(1, 20, 8, true);
+
+  const dx = g.px + 1;
+  const dy = g.py;
+  let shocked = false;
+  for (let attempt = 0; attempt < 40 && !shocked; attempt++) {
+    g.currentLevel.item[dx][dy] = OBJ.OCLOSEDDOOR;
+    g.currentLevel.iarg[dx][dy] = 7;
+    g.stats.hp = 50;
+    g.stats.hpMax = 50;
+    g.consumeEvents();
+    g.tryOpenDoor(dx, dy);
+    const events = g.consumeEvents();
+    if (g.currentLevel.item[dx][dy] === OBJ.OCLOSEDDOOR) {
+      shocked = true;
+      const shockEv = events.find((e) => e.type === 'electricShock');
+      assert.ok(shockEv, 'Expected electricShock event to be emitted');
+      assert.equal(shockEv.fromX, dx);
+      assert.equal(shockEv.fromY, dy);
+      assert.equal(shockEv.x, g.px);
+      assert.equal(shockEv.y, g.py);
+      assert.ok(shockEv.dmg >= 1 && shockEv.dmg <= 20);
+      assert.equal(g.stats.hp, 50 - shockEv.dmg);
+      assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'shock'));
+      assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'bump'));
+      assert.ok(g.log.some((m) => m.text.includes('electric shock')));
+    }
+  }
+  assert.ok(shocked, 'Door electric shock should trigger within 40 attempts (6/11 chance each)');
+});

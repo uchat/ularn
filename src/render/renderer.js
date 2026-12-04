@@ -41,6 +41,7 @@ export class IsoRenderer {
     this.particles = [];
     this.explosions = [];
     this.dartHits = [];
+    this.electricShocks = [];
     this.projectiles = [];
     this.aoeRings = [];
     this.floatingTexts = [];
@@ -169,6 +170,7 @@ export class IsoRenderer {
         this.particles = [];
         this.explosions = [];
         this.dartHits = [];
+        this.electricShocks = [];
         this.projectiles = [];
         this.aoeRings = [];
         this.wallAnim.fill(0);
@@ -254,6 +256,10 @@ export class IsoRenderer {
         this.shakeAmt = Math.max(this.shakeAmt, 4);
         this.aoeRings.push({ x: ev.x, y: ev.y, color: '#ef4444', progress: 0 });
         this.spawnDartTrap(ev.x, ev.y, ev.dmg, 0, false);
+      } else if (ev.type === 'electricShock') {
+        this.shakeAmt = Math.max(this.shakeAmt, 5);
+        this.aoeRings.push({ x: ev.x, y: ev.y, color: '#38bdf8', progress: 0 });
+        this.spawnElectricShock(ev.fromX, ev.fromY, ev.x, ev.y, ev.dmg);
       } else if (ev.type === 'floatingText') {
         const iso = gridToIso(ev.x, ev.y);
         this.floatingTexts.push({
@@ -414,6 +420,47 @@ export class IsoRenderer {
     }
   }
 
+  spawnElectricShock(fromGx, fromGy, gx, gy, dmg) {
+    const fromIso = gridToIso(fromGx, fromGy);
+    const toIso = gridToIso(gx, gy);
+    this.electricShocks.push({
+      startX: fromIso.x,
+      startY: fromIso.y - 18,
+      endX: toIso.x,
+      endY: toIso.y - 20,
+      progress: 0,
+      duration: 0.42,
+      seed: Math.random() * 100,
+    });
+
+    const sparkCols = ['#38bdf8', '#e0f2fe', '#fde047', '#ffffff'];
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 30 + Math.random() * 48;
+      const life = 0.22 + Math.random() * 0.2;
+      this.particles.push({
+        wx: toIso.x,
+        wy: toIso.y - 20,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.65 - 18,
+        gravity: 85,
+        size: 1.6 + Math.random() * 1.6,
+        color: sparkCols[i % sparkCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+
+    this.floatingTexts.push({
+      wx: toIso.x,
+      wy: toIso.y - 40,
+      text: `-${dmg}`,
+      color: '#ef4444',
+      life: 1.05,
+      maxLife: 1.05,
+    });
+  }
+
   update(dt, game) {
     this.time += dt;
     const pa = this.playerAnim;
@@ -523,6 +570,11 @@ export class IsoRenderer {
       const dh = this.dartHits[i];
       dh.progress += dt / dh.duration;
       if (dh.progress >= 1) this.dartHits.splice(i, 1);
+    }
+    for (let i = this.electricShocks.length - 1; i >= 0; i--) {
+      const sh = this.electricShocks[i];
+      sh.progress += dt / sh.duration;
+      if (sh.progress >= 1) this.electricShocks.splice(i, 1);
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       this.projectiles[i].progress += dt * 4.2;
@@ -932,6 +984,70 @@ export class IsoRenderer {
       ctx.lineTo(1, 3);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
+    }
+
+    for (const sh of this.electricShocks) {
+      const alpha = sh.progress < 0.7 ? 1 : Math.max(0, 1 - (sh.progress - 0.7) / 0.3);
+      const flicker = Math.floor(sh.progress * 14);
+      const jitter = (k) => Math.sin(sh.seed + flicker * 13.7 + k * 7.3);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      if (sh.progress < 0.55) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.26)';
+        ctx.beginPath();
+        ctx.arc(sh.endX, sh.endY, flicker % 2 === 0 ? 17 : 13, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const dx = sh.endX - sh.startX;
+      const dy = sh.endY - sh.startY;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const segments = 5;
+      const boltPts = [];
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const off = i === 0 || i === segments ? 0 : jitter(i) * 8;
+        boltPts.push({
+          x: sh.startX + dx * t + nx * off,
+          y: sh.startY + dy * t + ny * off,
+        });
+      }
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(boltPts[0].x, boltPts[0].y);
+      for (let i = 1; i < boltPts.length; i++) ctx.lineTo(boltPts[i].x, boltPts[i].y);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3.2;
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      const crackles = [
+        { col: '#7dd3fc', ox1: -14, oy1: -10, ox2: 12, oy2: 9, k: 11 },
+        { col: '#fde047', ox1: 13, oy1: -12, ox2: -11, oy2: 11, k: 23 },
+      ];
+      for (const cr of crackles) {
+        ctx.beginPath();
+        ctx.moveTo(sh.endX + cr.ox1 + jitter(cr.k) * 3, sh.endY + cr.oy1 + jitter(cr.k + 1) * 3);
+        ctx.lineTo(sh.endX + jitter(cr.k + 2) * 5, sh.endY + jitter(cr.k + 3) * 5);
+        ctx.lineTo(sh.endX + cr.ox2 + jitter(cr.k + 4) * 3, sh.endY + cr.oy2 + jitter(cr.k + 5) * 3);
+        ctx.strokeStyle = cr.col;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
       ctx.restore();
     }
 
