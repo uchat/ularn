@@ -39,39 +39,90 @@ export function drawDragon(ctx, { col, bob, stride, walkPhase, time }) {
   ctx.stroke();
 }
 
-export function drawDemon(ctx, { col, bob, stride, time }) {
-  ctx.scale(1.05, 1.05);
+const DEMON_BUCKLES = [
+  { color: '#94a3b8', w: 3.6, h: 3.2 }, // Type I: iron
+  { color: '#d97706', w: 4.1, h: 3.4 }, // Type II: bronze
+  { color: '#e2e8f0', w: 4.6, h: 3.6 }, // Type III: silver
+  { color: '#facc15', w: 5.2, h: 3.8 }, // Type IV: gold
+  { color: '#4ade80', w: 5.7, h: 4.0 }, // Type V: emerald
+  { color: '#38bdf8', w: 6.2, h: 4.2 }, // Type VI: sapphire
+  { color: '#fef08a', w: 6.8, h: 4.4 }, // Type VII: radiant gold
+];
 
-  ctx.fillStyle = 'rgba(220,38,38,0.25)';
-  ctx.beginPath(); ctx.arc(0, -22 - bob, 20, 0, Math.PI * 2); ctx.fill();
+export function drawDemon(ctx, { mon, col, bob, stride, time }) {
+  const tier = Math.max(0, Math.min(6, (mon?.id ?? 57) - 57));
+  const buckle = DEMON_BUCKLES[tier];
+  const floatY = bob * 0.5;
+  const wingFlap = Math.sin(time * 5.8) * 3.5;
 
-  ctx.fillStyle = '#18181b';
+  ctx.lineCap = 'round';
+
+  // Dark bat wings
+  ctx.fillStyle = '#202024';
   ctx.beginPath();
-  ctx.moveTo(-6, -24 - bob); ctx.lineTo(-22, -38 - bob + Math.sin(time * 6) * 4); ctx.lineTo(-14, -14 - bob);
-  ctx.moveTo(6, -24 - bob); ctx.lineTo(22, -38 - bob + Math.sin(time * 6) * 4); ctx.lineTo(14, -14 - bob);
+  ctx.moveTo(-6, -24 - floatY);
+  ctx.lineTo(-22, -37 - floatY + wingFlap);
+  ctx.lineTo(-14, -14 - floatY);
+  ctx.moveTo(6, -24 - floatY);
+  ctx.lineTo(22, -37 - floatY + wingFlap);
+  ctx.lineTo(14, -14 - floatY);
   ctx.fill();
 
-  ctx.strokeStyle = col;
-  ctx.lineWidth = 4.5;
+  // Legs, torso, ranked belt/buckle, arms & head matching Demon Prince / Lucifer proportions
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 4.6;
   ctx.beginPath();
-  ctx.moveTo(-4, -12 - bob); ctx.lineTo(-6 - stride, 0);
-  ctx.moveTo(4, -12 - bob); ctx.lineTo(6 + stride, 0);
+  ctx.moveTo(-4.5, -12 - floatY); ctx.lineTo(-6 - stride, 0);
+  ctx.moveTo(4.5, -12 - floatY); ctx.lineTo(6 + stride, 0);
   ctx.stroke();
 
   ctx.fillStyle = col;
-  ctx.beginPath(); ctx.roundRect(-10, -30 - bob, 20, 20, 5); ctx.fill();
-  ctx.beginPath(); ctx.arc(0, -36 - bob, 8, 0, Math.PI * 2); ctx.fill();
-
-  ctx.strokeStyle = '#fde047';
-  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.moveTo(-6, -40 - bob); ctx.lineTo(-12, -49 - bob);
-  ctx.moveTo(6, -40 - bob); ctx.lineTo(12, -49 - bob);
+  ctx.roundRect(-10, -30 - floatY, 20, 19, 4.5);
+  ctx.fill();
+
+  // Ranked belt & tier-scaled buckle
+  ctx.fillStyle = '#18181b';
+  ctx.fillRect(-10, -16 - floatY, 20, 3.0);
+  ctx.fillStyle = buckle.color;
+  ctx.fillRect(-buckle.w / 2, -14.5 - floatY - buckle.h / 2, buckle.w, buckle.h);
+  if (tier === 6) {
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-1.1, -14.5 - floatY - 1.0, 2.2, 2.0);
+  }
+
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-9, -26 - floatY); ctx.lineTo(-13 + stride * 0.5, -17 - floatY);
+  ctx.moveTo(9, -26 - floatY); ctx.lineTo(13 - stride * 0.5, -18 - floatY);
   ctx.stroke();
 
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(0, -35.5 - floatY, 6.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tier-scaled horns & glowing eyes
+  const hornX = 6.5 + tier * 1.15;
+  const hornY = -41.5 - tier * 0.65;
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 1.9 + tier * 0.2;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 4.6, -39 - floatY);
+    ctx.quadraticCurveTo(
+      side * (4.6 + (hornX - 4.6) * 0.72),
+      -39.2 - floatY,
+      side * hornX,
+      hornY - floatY
+    );
+    ctx.stroke();
+  }
+
   ctx.fillStyle = '#fef08a';
-  ctx.fillRect(-3.5, -38 - bob, 2.5, 2.5);
-  ctx.fillRect(2, -38 - bob, 2.5, 2.5);
+  ctx.fillRect(-3.5, -36.8 - floatY, 2.5, 2.2);
+  ctx.fillRect(1, -36.8 - floatY, 2.5, 2.2);
 }
 
 export function drawDemonPrince(ctx, { col, bob, stride, time }) {
