@@ -13,14 +13,48 @@ export function drawGold(ctx, cx, cy, time) {
 
 export function drawPotion(ctx, cx, cy, arg, time) {
   const bob = Math.sin(time * 3.5 + arg) * 2;
+  const py = cy - 6 + bob;
   const colors = ['#ec4899', '#ef4444', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6'];
   const col = arg === 21 ? '#fde047' : colors[arg % colors.length];
+
+  ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath(); ctx.ellipse(cx, cy + 2, 7, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Potion bulb
   ctx.fillStyle = col;
-  ctx.beginPath(); ctx.arc(cx, cy - 6 + bob, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, py, 6, 0, Math.PI * 2); ctx.fill();
+
+  // Crisp flat glass highlight on upper-left of bulb
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, py, 3.8, Math.PI * 1.08, Math.PI * 1.42);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.beginPath();
+  ctx.arc(cx - 2.3, py + 1.8, 0.75, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rounded bottle neck, flared lip, and cork
   ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(cx - 2, cy - 15 + bob, 4, 4);
+  ctx.beginPath();
+  ctx.roundRect(cx - 2.0, py - 8.6, 4.0, 3.8, 1.2);
+  ctx.fill();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.ellipse(cx, py - 8.6, 2.8, 1.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#b45309';
+  ctx.beginPath();
+  ctx.ellipse(cx, py - 9.5, 1.6, 1.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   if (arg === 21) {
     drawBuildingSign(ctx, cx, cy - 24, 'CURE!', 'rgba(133,77,14,0.9)', '#fef08a');
   }
@@ -455,6 +489,86 @@ function drawGem(ctx, cx, cy, obj, bob, time) {
   }
 }
 
+function drawShield(ctx, cx, cy, bob) {
+  const sy = cy - 9 + bob;
+  ctx.save();
+
+  // Pointed medieval heater shield silhouette
+  ctx.beginPath();
+  ctx.moveTo(cx - 6.2, sy - 6.5);
+  ctx.lineTo(cx + 6.2, sy - 6.5);
+  ctx.quadraticCurveTo(cx + 6.2, sy + 2.0, cx, sy + 7.2);
+  ctx.quadraticCurveTo(cx - 6.2, sy + 2.0, cx - 6.2, sy - 6.5);
+  ctx.closePath();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.fill();
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Flat vertical highlight rib & gold center boss
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.moveTo(cx, sy - 5.2);
+  ctx.lineTo(cx, sy + 5.6);
+  ctx.stroke();
+
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.arc(cx, sy - 0.8, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawArmor(ctx, cx, cy, obj, bob) {
+  const ay = cy - 9 + bob;
+  const pal = (obj === OBJ.OLEATHER || obj === OBJ.OSTUDLEATHER)
+    ? { body: '#92400e', trim: '#b45309', belt: '#451a03', buckle: '#d97706', stroke: '#451a03' }
+    : obj === OBJ.OSSPLATE
+      ? { body: '#e2e8f0', trim: '#38bdf8', belt: '#facc15', buckle: '#fef08a', stroke: '#334155' }
+      : obj === OBJ.OELVENCHAIN
+        ? { body: '#67e8f9', trim: '#f0fdfa', belt: '#facc15', buckle: '#fef08a', stroke: '#0f766e' }
+        : { body: '#94a3b8', trim: '#cbd5e1', belt: '#475569', buckle: '#e2e8f0', stroke: '#1e293b' };
+
+  ctx.save();
+
+  // Flat cuirass / breastplate torso silhouette with U-shaped neckline
+  ctx.beginPath();
+  ctx.moveTo(cx - 2.6, ay - 6.8);
+  ctx.quadraticCurveTo(cx, ay - 3.8, cx + 2.6, ay - 6.8);
+  ctx.lineTo(cx + 7.2, ay - 5.6);
+  ctx.lineTo(cx + 7.4, ay - 1.2);
+  ctx.lineTo(cx + 4.8, ay - 0.5);
+  ctx.lineTo(cx + 5.2, ay + 6.5);
+  ctx.lineTo(cx, ay + 7.4);
+  ctx.lineTo(cx - 5.2, ay + 6.5);
+  ctx.lineTo(cx - 4.8, ay - 0.5);
+  ctx.lineTo(cx - 7.4, ay - 1.2);
+  ctx.lineTo(cx - 7.2, ay - 5.6);
+  ctx.closePath();
+
+  ctx.fillStyle = pal.body;
+  ctx.fill();
+  ctx.strokeStyle = pal.stroke;
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  // Flat shoulder trim & waist belt
+  ctx.fillStyle = pal.trim;
+  ctx.fillRect(cx - 6.4, ay - 4.4, 3.2, 1.8);
+  ctx.fillRect(cx + 3.2, ay - 4.4, 3.2, 1.8);
+
+  ctx.fillStyle = pal.belt;
+  ctx.fillRect(cx - 4.8, ay + 2.4, 9.6, 2.0);
+  ctx.fillStyle = pal.buckle;
+  ctx.fillRect(cx - 1.1, ay + 2.2, 2.2, 2.4);
+
+  ctx.restore();
+}
+
 export function drawFallbackItem(ctx, cx, cy, obj, time) {
   const bob = Math.sin(time * 3.5 + obj) * 2;
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
@@ -462,13 +576,10 @@ export function drawFallbackItem(ctx, cx, cy, obj, time) {
 
   if (GEM_IDS.has(obj)) {
     drawGem(ctx, cx, cy, obj, bob, time);
-  } else if (ARMOR_IDS.has(obj) || obj === OBJ.OSHIELD) {
-    ctx.fillStyle = obj === OBJ.OELVENCHAIN ? '#67e8f9' : obj === OBJ.OSSPLATE ? '#e2e8f0' : '#94a3b8';
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(cx - 7, cy - 15 + bob, 14, 13, 3);
-    ctx.fill(); ctx.stroke();
+  } else if (obj === OBJ.OSHIELD) {
+    drawShield(ctx, cx, cy, bob);
+  } else if (ARMOR_IDS.has(obj)) {
+    drawArmor(ctx, cx, cy, obj, bob);
   } else if (obj >= OBJ.ORINGOFEXTRA && obj <= OBJ.ODAMRING) {
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 2.6;
