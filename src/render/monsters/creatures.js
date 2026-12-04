@@ -166,14 +166,13 @@ export function drawInsect(ctx, { col, bob, walkPhase, time }) {
 }
 
 export function drawSerpent(ctx, { col, bob, walkPhase, time }) {
-  const wave = Math.sin(time * 6 + walkPhase * 1.5) * 4;
+  const wave = Math.sin(time * 4.5 + walkPhase) * 2.6;
   ctx.strokeStyle = col;
   ctx.lineWidth = 6;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(-12, -2);
-  ctx.quadraticCurveTo(-4, -10 + wave, 3, -6 - wave * 0.5);
-  ctx.quadraticCurveTo(9, -14, 11, -20 - bob * 0.5);
+  ctx.moveTo(-12, -2 + wave * 0.3);
+  ctx.bezierCurveTo(-4, -13 + wave * 0.9, 6, -2 - wave * 0.9, 11, -20 - bob * 0.5);
   ctx.stroke();
   ctx.fillStyle = '#fef08a';
   ctx.fillRect(11, -22 - bob * 0.5, 2.5, 2.5);
