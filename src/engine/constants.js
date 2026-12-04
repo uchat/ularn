@@ -436,7 +436,7 @@ export const MONSTERS = [
   { id: 52, name: 'spirit naga',         lv: 10, ac: -20,  dam: 15,  att: 12, int: 23,  gold: 0,    hp: 100,   exp: 20000,   flags: 6, kind: 'serpent', color: '#c026d3' },
   { id: 53, name: 'silver dragon',       lv: 10, ac: -4,   dam: 10,  att: 3,  int: 20,  gold: 700,  hp: 110,   exp: 10000,   flags: 2, kind: 'dragon', color: '#cbd5e1' },
   { id: 54, name: 'platinum dragon',     lv: 10, ac: -7,   dam: 15,  att: 13, int: 22,  gold: 1000, hp: 150,   exp: 25000,   flags: 2, kind: 'dragon', color: '#fef08a' },
-  { id: 55, name: 'green urchin',        lv: 10, ac: -5,   dam: 12,  att: 0,  int: 3,   gold: 0,    hp: 95,    exp: 5000,    flags: 0, kind: 'eye', color: '#4ade80' },
+  { id: 55, name: 'green urchin',        lv: 10, ac: -5,   dam: 12,  att: 0,  int: 3,   gold: 0,    hp: 95,    exp: 5000,    flags: 0, kind: 'green_urchin', color: '#4ade80' },
   { id: 56, name: 'red dragon',          lv: 10, ac: -4,   dam: 13,  att: 3,  int: 19,  gold: 800,  hp: 120,   exp: 14000,   flags: 2, kind: 'dragon', color: '#ef4444' },
   { id: 57, name: 'Type I Demon Lord',   lv: 12, ac: -40,  dam: 20,  att: 3,  int: 20,  gold: 0,    hp: 150,   exp: 50000,   flags: 6, kind: 'demon', color: '#dc2626' },
   { id: 58, name: 'Type II Demon Lord',  lv: 13, ac: -45,  dam: 25,  att: 5,  int: 22,  gold: 0,    hp: 200,   exp: 75000,   flags: 6, kind: 'demon', color: '#b91c1c' },

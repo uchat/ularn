@@ -1,4 +1,4 @@
-// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic, xorn
+// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic, xorn, green_urchin
 
 export function drawOrbOrVortex(ctx, { mon, col, time }) {
   const floatY = -18 + Math.sin(time * 4.5 + mon.id) * 4;
@@ -485,4 +485,41 @@ export function drawXorn(ctx, { col, bob, stride, time }) {
   // ctx.lineTo(midHx, midHy);
   // ctx.stroke();
   // drawClaws(midHx, midHy, 0.75, 0.65, '#e7e5e4');
+}
+
+export function drawGreenUrchin(ctx, { mon, col, time }) {
+  const floatY = -17 + Math.sin(time * 3.2 + mon.id) * 1.8;
+
+  // 1. Static radiating soft round-capped stubs (12 alternating long & medium)
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 12; i++) {
+    const isLong = i % 2 === 0;
+    const len = isLong ? 13.0 : 10.8;
+    const angle = (i * Math.PI) / 6;
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+
+    ctx.strokeStyle = isLong ? '#16a34a' : '#86efac';
+    ctx.lineWidth = isLong ? 3.4 : 2.6;
+    ctx.beginPath();
+    ctx.moveTo(ux * 6.0, floatY + uy * 6.0);
+    ctx.lineTo(ux * len, floatY + uy * len);
+    ctx.stroke();
+  }
+
+  // 2. Floating green sphere body & Floating Eye sclera/pupil
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(0, floatY, 8.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(2, floatY, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(3.5, floatY, 2.5, 0, Math.PI * 2);
+  ctx.fill();
 }
