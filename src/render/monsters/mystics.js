@@ -1,22 +1,47 @@
 // Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic, xorn, green_urchin, spirit_naga
 
 export function drawOrbOrVortex(ctx, { mon, col, time }) {
-  const floatY = -18 + Math.sin(time * 4.5 + mon.id) * 4;
-  ctx.fillStyle = col;
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(0, floatY, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
   if (mon.kind === 'eye') {
+    const floatY = -18 + Math.sin(time * 4.5 + mon.id) * 4;
+    ctx.fillStyle = col;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, floatY, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(2, floatY, 5.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#0f172a';
     ctx.beginPath(); ctx.arc(3.5, floatY, 2.5, 0, Math.PI * 2); ctx.fill();
-  } else {
-    ctx.strokeStyle = '#e0f2fe';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.arc(0, floatY, 6, time * 4, time * 4 + 4.2); ctx.stroke();
+    return;
   }
+
+  const floatY = Math.sin(time * 4.5 + mon.id) * 2.2;
+  const flash = col === '#ffffff';
+  const rings = [
+    // { y: -4 + floatY * 0.3,   r: 3.2,  fill: '#1d4ed8', sway: Math.sin(time * 6.5) * 2.2 },
+    { y: -10 + floatY * 0.55, r: 5.4,  fill: '#2563eb', sway: Math.sin(time * 6.5 - 0.9) * 1.8 },
+    { y: -16.5 + floatY * 0.8, r: 7.7, fill: '#3b82f6', sway: Math.sin(time * 6.5 - 1.8) * 1.4 },
+    { y: -23.5 + floatY,      r: 10.0, fill: col,       sway: Math.sin(time * 6.5 - 2.7) * 0.8 },
+  ];
+
+  for (const ring of rings) {
+    ctx.fillStyle = flash ? '#ffffff' : ring.fill;
+    ctx.beginPath();
+    ctx.arc(ring.sway, ring.y, ring.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#e0f2fe';
+  // ctx.lineWidth = 1.4;
+  // ctx.beginPath();
+  // ctx.arc(rings[2].sway, rings[2].y, 4.6, -time * 4.5, -time * 4.5 + 3.4);
+  // ctx.stroke();
+
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(rings[2].sway, rings[2].y, 6.2, time * 4, time * 4 + 4.2);
+  ctx.stroke();
 }
 
 export function drawOoze(ctx, { mon, col, walkPhase, time }) {
