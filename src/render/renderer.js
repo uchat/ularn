@@ -248,8 +248,8 @@ export class IsoRenderer {
         const toY = ev.toY ?? game.py;
         this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.25);
         if (!ev.resisted && ev.dmg > 0) {
-          this.playerAnim.hurtFlash = 0.28;
-          this.playerAnim.hurtFlashColor = '#09090b';
+          this.playerAnim.hurtFlash = ev.element === 'frost' ? 0.24 : 0.28;
+          this.playerAnim.hurtFlashColor = ev.element === 'frost' ? '#ffffff' : '#09090b';
           this.shakeAmt = Math.max(this.shakeAmt, ev.heavy ? 6.5 : 5);
         }
         this.spawnMonsterBreath(ev.fromX, ev.fromY, toX, toY, ev);
@@ -481,10 +481,12 @@ export class IsoRenderer {
       seed: Math.random() * 100,
     });
 
-    // Dark smoke puffs only (no flame puffs or embers)
-    const smokeCount = ev.heavy ? 10 : 7;
-    const smokeRgb = ['68, 64, 60', '41, 37, 36', '87, 83, 78', '28, 25, 23'];
-    for (let i = 0; i < smokeCount; i++) {
+    const isFrost = (ev.element || 'fire') === 'frost';
+    const puffCount = ev.heavy ? 10 : 7;
+    const puffRgb = isFrost
+      ? ['224, 242, 254', '186, 230, 253', '241, 245, 249', '125, 211, 252']
+      : ['68, 64, 60', '41, 37, 36', '87, 83, 78', '28, 25, 23'];
+    for (let i = 0; i < puffCount; i++) {
       const t = 0.55 + Math.random() * 0.5;
       const sx = startX + (endX - startX) * t + (Math.random() - 0.5) * 14;
       const sy = startY + (endY - startY) * t + (Math.random() - 0.5) * 10;
@@ -493,15 +495,15 @@ export class IsoRenderer {
         wx: sx,
         wy: sy,
         vx: (Math.random() - 0.5) * 18,
-        vy: -12 - Math.random() * 14,
-        gravity: -10,
+        vy: isFrost ? (-4 + Math.random() * 8) : (-12 - Math.random() * 14),
+        gravity: isFrost ? 14 : -10,
         drag: 2.2,
         size: 6 + Math.random() * 5,
         grow: 9 + Math.random() * 5,
         soft: true,
-        alpha: 0.62,
-        rgb: smokeRgb[i % smokeRgb.length],
-        color: '#44403c',
+        alpha: isFrost ? 0.52 : 0.62,
+        rgb: puffRgb[i % puffRgb.length],
+        color: isFrost ? '#e0f2fe' : '#44403c',
         life,
         maxLife: life,
       });
@@ -655,10 +657,12 @@ export class IsoRenderer {
       seed: Math.random() * 100,
     });
 
-    // Dark smoke puffs only (no flame puffs or embers)
-    const smokeCount = ev.heavy ? 10 : 7;
-    const smokeRgb = ['68, 64, 60', '41, 37, 36', '87, 83, 78', '28, 25, 23'];
-    for (let i = 0; i < smokeCount; i++) {
+    const isFrost = (ev.element || 'fire') === 'frost';
+    const puffCount = ev.heavy ? 10 : 7;
+    const puffRgb = isFrost
+      ? ['224, 242, 254', '186, 230, 253', '241, 245, 249', '125, 211, 252']
+      : ['68, 64, 60', '41, 37, 36', '87, 83, 78', '28, 25, 23'];
+    for (let i = 0; i < puffCount; i++) {
       const t = 0.55 + Math.random() * 0.5;
       const sx = startX + (endX - startX) * t + (Math.random() - 0.5) * 14;
       const sy = startY + (endY - startY) * t + (Math.random() - 0.5) * 10;
@@ -667,15 +671,15 @@ export class IsoRenderer {
         wx: sx,
         wy: sy,
         vx: (Math.random() - 0.5) * 18,
-        vy: -12 - Math.random() * 14,
-        gravity: -10,
+        vy: isFrost ? (-4 + Math.random() * 8) : (-12 - Math.random() * 14),
+        gravity: isFrost ? 14 : -10,
         drag: 2.2,
         size: 6 + Math.random() * 5,
         grow: 9 + Math.random() * 5,
         soft: true,
-        alpha: 0.62,
-        rgb: smokeRgb[i % smokeRgb.length],
-        color: '#44403c',
+        alpha: isFrost ? 0.52 : 0.62,
+        rgb: puffRgb[i % puffRgb.length],
+        color: isFrost ? '#e0f2fe' : '#44403c',
         life,
         maxLife: life,
       });
@@ -1275,26 +1279,27 @@ export class IsoRenderer {
         computed.push({ px, py, pr, core: p.core });
       }
 
+      const isFrost = bc.element === 'frost';
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(bc.startX, bc.startY);
       ctx.rotate(angle);
 
-      ctx.fillStyle = '#ea580c';
+      ctx.fillStyle = isFrost ? '#38bdf8' : '#ea580c';
       for (const c of computed) {
         ctx.beginPath();
         ctx.arc(c.px, c.py, c.pr, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      ctx.fillStyle = '#f97316';
+      ctx.fillStyle = isFrost ? '#bae6fd' : '#f97316';
       for (const c of computed) {
         ctx.beginPath();
         ctx.arc(c.px - 1.2, c.py, c.pr * 0.76, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      ctx.fillStyle = '#fef08a';
+      ctx.fillStyle = isFrost ? '#f8fafc' : '#fef08a';
       for (const c of computed) {
         if (!c.core) continue;
         ctx.beginPath();

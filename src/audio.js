@@ -145,6 +145,11 @@ class SoundEngine {
         this.noise(0.38, 900, 320, 0.12, 0, 1.4);
         this.tone(140, 0.30, 'sawtooth', 0.055, 55, 0.02);
         break;
+      case 'frost':
+        this.noise(0.36, 2600, 1400, 0.09, 0, 2.2);
+        this.tone(1280, 0.14, 'sine', 0.04, 1760, 0.03);
+        this.tone(1620, 0.16, 'triangle', 0.035, 980, 0.08);
+        break;
       case 'dart':
         this.tone(920, 0.08, 'sawtooth', 0.07, 240);
         this.tone(170, 0.11, 'triangle', 0.08, 70, 0.05);

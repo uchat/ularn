@@ -2784,10 +2784,14 @@ export class UlarnGame {
         }
         return false;
       case 5: { // cold breath
-        lunge();
         const dmg = Math.max(0, rnd(15) + 18 - s.ac);
         this.addLog(`The ${mon.name} blasts you with frost for ${dmg} damage!`, 'danger');
-        if (dmg > 0) this.loseHp(dmg);
+        this.emit('monsterBreath', {
+          fromX: x, fromY: y, toX: this.px, toY: this.py,
+          element: 'frost', heavy: true, dmg, resisted: false, monName: mon.name, monId: m,
+        });
+        this.emit('sfx', { name: 'frost' });
+        if (dmg > 0) this.loseHp(dmg, { customFx: true });
         return false;
       }
       case 6: { // level drain

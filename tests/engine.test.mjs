@@ -519,7 +519,7 @@ test('POWERFUL_WEAPON_IDS partitions the 6 powerful weapons cleanly from regular
 
 test('loseHp safety net emits playerHurt and hurt sfx on monster special attacks', () => {
   const g = new UlarnGame();
-  g.startNewGame('f', 'FrostTester', 0);
+  g.startNewGame('f', 'SafetyTester', 0);
   g.enterLevel(1, 20, 8, true);
   g.stats.hp = 100;
   g.stats.hpMax = 100;
@@ -527,15 +527,15 @@ test('loseHp safety net emits playerHurt and hurt sfx on monster special attacks
 
   const mx = g.px + 1;
   const my = g.py;
-  g.currentLevel.mon[mx][my] = MON_ID.WHITEDRAGON;
-  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.WHITEDRAGON].hp;
+  g.currentLevel.mon[mx][my] = MON_ID.OSEQUIP;
+  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.OSEQUIP].hp;
 
   g.consumeEvents();
-  g.specialAttack(5, mx, my, MONSTERS[MON_ID.WHITEDRAGON]);
+  g.specialAttack(16, mx, my, MONSTERS[MON_ID.OSEQUIP]);
   const events = g.consumeEvents();
 
   const expectedDmg = 100 - g.stats.hp;
-  assert.ok(expectedDmg > 0, 'White dragon frost breath should deal damage at 0 AC');
+  assert.ok(expectedDmg > 0, 'Osequip bite should deal damage at 0 AC');
   const hurtEv = events.find((e) => e.type === 'playerHurt');
   assert.ok(hurtEv, 'Expected playerHurt safety-net event');
   assert.equal(hurtEv.x, g.px);
@@ -794,18 +794,18 @@ test('monster melee misses, invisible whiffs, and special attacks emit lunge tar
 
     const mx = g.px + 1;
     const my = g.py;
-    g.currentLevel.mon[mx][my] = MON_ID.WHITEDRAGON;
-    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.WHITEDRAGON].hp;
+    g.currentLevel.mon[mx][my] = MON_ID.GREENDRAGON;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.GREENDRAGON].hp;
     g.consumeEvents();
-    g.specialAttack(5, mx, my, MONSTERS[MON_ID.WHITEDRAGON]);
-    const frostEvents = g.consumeEvents();
-    const frostLunge = frostEvents.find((e) => e.type === 'monsterLunge');
-    assert.ok(frostLunge, 'Expected monsterLunge for damaging frost breath');
-    assert.equal(frostLunge.fromX, mx);
-    assert.equal(frostLunge.fromY, my);
-    assert.equal(frostLunge.toX, g.px);
-    assert.equal(frostLunge.toY, g.py);
-    assert.equal(frostLunge.att, 5);
+    g.specialAttack(10, mx, my, MONSTERS[MON_ID.GREENDRAGON]);
+    const tailEvents = g.consumeEvents();
+    const tailLunge = tailEvents.find((e) => e.type === 'monsterLunge');
+    assert.ok(tailLunge, 'Expected monsterLunge for damaging barbed tail');
+    assert.equal(tailLunge.fromX, mx);
+    assert.equal(tailLunge.fromY, my);
+    assert.equal(tailLunge.toX, g.px);
+    assert.equal(tailLunge.toY, g.py);
+    assert.equal(tailLunge.att, 10);
 
     g.currentLevel.mon[mx][my] = MON_ID.ANT;
     g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.ANT].hp;
@@ -1175,4 +1175,35 @@ test('fire breath emits monsterBreath and fire sfx for heavy, light, and resiste
     assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
     assert.equal(beats[1].events[0].type, 'monsterBreath');
   }
+});
+
+test('frost breath emits monsterBreath and frost sfx without lunge or duplicate hurt', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'FrostTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hp = 100;
+  g.stats.hpMax = 100;
+  g.stats.ac = 0;
+
+  const mx = g.px + 1;
+  const my = g.py;
+  g.currentLevel.mon[mx][my] = MON_ID.WHITEDRAGON;
+  g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.WHITEDRAGON].hp;
+
+  g.consumeEvents();
+  g.specialAttack(5, mx, my, MONSTERS[MON_ID.WHITEDRAGON]);
+  const events = g.consumeEvents();
+
+  const expectedDmg = 100 - g.stats.hp;
+  assert.ok(expectedDmg > 0, 'White dragon frost breath should deal damage at 0 AC');
+  const breathEv = events.find((e) => e.type === 'monsterBreath');
+  assert.ok(breathEv, 'Expected monsterBreath for White Dragon');
+  assert.equal(breathEv.element, 'frost');
+  assert.equal(breathEv.heavy, true);
+  assert.equal(breathEv.resisted, false);
+  assert.equal(breathEv.dmg, expectedDmg);
+  assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'frost'));
+  assert.ok(!events.some((e) => e.type === 'monsterLunge'));
+  assert.ok(!events.some((e) => e.type === 'playerHurt'));
+  assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
 });
