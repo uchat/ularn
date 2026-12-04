@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { UlarnGame } from '../src/engine/game.js';
 import { findPath } from '../src/engine/pathfinding.js';
-import { CHARACTER_CLASSES, OBJ, MON_ID, DBOTTOM, VBOTTOM, MAXX, MAXY } from '../src/engine/constants.js';
+import { CHARACTER_CLASSES, OBJ, MON_ID, DBOTTOM, VBOTTOM, MAXX, MAXY, WEAPON_IDS, POWERFUL_WEAPON_IDS } from '../src/engine/constants.js';
 import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
 
 test('isometric projection round-trip accuracy', () => {
@@ -484,4 +484,34 @@ test('door electric shock emits electricShock and shock sfx events and deals dam
     }
   }
   assert.ok(shocked, 'Door electric shock should trigger within 40 attempts (6/11 chance each)');
+});
+
+test('POWERFUL_WEAPON_IDS partitions the 6 powerful weapons cleanly from regular weapons and OLANCE', () => {
+  const expectedPowerful = [
+    OBJ.OSWORD,
+    OBJ.OSWORDofSLASHING,
+    OBJ.OHAMMER,
+    OBJ.OVORPAL,
+    OBJ.OSLAYER,
+    OBJ.OPSTAFF,
+  ];
+  const expectedRegular = [
+    OBJ.ODAGGER,
+    OBJ.OSPEAR,
+    OBJ.OFLAIL,
+    OBJ.OBATTLEAXE,
+    OBJ.OLONGSWORD,
+    OBJ.O2SWORD,
+  ];
+
+  assert.equal(POWERFUL_WEAPON_IDS.size, expectedPowerful.length);
+  for (const id of expectedPowerful) {
+    assert.ok(WEAPON_IDS.has(id));
+    assert.ok(POWERFUL_WEAPON_IDS.has(id));
+  }
+  assert.ok(!POWERFUL_WEAPON_IDS.has(OBJ.OLANCE));
+  for (const id of expectedRegular) {
+    assert.ok(WEAPON_IDS.has(id));
+    assert.ok(!POWERFUL_WEAPON_IDS.has(id));
+  }
 });

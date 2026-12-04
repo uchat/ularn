@@ -1,5 +1,5 @@
 import { drawIsoDiamond, drawIsoBox, drawBuildingSign, drawPolygon } from '../primitives.js';
-import { OBJ, ARMOR_IDS, WEAPON_IDS, GEM_IDS } from '../../engine/constants.js';
+import { OBJ, ARMOR_IDS, WEAPON_IDS, POWERFUL_WEAPON_IDS, GEM_IDS } from '../../engine/constants.js';
 
 export function drawGold(ctx, cx, cy, time) {
   const bob = Math.sin(time * 4 + cx) * 1.2;
@@ -334,14 +334,134 @@ function drawRelicMedallion(ctx, cx, cy, bob) {
   ctx.restore();
 }
 
+function drawRegularWeapon(ctx, cx, cy, bob) {
+  ctx.save();
+  ctx.translate(cx, cy - 9 + bob);
+  ctx.rotate(-0.6);
+
+  // Flat tapered steel blade
+  ctx.fillStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.moveTo(0, -12.5);
+  ctx.lineTo(-1.9, -9.5);
+  ctx.lineTo(-1.9, 2);
+  ctx.lineTo(1.9, 2);
+  ctx.lineTo(1.9, -9.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Muted brown crossguard and short grip
+  ctx.fillStyle = '#b45309';
+  ctx.fillRect(-4.8, 1.5, 9.6, 2.6);
+  ctx.fillStyle = '#78350f';
+  ctx.fillRect(-1.2, 4.1, 2.4, 3.6);
+
+  ctx.restore();
+}
+
+function drawPowerfulWeapon(ctx, cx, cy, bob) {
+  ctx.save();
+  ctx.translate(cx, cy - 9 + bob);
+  ctx.rotate(-0.6);
+
+  // Flat tapered light-golden blade (same size & shape as regular sword, no glow)
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.moveTo(0, -12.5);
+  ctx.lineTo(-1.9, -9.5);
+  ctx.lineTo(-1.9, 2);
+  ctx.lineTo(1.9, 2);
+  ctx.lineTo(1.9, -9.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Compact flat upturned winged crossguard
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.moveTo(-6.0, 0.2);
+  ctx.lineTo(-2.4, 1.8);
+  ctx.lineTo(2.4, 1.8);
+  ctx.lineTo(6.0, 0.2);
+  ctx.lineTo(5.2, 3.0);
+  ctx.lineTo(2.0, 4.1);
+  ctx.lineTo(-2.0, 4.1);
+  ctx.lineTo(-5.2, 3.0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Short grip and gold pommel
+  ctx.fillStyle = '#78350f';
+  ctx.fillRect(-1.2, 4.1, 2.4, 3.4);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.arc(0, 9.2, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawGem(ctx, cx, cy, obj, bob, time) {
+  const gy = cy - 8 + bob;
+  const pal = obj === OBJ.ODIAMOND
+    ? { base: '#e0f2fe', light: '#ffffff', dark: '#93c5fd', stroke: '#ffffff' }
+    : obj === OBJ.ORUBY
+      ? { base: '#f43f5e', light: '#fda4af', dark: '#be123c', stroke: '#ffe4e6' }
+      : obj === OBJ.OEMERALD
+        ? { base: '#10b981', light: '#6ee7b7', dark: '#047857', stroke: '#d1fae5' }
+        : { base: '#3b82f6', light: '#93c5fd', dark: '#1d4ed8', stroke: '#dbeafe' };
+
+  drawIsoDiamond(ctx, cx, gy, 7, 7, pal.base);
+
+  // Upper-left lit facet
+  ctx.fillStyle = pal.light;
+  ctx.beginPath();
+  ctx.moveTo(cx, gy - 7);
+  ctx.lineTo(cx - 7, gy);
+  ctx.lineTo(cx, gy);
+  ctx.closePath();
+  ctx.fill();
+
+  // Lower-right shaded facet
+  ctx.fillStyle = pal.dark;
+  ctx.beginPath();
+  ctx.moveTo(cx + 7, gy);
+  ctx.lineTo(cx, gy + 7);
+  ctx.lineTo(cx, gy);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp flat table highlight facet & outer rim
+  drawIsoDiamond(ctx, cx - 1.4, gy - 1.6, 2.0, 2.0, 'rgba(255,255,255,0.72)');
+  drawIsoDiamond(ctx, cx, gy, 7, 7, null, pal.stroke, 1);
+
+  // Subtle periodic 4-point glint
+  const twinkle = Math.sin(time * 3.2 + obj * 1.9);
+  if (twinkle > 0.55) {
+    const s = (twinkle - 0.55) / 0.45;
+    const r = 3.6 * s;
+    const sx = cx + 2.8;
+    const sy = gy - 3.6;
+    ctx.save();
+    ctx.globalAlpha = 0.9 * s;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(sx - r, sy);
+    ctx.lineTo(sx + r, sy);
+    ctx.moveTo(sx, sy - r);
+    ctx.lineTo(sx, sy + r);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 export function drawFallbackItem(ctx, cx, cy, obj, time) {
   const bob = Math.sin(time * 3.5 + obj) * 2;
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath(); ctx.ellipse(cx, cy + 2, 8, 4, 0, 0, Math.PI * 2); ctx.fill();
 
   if (GEM_IDS.has(obj)) {
-    const gemCol = obj === OBJ.ODIAMOND ? '#e0f2fe' : obj === OBJ.ORUBY ? '#f43f5e' : obj === OBJ.OEMERALD ? '#10b981' : '#3b82f6';
-    drawIsoDiamond(ctx, cx, cy - 8 + bob, 7, 7, gemCol, '#ffffff', 1);
+    drawGem(ctx, cx, cy, obj, bob, time);
   } else if (ARMOR_IDS.has(obj) || obj === OBJ.OSHIELD) {
     ctx.fillStyle = obj === OBJ.OELVENCHAIN ? '#67e8f9' : obj === OBJ.OSSPLATE ? '#e2e8f0' : '#94a3b8';
     ctx.strokeStyle = '#1e293b';
@@ -355,15 +475,10 @@ export function drawFallbackItem(ctx, cx, cy, obj, time) {
     ctx.beginPath();
     ctx.arc(cx, cy - 7 + bob, 5.5, 0, Math.PI * 2);
     ctx.stroke();
+  } else if (POWERFUL_WEAPON_IDS.has(obj)) {
+    drawPowerfulWeapon(ctx, cx, cy, bob);
   } else if (WEAPON_IDS.has(obj)) {
-    ctx.save();
-    ctx.translate(cx, cy - 9 + bob);
-    ctx.rotate(-0.6);
-    ctx.fillStyle = obj === OBJ.OSWORD || obj === OBJ.OSLAYER ? '#fde047' : '#cbd5e1';
-    ctx.fillRect(-2, -11, 4, 15);
-    ctx.fillStyle = '#b45309';
-    ctx.fillRect(-5, 2, 10, 3);
-    ctx.restore();
+    drawRegularWeapon(ctx, cx, cy, bob);
   } else {
     drawRelicMedallion(ctx, cx, cy, bob);
   }

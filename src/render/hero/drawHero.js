@@ -343,30 +343,168 @@ export function drawHero(ctx, sx, sy, opts) {
       ctx.stroke();
 
       ctx.restore();
-    } else if (wieldObj === OBJ.OSPEAR || wieldObj === OBJ.OPSTAFF) {
-      ctx.strokeStyle = '#92400e';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(-4, 6); ctx.lineTo(14, -14); ctx.stroke();
-      ctx.fillStyle = '#e2e8f0';
-      ctx.beginPath(); ctx.arc(15, -15, 3.2, 0, Math.PI * 2); ctx.fill();
-    } else if (wieldObj === OBJ.OBATTLEAXE || wieldObj === OBJ.OHAMMER) {
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(10, -10); ctx.stroke();
-      ctx.fillStyle = wieldObj === OBJ.OHAMMER ? '#f59e0b' : '#cbd5e1';
-      ctx.fillRect(7, -14, 7, 7);
     } else {
-      const bladeCol = wieldObj === OBJ.OSWORD ? '#fde047'
-        : wieldObj === OBJ.OVORPAL ? '#38bdf8'
-        : wieldObj === OBJ.OSLAYER ? '#f43f5e'
-        : '#e2e8f0';
-      const len = wieldObj === OBJ.ODAGGER ? 10 : wieldObj === OBJ.O2SWORD ? 20 : 15;
-      ctx.strokeStyle = bladeCol;
-      ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len * 0.7, -len * 0.7); ctx.stroke();
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.moveTo(-2, -3); ctx.lineTo(4, 3); ctx.stroke();
+      ctx.save();
+      ctx.rotate(0.76);
+      const POWER_SWORDS = {
+        [OBJ.OSWORD]: { blade: '#fde047', ridge: '#ffffff', glow: '#f59e0b', len: 19 },
+        [OBJ.OSWORDofSLASHING]: { blade: '#6ee7b7', ridge: '#ecfdf5', glow: '#10b981', len: 19 },
+        [OBJ.OVORPAL]: { blade: '#38bdf8', ridge: '#e0f2fe', glow: '#0ea5e9', len: 18 },
+        [OBJ.OSLAYER]: { blade: '#f43f5e', ridge: '#ffe4e6', glow: '#e11d48', len: 20 },
+      };
+
+      if (wieldObj === OBJ.OSPEAR) {
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(-1.2, -16, 2.4, 23);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.moveTo(0, -23);
+        ctx.lineTo(-3.2, -15);
+        ctx.lineTo(3.2, -15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(0, -23);
+        ctx.lineTo(-3.2, -15);
+        ctx.stroke();
+      } else if (wieldObj === OBJ.OPSTAFF) {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-1.3, -15, 2.6, 22);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-2.4, -15.5, 4.8, 2.2);
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 5;
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(0, -19, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(0, -19, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (wieldObj === OBJ.OFLAIL) {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-1.2, -9, 2.4, 12);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -9);
+        ctx.lineTo(3.5, -14);
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(5, -16.5, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(5, -19.9); ctx.lineTo(5, -21.9);
+        ctx.moveTo(5, -13.1); ctx.lineTo(5, -11.1);
+        ctx.moveTo(1.6, -16.5); ctx.lineTo(-0.4, -16.5);
+        ctx.moveTo(8.4, -16.5); ctx.lineTo(10.4, -16.5);
+        ctx.stroke();
+      } else if (wieldObj === OBJ.OBATTLEAXE) {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-1.2, -15, 2.4, 18);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.moveTo(-6, -16.5);
+        ctx.lineTo(-1.2, -14);
+        ctx.lineTo(1.2, -14);
+        ctx.lineTo(6, -16.5);
+        ctx.lineTo(6, -9.5);
+        ctx.lineTo(1.2, -11.5);
+        ctx.lineTo(-1.2, -11.5);
+        ctx.lineTo(-6, -9.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(-6, -16.5); ctx.lineTo(-6, -9.5);
+        ctx.moveTo(6, -16.5); ctx.lineTo(6, -9.5);
+        ctx.stroke();
+      } else if (wieldObj === OBJ.OHAMMER) {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-1.3, -15, 2.6, 18.5);
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 4;
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.roundRect(-6.5, -18, 13, 6.5, 1.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-6.5, -17.3, 2, 5.1);
+        ctx.fillRect(4.5, -17.3, 2, 5.1);
+      } else if (POWER_SWORDS[wieldObj]) {
+        const spec = POWER_SWORDS[wieldObj];
+        ctx.fillStyle = '#7c2d12';
+        ctx.fillRect(-1.2, 0, 2.4, 4.5);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(0, 5.2, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowColor = spec.glow;
+        ctx.shadowBlur = 5;
+        ctx.fillStyle = spec.blade;
+        ctx.beginPath();
+        ctx.moveTo(0, -spec.len);
+        ctx.lineTo(-2.5, -spec.len + 4.5);
+        ctx.lineTo(-2.1, -2);
+        ctx.lineTo(2.1, -2);
+        ctx.lineTo(2.5, -spec.len + 4.5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = spec.ridge;
+        ctx.lineWidth = 0.95;
+        ctx.beginPath();
+        ctx.moveTo(0, -2.5);
+        ctx.lineTo(0, -spec.len + 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(-5.6, -3.2);
+        ctx.lineTo(-2.4, -2);
+        ctx.lineTo(2.4, -2);
+        ctx.lineTo(5.6, -3.2);
+        ctx.lineTo(4.8, -0.8);
+        ctx.lineTo(-4.8, -0.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const len = wieldObj === OBJ.ODAGGER ? 11 : wieldObj === OBJ.O2SWORD ? 21 : 16;
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-1.1, 0, 2.2, 3.8);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(0, -len);
+        ctx.lineTo(-1.8, -len + 3.2);
+        ctx.lineTo(-1.8, -2);
+        ctx.lineTo(1.8, -2);
+        ctx.lineTo(1.8, -len + 3.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(-4.5, -2.2, 9, 2.2);
+      }
+      ctx.restore();
     }
   }
   ctx.restore();
