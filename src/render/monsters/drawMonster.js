@@ -1,6 +1,6 @@
 import { drawRodent, drawBeast, drawInsect, drawSerpent, drawIceLizard, drawRustMonster, drawCentaur, drawPurpleWorm } from './creatures.js';
 import { drawHumanoid, drawGnomeKing, drawUmberHulk, drawXvart, drawVampire } from './humanoids.js';
-import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord, drawDisenchantress, drawMimic, drawXorn, drawGreenUrchin, drawSpiritNaga } from './mystics.js';
+import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord, drawDisenchantress, drawMimic, drawXorn, drawGreenUrchin, drawSpiritNaga, drawShamblingMound } from './mystics.js';
 import { drawDragon, drawDemon, drawDemonPrince, drawLucifer } from './bosses.js';
 
 const KIND_RENDERERS = {
@@ -31,11 +31,12 @@ const KIND_RENDERERS = {
   xorn: drawXorn,
   green_urchin: drawGreenUrchin,
   spirit_naga: drawSpiritNaga,
+  shambling_mound: drawShamblingMound,
 };
 
 const HUGE_MONSTER_KINDS = new Set([
   'dragon', 'demon', 'demon_prince', 'lucifer', 'brute',
-  'water_lord', 'gnome_king', 'umber_hulk', 'xorn', 'purple_worm', 'spirit_naga',
+  'water_lord', 'gnome_king', 'umber_hulk', 'xorn', 'purple_worm', 'spirit_naga', 'shambling_mound',
 ]);
 
 export function isHugeMonster(mon) {

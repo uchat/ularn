@@ -1,4 +1,4 @@
-// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic, xorn, green_urchin, spirit_naga
+// Mystic & amorphous monsters: floating eye, vortex, ooze, ghost, water lord, disenchantress, mimic, xorn, green_urchin, spirit_naga, shambling_mound
 
 export function drawOrbOrVortex(ctx, { mon, col, time }) {
   if (mon.kind === 'eye') {
@@ -676,4 +676,81 @@ export function drawSpiritNaga(ctx, { col, bob, walkPhase, time }) {
     ctx.arc(ex, -32.2 - floatY, 0.9, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+export function drawShamblingMound(ctx, { col, bob, stride, walkPhase, time }) {
+  const yOff = -bob * 0.35;
+  const shamble = Math.sin(time * 3.6 + walkPhase * 0.7) * 1.4;
+  const flash = col === '#ffffff';
+  const midLeaf = flash ? '#ffffff' : '#4d7c0f';
+  const lightLeaf = flash ? '#ffffff' : '#65a30d';
+
+  const drawLeaf = (x, y, angle, len, wid, fill) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(len * 0.45, -wid, len, 0);
+    ctx.quadraticCurveTo(len * 0.45, wid, 0, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+
+  ctx.save();
+
+  // 1. Lumbering mossy root feet
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(-8.5 - stride * 0.55, 0.5, 5.2, 2.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(8.5 + stride * 0.55, 0.5, 5.2, 2.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Pointed outer leaves fanning from sides and crown
+  drawLeaf(-12, -7 + yOff, Math.PI + 0.12, 9.5, 3.6, midLeaf);
+  drawLeaf(-10 + shamble * 0.35, -17 + yOff, Math.PI + 0.62, 10.0, 3.8, midLeaf);
+  drawLeaf(-4.5 + shamble * 0.55, -25 + yOff, -Math.PI * 0.68, 10.5, 3.8, lightLeaf);
+  drawLeaf(4.5 + shamble * 0.55, -25 + yOff, -Math.PI * 0.32, 10.5, 3.8, lightLeaf);
+  drawLeaf(10 + shamble * 0.35, -17 + yOff, -0.58, 10.0, 3.8, midLeaf);
+  drawLeaf(12, -7 + yOff, -0.1, 9.5, 3.6, midLeaf);
+
+  // 3. Heavy headless mound core
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-15.5, 0);
+  ctx.quadraticCurveTo(-16.5, -17 + yOff, -9.5 + shamble * 0.4, -24 + yOff);
+  ctx.quadraticCurveTo(shamble * 0.7, -32.5 + yOff, 9.5 + shamble * 0.4, -24 + yOff);
+  ctx.quadraticCurveTo(16.5, -17 + yOff, 15.5, 0);
+  ctx.quadraticCurveTo(0, 3.2, -15.5, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // 4. Layered front leaf tufts along skirt and sides
+  drawLeaf(-7.5, -9 + yOff, 2.05, 8.5, 3.6, midLeaf);
+  drawLeaf(0.5, -8.5 + yOff, 1.55, 8.8, 3.8, midLeaf);
+  drawLeaf(8.0, -9 + yOff, 1.1, 8.5, 3.6, midLeaf);
+  drawLeaf(-11.5 + shamble * 0.25, -15 + yOff, 2.35, 7.5, 3.2, lightLeaf);
+  drawLeaf(11.5 + shamble * 0.25, -15 + yOff, 0.78, 7.5, 3.2, lightLeaf);
+
+  // 5. Two big eyes peering out of the leafy heap
+  const eyeY = -17.2 + yOff;
+  for (const ex of [-4.2 + shamble * 0.45, 5.4 + shamble * 0.45]) {
+    // ctx.fillStyle = '#fef08a';
+    // ctx.beginPath();
+    // ctx.arc(ex, eyeY, 3.6, 0, Math.PI * 2);
+    // ctx.fill();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(ex + 0.8, eyeY, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 6. Small overhanging brow leaves nestled above the eyes
+  drawLeaf(-2 + shamble * 0.55, -24.5 + yOff, 0.55, 7.2, 2.8, lightLeaf);
+  drawLeaf(3.5 + shamble * 0.55, -24.5 + yOff, 2.55, 7.0, 2.8, midLeaf);
+
+  ctx.restore();
 }
