@@ -1,4 +1,4 @@
-// Humanoid monsters: goblin, orc, brute, undead, fey, imp, gnome_king, umber_hulk, xvart, vampire
+// Humanoid monsters: goblin, orc, brute, undead, leprechaun, nymph, elf, imp, gnome_king, umber_hulk, xvart, vampire
 
 export function drawHumanoid(ctx, { mon, col, bob, stride }) {
   const s = mon.kind === 'brute' ? 1.22 : (mon.kind === 'goblin' || mon.kind === 'imp') ? 0.92 : 1.0;
@@ -504,4 +504,254 @@ export function drawVampire(ctx, { col, bob, stride, time }) {
   //   ctx.closePath();
   //   ctx.fill();
   // }
+}
+
+export function drawLeprechaun(ctx, { col, bob, stride }) {
+  const floatY = bob * 0.4;
+  const flash = col === '#ffffff';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // 1. Legs
+  ctx.strokeStyle = flash ? '#ffffff' : '#1f2937';
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(-3, -8.5 - floatY);
+  ctx.lineTo(-4 - stride * 0.85, 0);
+  ctx.moveTo(3, -8.5 - floatY);
+  ctx.lineTo(4 + stride * 0.85, 0);
+  ctx.stroke();
+
+  // 2. Compact green coat
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.roundRect(-6.5, -20.5 - floatY, 13, 12.5, 3.5);
+  ctx.fill();
+
+  // 3. Arms & gold coin
+  const coinX = 12.5 - stride * 0.4;
+  const coinY = -16 - floatY;
+
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-6, -18 - floatY);
+  ctx.lineTo(-9 + stride * 0.45, -12 - floatY);
+  ctx.moveTo(6, -18 - floatY);
+  ctx.lineTo(10.5 - stride * 0.4, -14.5 - floatY);
+  ctx.stroke();
+
+  ctx.fillStyle = flash ? '#ffffff' : '#ca8a04';
+  ctx.beginPath();
+  ctx.arc(coinX, coinY, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = flash ? '#ffffff' : '#facc15';
+  ctx.beginPath();
+  ctx.arc(coinX, coinY, 3.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = flash ? '#ffffff' : '#fef08a';
+  ctx.beginPath();
+  ctx.arc(coinX - 0.9, coinY - 0.9, 0.9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Head, ginger beard & eyes
+  ctx.fillStyle = flash ? '#ffffff' : '#fde2c8';
+  ctx.beginPath();
+  ctx.arc(0, -24.5 - floatY, 5.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = flash ? '#ffffff' : '#ea580c';
+  ctx.beginPath();
+  ctx.arc(0.4, -22.8 - floatY, 4.3, 0.1 * Math.PI, 0.9 * Math.PI);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0.6, -25.4 - floatY, 1.8, 1.8);
+  ctx.fillRect(3.1, -25.4 - floatY, 1.8, 1.8);
+
+  // 5. Tall buckled green hat
+  ctx.fillStyle = flash ? '#ffffff' : '#15803d';
+  ctx.beginPath();
+  ctx.roundRect(-8.5, -28.8 - floatY, 17, 2.5, 1.2);
+  ctx.fill();
+
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-5.0, -28.4 - floatY);
+  ctx.lineTo(-5.8, -34.0 - floatY);
+  ctx.lineTo(5.8, -34.0 - floatY);
+  ctx.lineTo(5.0, -28.4 - floatY);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = flash ? '#ffffff' : '#14532d';
+  ctx.fillRect(-5.2, -30.4 - floatY, 10.4, 2.0);
+
+  ctx.fillStyle = flash ? '#ffffff' : '#facc15';
+  ctx.fillRect(-1.4, -30.7 - floatY, 3.4, 2.5);
+  ctx.fillStyle = flash ? '#ffffff' : '#14532d';
+  ctx.fillRect(-0.4, -30.0 - floatY, 1.4, 1.1);
+
+  ctx.restore();
+}
+
+export function drawNymph(ctx, { col, bob, stride, time }) {
+  const floatY = bob * 0.45;
+  const sway = Math.sin(time * 4.2) * 1.8;
+  const flash = col === '#ffffff';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // 1. Flowing translucent veil trailing behind head & gown
+  ctx.save();
+  ctx.globalAlpha = flash ? 1 : 0.72;
+  ctx.fillStyle = flash ? '#ffffff' : '#fce7f3';
+  ctx.beginPath();
+  ctx.moveTo(-1, -32.2 - floatY);
+  ctx.quadraticCurveTo(-11, -30 - floatY, -13.5 + sway, -15 - floatY * 0.5);
+  ctx.quadraticCurveTo(-15 + sway * 1.2, -6, -9.5 + sway * 0.9, -2);
+  ctx.quadraticCurveTo(-4 + sway * 0.4, -9, 3, -18 - floatY);
+  ctx.quadraticCurveTo(4, -29 - floatY, -1, -32.2 - floatY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Flowing rose-pink dress
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-4.8, -22 - floatY);
+  ctx.lineTo(4.8, -22 - floatY);
+  ctx.quadraticCurveTo(6.5, -13 - floatY * 0.5, 9.5 + sway * 0.45, -0.5);
+  ctx.quadraticCurveTo(sway * 0.35, 2.2, -10.0 + sway * 0.45, -0.5);
+  ctx.quadraticCurveTo(-6.5, -13 - floatY * 0.5, -4.8, -22 - floatY);
+  ctx.closePath();
+  ctx.fill();
+
+  // 3. Slender arms
+  ctx.strokeStyle = flash ? '#ffffff' : '#fde2c8';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(-4.8, -20.5 - floatY);
+  ctx.lineTo(-8.5 + stride * 0.35, -13.5 - floatY);
+  ctx.moveTo(4.8, -20.5 - floatY);
+  ctx.lineTo(10.5 - stride * 0.35, -16 - floatY);
+  ctx.stroke();
+
+  // 4. Head, soft veil crown & eyes
+  ctx.fillStyle = flash ? '#ffffff' : '#fde2c8';
+  ctx.beginPath();
+  ctx.arc(0, -27 - floatY, 5.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = flash ? '#ffffff' : '#fbcfe8';
+  ctx.beginPath();
+  ctx.arc(-0.4, -27.6 - floatY, 5.5, Math.PI * 0.95, Math.PI * 1.92);
+  ctx.quadraticCurveTo(-2.5, -26 - floatY, -5.8, -26.8 - floatY);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0.8, -27.5 - floatY, 1.8, 1.8);
+  ctx.fillRect(3.4, -27.5 - floatY, 1.8, 1.8);
+
+  ctx.restore();
+}
+
+export function drawElf(ctx, { col, bob, stride }) {
+  const floatY = bob * 0.4;
+  const flash = col === '#ffffff';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // 1. Slender forest leggings
+  ctx.strokeStyle = flash ? '#ffffff' : '#065f46';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-3, -10 - floatY);
+  ctx.lineTo(-4 - stride * 0.9, 0);
+  ctx.moveTo(3, -10 - floatY);
+  ctx.lineTo(4 + stride * 0.9, 0);
+  ctx.stroke();
+
+  // 2. Sleek mint-emerald tunic
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.roundRect(-6, -23.5 - floatY, 12, 14, 3.5);
+  ctx.fill();
+
+  // 3. Arms & bow with nocked arrow
+  const bowX = 10.5 - stride * 0.35;
+  const bowY = -17.5 - floatY;
+
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  ctx.moveTo(-5.5, -20.5 - floatY);
+  ctx.lineTo(-8.5 + stride * 0.4, -14 - floatY);
+  ctx.moveTo(5.5, -20.5 - floatY);
+  ctx.lineTo(bowX, bowY);
+  ctx.stroke();
+
+  ctx.strokeStyle = flash ? '#ffffff' : '#e2e8f0';
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.moveTo(bowX - 1.5, bowY - 12.0);
+  ctx.lineTo(bowX - 1.5, bowY + 11.0);
+  ctx.stroke();
+
+  ctx.strokeStyle = flash ? '#ffffff' : '#b45309';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(bowX - 1.5, bowY - 12.0);
+  ctx.quadraticCurveTo(bowX + 8.5, bowY, bowX - 1.5, bowY + 11.0);
+  ctx.stroke();
+
+  ctx.strokeStyle = flash ? '#ffffff' : '#d6a461';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(bowX - 1.5, bowY);
+  ctx.lineTo(bowX + 7.5, bowY);
+  ctx.stroke();
+
+  ctx.fillStyle = flash ? '#ffffff' : '#e2e8f0';
+  ctx.beginPath();
+  ctx.moveTo(bowX + 10.0, bowY);
+  ctx.lineTo(bowX + 6.5, bowY - 1.8);
+  ctx.lineTo(bowX + 6.5, bowY + 1.8);
+  ctx.closePath();
+  ctx.fill();
+
+  // 4. Pointed elf ears, head, swept silver hair & eyes
+  ctx.fillStyle = flash ? '#ffffff' : '#fde2c8';
+  ctx.beginPath();
+  ctx.moveTo(-4.5, -28.5 - floatY);
+  ctx.lineTo(-11.5, -31.5 - floatY);
+  ctx.lineTo(-4.5, -26.0 - floatY);
+  ctx.moveTo(4.5, -28.5 - floatY);
+  ctx.lineTo(11.5, -31.5 - floatY);
+  ctx.lineTo(4.5, -26.0 - floatY);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(0, -28 - floatY, 5.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = flash ? '#ffffff' : '#e2e8f0';
+  ctx.beginPath();
+  ctx.arc(0, -28.4 - floatY, 5.6, Math.PI * 1.02, Math.PI * 1.98);
+  ctx.quadraticCurveTo(-2, -30 - floatY, -6.2, -24.5 - floatY);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0.8, -28.5 - floatY, 1.8, 1.8);
+  ctx.fillRect(3.4, -28.5 - floatY, 1.8, 1.8);
+
+  ctx.restore();
 }
