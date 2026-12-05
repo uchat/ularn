@@ -20,9 +20,11 @@ Replace the static `#title-overlay` form card in [index.html](file:///home/chat/
 | Area | Decision |
 | --- | --- |
 | **Setting** | Open **Town Courtyard** (~`11×9` isometric cobblestone plaza bordered by Town grass) with **Your Home** in the back-left and a new simple stone **Town Archway** in the back-right. |
-| **Default Stage State** | **No hero on stage at launch.** Stats pop-up stays hidden and **"Enter the Caverns of Ularn"** stays disabled (labeled `"Select a Hero"`) until a hero is clicked. A subtle pulsing prompt sits on the empty stage tile. (`"Continue Saved Game"` remains immediately enabled whenever `UlarnGame.hasSave()` is true.) |
+| **Default Stage State** | **No hero on stage at launch.** Stats pop-up stays hidden and **"Enter the Caverns of Ularn"** stays disabled (labeled `"Select a Hero"`) until a hero is clicked. A subtle pulsing prompt sits on the empty stage tile. |
+| **Continue Saved Game** | Placed in the bottom Expedition Setup panel (`.title-hud-setup`), visually separated from the New Game fields. Hidden when no save exists; always enabled when `UlarnGame.hasSave()` is true (highlighted as the active accent button while no hero is selected), and displays a compact saved-run summary (e.g., `▶ Continue · Adventurer (Lv 4 Dwarf · Dungeon 3)` via `UlarnGame.getSaveSummary()`). |
 | **Story Homage** | Keep the authentic 1987 dianthroritis / 400-mobul quest story visible in the top banner, styled compactly on narrow phones so the courtyard keeps ~45–50% of viewport height. |
-| **Graveyard Corner** | **5–6 bare dirt pads** + a small wooden signpost off to the right, empty on a fresh browser. Clickable for **Hall of Fame** even when empty. Deaths (`!sc.won`) populate plots with flat tombstones; victories (`sc.won`) add flowers / a golden monument; capped at 5–6 plots so the screen never clutters. |
+| **Graveyard Corner** | **5–6 bare dirt pads** + a small wooden signpost off to the right, empty on a fresh browser. Clickable for **Hall of Fame** even when empty. Deaths (`!sc.won`) populate plots with flat tombstones; victories (`sc.won`) add flowers / a golden monument (reserving up to **1–2 spots** for victories so winning runs aren't pushed off-screen by later deaths, filling remaining spots with deaths up to 6 plots total). |
+| **Re-clicking Staged Hero** | Keep the hero selected and trigger a playful weapon-swing / idle flourish (`attackAmt = 0.01`, with subtle swing SFX if desired) rather than deselecting. |
 | **Launch Transition** | Clicking **"Enter the Caverns of Ularn"** plays a brief (~`0.6s`) send-off where the selected hero turns and jogs from the stage through the **Town Archway**, followed by a quick fade into the live Town map. |
 | **Discoverability & Mobile** | Subtle class name labels on canvas beneath/above each hero + generous screen-space hitboxes + hover highlight + `‹` / `›` cycle buttons in the stats HUD (plus `←` / `→` keyboard support). |
 
@@ -97,6 +99,7 @@ When the player clicks hero **B** while hero **A** is on stage (or mid-walk):
 3. **Crossing choreography**: Give each path a slight lateral quadratic Bezier arc (`curveOffset` perpendicular to the travel vector — e.g. incoming hero curves slightly left/front, returning hero curves slightly right/back) so if two heroes cross simultaneously, they weave cleanly around each other instead of overlapping at the midpoint.
 4. **Rapid re-click resilience**: Because transitions start from each hero's current `(gx, gy)`, clicking a third hero **C** before **A**/**B** finish walking smoothly redirects **B** back to its slot and **C** onto the stage with zero snap/teleport.
 5. **Arrival**: When `pathProgress >= 1`, snap to destination, reset `walkAmt = 0`, set `isBack = false`, `flipX = false` (facing neatly forward on stage or in lineup).
+6. **Re-clicking the already staged hero**: Keep them selected and trigger a playful weapon-swing / flourish animation (`attackAmt = 0.01`) in place.
 
 ### 4.4 Launch Send-Off (`"Enter the Caverns of Ularn"`)
 1. Disable title UI inputs/buttons and block further hero clicks (`isLaunching = true`).
@@ -129,7 +132,7 @@ Reads `UlarnGame.loadScores()` from `localStorage` (`ularn_iso_scores_v1`), whos
 ### 5.2 Plot Mapping & Refresh
 - Pre-define **6** fixed graveyard dirt pad coordinates in the right corner + **1** wooden signpost.
 - **0 entries**: All 6 pads stay bare dirt; signpost remains clickable to open the (empty) Hall of Fame.
-- **1–6+ entries**: Take up to 6 entries (see Open Edge Cases below for death/victory cap preference) and assign each to a dirt pad:
+- **1–6+ entries**: Reserve up to **2 spots** for winning runs (`sc.won`, top scores) so victories are never pushed off-screen by deaths, and fill the remaining spots (up to 6 plots total) with deaths (`!sc.won`), assigning each to a dirt pad:
   - `!sc.won` -> renders `drawTombstone`
   - `sc.won` -> renders `drawVictoryMonument`
 - **Refresh trigger**: Whenever returning to the title screen (`newGame` -> `gameOver` -> `Return to Title`, or `showTitle()`), rebuild graveyard plot bindings from `UlarnGame.loadScores()` and reset stage selection (or clear `departing` state).
@@ -160,7 +163,7 @@ All title UI cards should use the existing glassmorphic HUD language (`--panel: 
    - **Difficulty** select (`0 — Classic Normal` .. `3 — Nightmare`).
    - **Balance Mode** select (`Classic (1987 Authentic)` / `Casual (Balanced)`).
    - **Primary CTA (`#start-game-btn`)**: Disabled and labeled `"Select a Hero"` while no hero is selected; enabled and labeled `"Enter the Caverns of Ularn"` once a hero is chosen.
-   - **Secondary CTA (`#continue-game-btn`)**: Shown whenever `UlarnGame.hasSave()` is true; always enabled.
+   - **Secondary CTA (`#continue-game-btn`)**: Placed in the `.title-hud-setup` action area, visually separated from the New Game setup fields (e.g., via a divider or stacked accent row). Hidden when no save exists; always enabled when `UlarnGame.hasSave()` is true, highlighted as the active accent button while no hero is selected, and displaying a compact saved-run summary (`▶ Continue · <Name> (Lv <N> <Class> · <Floor>)`) read from `ularn_iso_save_v1` via a small static helper `UlarnGame.getSaveSummary()`.
 
 ### 6.2 Desktop vs. Mobile Portrait Layout
 - **Desktop (`> 768px`)**:
@@ -185,31 +188,21 @@ All title UI cards should use the existing glassmorphic HUD language (`--panel: 
 | `styles.css` | **Update** | Add styles for `.title-hud-*`, pop-up animation for Hero Stats, compact mobile portrait breakpoints, disabled `"Select a Hero"` CTA state, and canvas hover cursor/tooltip styling. |
 | `src/ui/hud.js` | **Update** | Remove 8 mini-preview `<canvas>` loops (`animateTitlePreviews`); bind `‹` / `›` buttons, stats pop-up sync (`showTitleHeroStats(cls)` / `hideTitleHeroStats()`), launch-lock state, and Hall of Fame open/close while in `game.state === 'title'`. |
 | `src/main.js` | **Update** | Instantiate `TitleScene`; when `game.state === 'title'`, update/render `titleScene` on `#game-canvas`, route canvas pointer move/click & `←`/`→`/`Enter` keys to `titleScene`, play `'step'` SFX via `sound.play()`, and refresh graveyard/reset stage when returning to title. |
-| `src/engine/*` | **No changes** | Engine stays 100% pure and Node-testable. |
+| `src/engine/game.js` | **Minor optional update** | Add a tiny pure static helper `UlarnGame.getSaveSummary()` (peeking `ularn_iso_save_v1` for name/level/class/floor); core engine stays 100% pure and Node-testable. |
 
 ---
 
-## 8. Open Edge Cases to Confirm Before Coding
-
-1. **Clicking the hero already standing on stage**:
-   - *Option A*: Deselect them and walk them back to their lineup slot (returning to the empty stage / `"Select a Hero"` state).
-   - *Option B*: Keep them selected and trigger a playful weapon-swing / idle flourish (`attackAmt = 0.01`).
-2. **Graveyard cap mix (when total runs > 6 and includes both wins & deaths)**:
-   - *Option A*: Reserve up to 1–2 spots for victories (`sc.won`) so winning runs aren't pushed off-screen by deaths, and fill remaining spots with deaths.
-   - *Option B*: Show top 6 runs directly from `UlarnGame.loadScores()` (note: `loadScores()` currently sorts by `score` descending rather than timestamp; if chronological "most recent deaths" is preferred over "highest-scoring deaths", add an optional `createdAt` timestamp or keep a separate recent list in `recordScore()`).
-
----
-
-## 9. Verification Checklist (For Implementation Session)
+## 8. Verification Checklist (For Implementation Session)
 
 1. `node --check` on all touched JS files (`src/main.js`, `src/ui/hud.js`, `src/render/titleScene.js`, `src/render/tiles/titleProps.js`).
 2. `npm test` passes cleanly (engine/iso/sequencer tests untouched and green).
 3. Browser verification on **desktop** (`~1280×800`) and **mobile portrait** (`~390×844`):
    - Launch with empty `localStorage`: no hero on stage, Stats HUD hidden, Start button disabled (`"Select a Hero"`), 6 bare dirt pads + clickable signpost visible.
    - Click hero **A** -> walks onto stage (`isBack: false`), Stats HUD pops up, Start button enables.
+   - Click hero **A** again while on stage -> stays selected and plays the weapon-swing flourish in place.
    - Click hero **B** mid-walk -> **A** turns (`isBack: true`) and returns to slot simultaneously while **B** weaves cleanly onto stage without overlapping.
    - Cycle with `‹` / `›` and `←` / `→` keys; verify `Hero Name` typing doesn't trigger arrow shortcuts.
-   - Seed `localStorage` with deaths + victories -> tombstones & victory monuments render on dirt pads, hover shows tooltip, click opens Hall of Fame.
+   - Seed `localStorage` with 6+ deaths + victories -> tombstones & victory monuments render on dirt pads (with up to 1–2 victory monuments preserved despite 6+ deaths), hover shows tooltip, click opens Hall of Fame.
    - Click `"Enter the Caverns of Ularn"` -> ~`0.6s` jog through Town Archway -> clean transition into Town (H).
-   - Verify `"Continue Saved Game"` loads immediately when a save exists.
+   - Verify `"Continue Saved Game"` renders the saved-run summary (`name`, `level`, `class`, `floor`) in the bottom Setup panel, stays enabled even with an empty stage, and loads immediately without triggering the archway send-off.
    - Die / return to title -> graveyard updates with the new tombstone and stage resets cleanly.
