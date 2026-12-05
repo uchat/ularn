@@ -1,4 +1,4 @@
-// Creature monsters: rodent (lemming), beast (jackal, hell hound, rothe), centaur, insect, rust_monster, serpent, purple_worm
+// Creature monsters: rodent (lemming), beast (jackal, hell hound, rothe), centaur, insect, rust_monster, serpent, ice_lizard, purple_worm
 
 export function drawRodent(ctx, { col, walkPhase, walkAmt, time }) {
   const stride = Math.sin(walkPhase) * 5 * walkAmt;
@@ -176,6 +176,88 @@ export function drawSerpent(ctx, { col, bob, walkPhase, time }) {
   ctx.stroke();
   ctx.fillStyle = '#fef08a';
   ctx.fillRect(11, -22 - bob * 0.5, 2.5, 2.5);
+}
+
+export function drawIceLizard(ctx, { col, bob, stride, walkPhase, time }) {
+  const yOff = -bob * 0.35;
+  const wag = Math.sin(time * 5.0 + walkPhase * 0.6) * 2.2;
+  const flash = col === '#ffffff';
+  const farCol = flash ? '#ffffff' : '#38bdf8';
+  const crestCol = flash ? '#ffffff' : '#e0f2fe';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1. Tapering lizard tail
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-7, -8.8 + yOff);
+  ctx.quadraticCurveTo(-15, -8.5 + yOff + wag * 0.4, -23.5, -4.5 + yOff + wag);
+  ctx.quadraticCurveTo(-15, -4.5 + yOff + wag * 0.4, -7, -4.8 + yOff);
+  ctx.closePath();
+  ctx.fill();
+
+  // 2. Far splayed lizard legs
+  ctx.strokeStyle = farCol;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-6, -6 + yOff);
+  ctx.lineTo(-9 + stride * 0.4, -4 + yOff);
+  ctx.lineTo(-10.5 + stride * 0.85, 0.5);
+  ctx.moveTo(5.5, -6 + yOff);
+  ctx.lineTo(8.5 - stride * 0.4, -4 + yOff);
+  ctx.lineTo(10.5 - stride * 0.85, 0.5);
+  ctx.stroke();
+
+  // 3. Three crisp icy dorsal spine crystals
+  ctx.fillStyle = crestCol;
+  const crests = [
+    [[-6.5, -10.8], [-7.5, -14.8], [-3.2, -11.4]],
+    [[-2.8, -11.4], [-3.4, -16.4], [0.8, -11.6]],
+    [[1.2, -11.5], [1.0, -15.6], [4.5, -11.1]],
+  ];
+  for (const [[x1, y1], [x2, y2], [x3, y3]] of crests) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 + yOff);
+    ctx.lineTo(x2, y2 + yOff);
+    ctx.lineTo(x3, y3 + yOff);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 4. Low-slung elongated lizard torso
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(-0.5, -7.8 + yOff, 10.8, 4.2, -0.05, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 5. Near splayed lizard legs
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(-7.5, -6.5 + yOff);
+  ctx.lineTo(-11 - stride * 0.4, -3.8 + yOff);
+  ctx.lineTo(-12 - stride * 0.85, 1.8);
+  ctx.moveTo(6.5, -6.5 + yOff);
+  ctx.lineTo(9.5 + stride * 0.4, -3.8 + yOff);
+  ctx.lineTo(11.5 + stride * 0.85, 1.8);
+  ctx.stroke();
+
+  // 6. Sleek tapered lizard head & crisp dark eye
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(6.5, -10.2 + yOff);
+  ctx.quadraticCurveTo(11.5, -14.2 + yOff, 15.5, -13.2 + yOff);
+  ctx.quadraticCurveTo(20.5, -12.0 + yOff, 19.5, -9.6 + yOff);
+  ctx.quadraticCurveTo(15.5, -7.8 + yOff, 7.5, -6.0 + yOff);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(13.2, -12.2 + yOff, 2.2, 2.0);
+
+  ctx.restore();
 }
 
 export function drawRustMonster(ctx, { col, bob, stride, time }) {

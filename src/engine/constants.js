@@ -411,7 +411,7 @@ export const MONSTERS = [
   { id: 18, name: 'assassin bug',        lv: 4,  ac: 4,    dam: 3,   att: 0,  int: 3,   gold: 0,    hp: 23,    exp: 13,      flags: 2, kind: 'insect', color: '#3f6212' },
   { id: 19, name: 'bitbug',              lv: 4,  ac: 5,    dam: 4,   att: 15, int: 5,   gold: 40,   hp: 24,    exp: 33,      flags: 2, kind: 'insect', color: '#92400e' },
   { id: 20, name: 'hell hound',          lv: 4,  ac: 5,    dam: 2,   att: 2,  int: 6,   gold: 0,    hp: 20,    exp: 33,      flags: 2, kind: 'beast', color: '#dc2626' },
-  { id: 21, name: 'ice lizard',          lv: 4,  ac: 11,   dam: 3,   att: 10, int: 6,   gold: 50,   hp: 19,    exp: 23,      flags: 2, kind: 'serpent', color: '#7dd3fc' },
+  { id: 21, name: 'ice lizard',          lv: 4,  ac: 11,   dam: 3,   att: 10, int: 6,   gold: 50,   hp: 19,    exp: 23,      flags: 2, kind: 'ice_lizard', color: '#7dd3fc' },
   { id: 22, name: 'centaur',             lv: 4,  ac: 6,    dam: 4,   att: 0,  int: 10,  gold: 40,   hp: 25,    exp: 43,      flags: 2, kind: 'centaur', color: '#b45309' },
   { id: 23, name: 'troll',               lv: 5,  ac: 9,    dam: 5,   att: 0,  int: 9,   gold: 80,   hp: 55,    exp: 250,     flags: 2, kind: 'brute', color: '#4d7c0f' },
   { id: 24, name: 'yeti',                lv: 5,  ac: 8,    dam: 4,   att: 0,  int: 5,   gold: 50,   hp: 45,    exp: 90,      flags: 2, kind: 'brute', color: '#e2e8f0' },
