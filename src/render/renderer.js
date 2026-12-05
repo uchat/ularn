@@ -233,15 +233,30 @@ export class IsoRenderer {
           if (ev.killed) this.shakeAmt = Math.max(this.shakeAmt, 4);
         }
       } else if (ev.type === 'monsterAttack') {
-        const strength = ev.hit ? (ev.dmg > 0 ? 1 : 0.72) : 0.62;
-        this.triggerMonsterLunge(ev.fromX, ev.fromY, ev.toX ?? game.px, ev.toY ?? game.py, strength);
-        if (ev.hit && ev.dmg > 0) {
-          this.playerAnim.hurtFlash = 0.22;
-          this.playerAnim.hurtFlashColor = '#ffffff';
-          this.shakeAmt = Math.max(this.shakeAmt, 5);
-          this.spawnSparks(game.px, game.py, '#ef4444', 8);
-        } else if (ev.hit && ev.dmg === 0) {
-          this.spawnSparks(game.px, game.py, '#cbd5e1', 4);
+        const toX = ev.toX ?? game.px;
+        const toY = ev.toY ?? game.py;
+        if (ev.style === 'arrow') {
+          this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.14);
+          this.spawnMonsterArrow(ev.fromX, ev.fromY, toX, toY, ev.hit, ev.dmg);
+          if (ev.hit && ev.dmg > 0) {
+            this.playerAnim.hurtFlash = 0.22;
+            this.playerAnim.hurtFlashColor = '#ffffff';
+            this.shakeAmt = Math.max(this.shakeAmt, 4);
+            this.spawnSparks(toX, toY, '#ef4444', 7);
+          } else if (ev.hit && ev.dmg === 0) {
+            this.spawnSparks(toX, toY, '#cbd5e1', 5);
+          }
+        } else {
+          const strength = ev.hit ? (ev.dmg > 0 ? 1 : 0.72) : 0.62;
+          this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, strength);
+          if (ev.hit && ev.dmg > 0) {
+            this.playerAnim.hurtFlash = 0.22;
+            this.playerAnim.hurtFlashColor = '#ffffff';
+            this.shakeAmt = Math.max(this.shakeAmt, 5);
+            this.spawnSparks(game.px, game.py, '#ef4444', 8);
+          } else if (ev.hit && ev.dmg === 0) {
+            this.spawnSparks(game.px, game.py, '#cbd5e1', 4);
+          }
         }
       } else if (ev.type === 'monsterLunge') {
         this.triggerMonsterLunge(ev.fromX, ev.fromY, ev.toX ?? game.px, ev.toY ?? game.py, ev.strength ?? 1);
@@ -789,6 +804,38 @@ export class IsoRenderer {
         maxLife: 1.25,
       });
     }
+  }
+
+  spawnMonsterArrow(fromGx, fromGy, toGx, toGy, hit = true, dmg = 0) {
+    const fromIso = gridToIso(fromGx, fromGy);
+    const toIso = gridToIso(toGx, toGy);
+    const dx = toIso.x - fromIso.x;
+    const dy = (toIso.y - 18) - (fromIso.y - 18);
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+
+    const startX = fromIso.x + ux * 8;
+    const startY = fromIso.y - 18 + uy * 8;
+    let endX = toIso.x;
+    let endY = toIso.y - 18;
+    if (!hit) {
+      const side = Math.random() < 0.5 ? 1 : -1;
+      endX = toIso.x + ux * 16 - uy * 10 * side;
+      endY = toIso.y - 18 + uy * 16 + ux * 10 * side;
+    }
+
+    this.dartHits.push({
+      startX,
+      startY,
+      endX,
+      endY,
+      progress: 0,
+      duration: hit ? 0.30 : 0.34,
+      poison: false,
+      showImpact: hit,
+      impactColor: dmg > 0 ? '#fde047' : '#cbd5e1',
+    });
   }
 
   spawnElectricShock(fromGx, fromGy, gx, gy, dmg) {
@@ -1488,8 +1535,8 @@ export class IsoRenderer {
       }
 
       // Brief flat impact spark cross
-      if (dh.progress >= 0.48 && dh.progress < 0.72) {
-        ctx.strokeStyle = dh.poison ? '#bef264' : '#fde047';
+      if (dh.showImpact !== false && dh.progress >= 0.48 && dh.progress < 0.72) {
+        ctx.strokeStyle = dh.impactColor || (dh.poison ? '#bef264' : '#fde047');
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(dh.endX - 6, dh.endY - 6);

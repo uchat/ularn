@@ -2668,6 +2668,7 @@ export class UlarnGame {
     const m = lv.mon[x][y];
     if (!m || m === MON_ID.LEMMING) return;
     const mon = MONSTERS[m];
+    const isArrow = m === MON_ID.ELF;
     const s = this.stats;
     this.hitFlag = true;
     this.lastNum = `a ${mon.name}`;
@@ -2675,7 +2676,8 @@ export class UlarnGame {
 
     if (m < MON_ID.DEMONLORD && this.timers.invis > 0 && rnd(33) < 20) {
       this.addLog(`The ${mon.name} swings wildly at empty air!`, 'info');
-      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name });
+      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+      if (isArrow) this.emit('sfx', { name: 'dart' });
       return;
     }
     if (m < MON_ID.DEMONLORD && m !== MON_ID.PLATINUMDRAGON && this.timers.charm > 0) {
@@ -2709,18 +2711,20 @@ export class UlarnGame {
     if (dam + bias > s.ac || rnd(Math.max(1, s.ac)) === 1) {
       const realDmg = Math.max(0, dam - s.ac);
       didHit = true;
-      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: true, dmg: realDmg, monName: mon.name });
+      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: true, dmg: realDmg, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
       if (realDmg > 0) {
         this.addLog(`The ${mon.name} hits you for ${realDmg} damage!`, 'danger');
-        this.emit('sfx', { name: 'hurt' });
+        this.emit('sfx', { name: isArrow ? 'dart' : 'hurt' });
         this.emit('floatingText', { x: this.px, y: this.py, text: `-${realDmg}`, color: '#ef4444' });
         this.loseHp(realDmg, { customFx: true });
       } else {
         this.addLog(`The ${mon.name} strikes your armor harmlessly.`, 'muted');
+        if (isArrow) this.emit('sfx', { name: 'dart' });
       }
     } else if (!didHit) {
       this.addLog(`The ${mon.name} misses you.`, 'muted');
-      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name });
+      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+      if (isArrow) this.emit('sfx', { name: 'dart' });
     }
   }
 

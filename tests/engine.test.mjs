@@ -1440,3 +1440,80 @@ test('rust attack decrements shield arg and emits monsterLunge, rust playerDebuf
   assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'rust'));
   assert.ok(!events.some((e) => e.type === 'playerHurt'));
 });
+
+test('Elf attack emits arrow monsterAttack and dart sfx with standard combat log and Beat 2 sequencing', () => {
+  // 1. Elf hit on 0-AC hero emits style: 'arrow', 'dart' sfx (not 'hurt'), floatingText, and standard hit log
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'ElfHit', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    g.stats.ac = 0;
+
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.ELF;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.ELF].hp;
+    g.consumeEvents();
+    const logStart = g.log.length;
+
+    g.hitPlayer(mx, my);
+    const events = g.consumeEvents();
+    const atkEv = events.find((e) => e.type === 'monsterAttack');
+    assert.ok(atkEv, 'Expected monsterAttack event from Elf');
+    assert.equal(atkEv.style, 'arrow');
+    assert.equal(atkEv.hit, true);
+    assert.ok(atkEv.dmg > 0);
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'dart'));
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'hurt'));
+    assert.ok(events.some((e) => e.type === 'floatingText' && e.text === `-${atkEv.dmg}`));
+    assert.ok(g.log.slice(logStart).some((m) => m.text.includes('The elf hits you for')));
+  }
+
+  // 2. Elf miss on high-AC hero emits style: 'arrow', hit: false, 'dart' sfx, and standard miss log
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'ElfMiss', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    g.stats.ac = 999;
+
+    const mx = g.px + 1;
+    const my = g.py;
+    g.currentLevel.mon[mx][my] = MON_ID.ELF;
+    g.currentLevel.hitp[mx][my] = MONSTERS[MON_ID.ELF].hp;
+
+    let missed = false;
+    for (let attempt = 0; attempt < 20 && !missed; attempt++) {
+      g.consumeEvents();
+      const logStart = g.log.length;
+      g.hitPlayer(mx, my);
+      const events = g.consumeEvents();
+      const atkEv = events.find((e) => e.type === 'monsterAttack' && e.hit === false);
+      if (atkEv) {
+        missed = true;
+        assert.equal(atkEv.style, 'arrow');
+        assert.equal(atkEv.dmg, 0);
+        assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'dart'));
+        assert.ok(g.log.slice(logStart).some((m) => m.text === 'The elf misses you.'));
+      }
+    }
+    assert.ok(missed, 'Elf miss should trigger within 20 attempts');
+  }
+
+  // 3. splitTurnEvents sequences Elf arrow attack + dart sfx on Beat 2 after playerAttack
+  {
+    const beats = splitTurnEvents([
+      { type: 'playerAttack', targetX: 21, targetY: 8, hit: true, killed: false },
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 7, monName: 'elf', style: 'arrow' },
+      { type: 'sfx', name: 'dart' },
+    ]);
+    assert.equal(beats.length, 2);
+    assert.equal(beats[0].events[0].type, 'playerAttack');
+    assert.equal(beats[1].events[0].type, 'monsterAttack');
+    assert.equal(beats[1].events[0].style, 'arrow');
+    assert.equal(beats[1].events[1].name, 'dart');
+  }
+});

@@ -49,6 +49,7 @@ const QUICK_PRESETS = [
   { label: 'STR Sting', monId: MON_ID.ANT },
   { label: 'Level Drain', monId: MON_ID.WRAITH },
   { label: 'Rust', monId: MON_ID.RUSTMONSTER },
+  { label: 'Elf Arrow', monId: MON_ID.ELF, style: 'arrow' },
 ];
 
 let fxDialog = null;
@@ -71,7 +72,7 @@ function formatEventTag(ev) {
     case 'playerHurt':
       return `playerHurt(-${ev.dmg})`;
     case 'monsterAttack':
-      return `monsterAttack(${ev.hit ? (ev.dmg > 0 ? `-${ev.dmg}` : 'block') : 'miss'})`;
+      return `monsterAttack(${ev.style ? `${ev.style} ` : ''}${ev.hit ? (ev.dmg > 0 ? `-${ev.dmg}` : 'block') : 'miss'})`;
     case 'monsterLunge':
       return `monsterLunge(att:${ev.att})`;
     case 'monsterBreath':
@@ -366,27 +367,32 @@ function ensureFxDialog() {
 
   const meleeHitBtn = makeBtn('Melee Hit', () => {
     const mon = MONSTERS[selectedMonId];
+    const isArrow = selectedMonId === MON_ID.ELF;
     const { mx, my } = prepareStage({ monId: selectedMonId });
     const dmg = Math.max(4, mon.dam + mon.lv);
-    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg, monName: mon.name });
-    sandboxGame.emit('sfx', { name: 'hurt' });
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+    sandboxGame.emit('sfx', { name: isArrow ? 'dart' : 'hurt' });
     sandboxGame.emit('floatingText', { x: HERO_X, y: HERO_Y, text: `-${dmg}`, color: '#ef4444' });
     sandboxGame.loseHp(dmg, { customFx: true });
-    flushSandboxEvents(`${formatMonsterName(mon.name)} Melee Hit`, eventBar);
+    flushSandboxEvents(`${formatMonsterName(mon.name)} ${isArrow ? 'Arrow Hit' : 'Melee Hit'}`, eventBar);
   });
 
   const meleeBlockBtn = makeBtn('Armor Block', () => {
     const mon = MONSTERS[selectedMonId];
+    const isArrow = selectedMonId === MON_ID.ELF;
     const { mx, my } = prepareStage({ monId: selectedMonId });
-    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg: 0, monName: mon.name });
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg: 0, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+    if (isArrow) sandboxGame.emit('sfx', { name: 'dart' });
     flushSandboxEvents(`${formatMonsterName(mon.name)} Armor Block`, eventBar);
   });
 
   const meleeMissBtn = makeBtn('Melee Miss', () => {
     const mon = MONSTERS[selectedMonId];
+    const isArrow = selectedMonId === MON_ID.ELF;
     const { mx, my } = prepareStage({ monId: selectedMonId });
-    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: false, dmg: 0, monName: mon.name });
-    flushSandboxEvents(`${formatMonsterName(mon.name)} Melee Miss`, eventBar);
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: false, dmg: 0, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+    if (isArrow) sandboxGame.emit('sfx', { name: 'dart' });
+    flushSandboxEvents(`${formatMonsterName(mon.name)} ${isArrow ? 'Arrow Miss' : 'Melee Miss'}`, eventBar);
   });
 
   monSelectRow.append(monSelect, meleeHitBtn, meleeBlockBtn, meleeMissBtn, specialBtn);
@@ -400,8 +406,16 @@ function ensureFxDialog() {
       syncSelectedMonsterControls();
       const mon = MONSTERS[selectedMonId];
       const { mx, my } = prepareStage({ monId: selectedMonId });
-      prepareSpecialInventory(sandboxGame);
-      sandboxGame.specialAttack(mon.att, mx, my, mon);
+      if (preset.style === 'arrow') {
+        const dmg = Math.max(4, mon.dam + mon.lv);
+        sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg, monName: mon.name, style: 'arrow' });
+        sandboxGame.emit('sfx', { name: 'dart' });
+        sandboxGame.emit('floatingText', { x: HERO_X, y: HERO_Y, text: `-${dmg}`, color: '#ef4444' });
+        sandboxGame.loseHp(dmg, { customFx: true });
+      } else {
+        prepareSpecialInventory(sandboxGame);
+        sandboxGame.specialAttack(mon.att, mx, my, mon);
+      }
       flushSandboxEvents(`${preset.label} (${formatMonsterName(mon.name)})`, eventBar);
     }));
   }
