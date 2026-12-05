@@ -155,6 +155,30 @@ export function drawGhost(ctx, { mon, col, time }) {
   ctx.fillStyle = '#38bdf8';
   ctx.fillRect(-3.5, floatY - 7, 2.2, 2.2);
   ctx.fillRect(2, floatY - 7, 2.2, 2.2);
+
+  // Reaper scythe for Wraith (id 32)
+  if (mon?.id === 32) {
+    ctx.save();
+    const flash = col === '#ffffff';
+
+    ctx.strokeStyle = flash ? '#ffffff' : '#b45309';
+    ctx.lineWidth = 2.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(9.5, floatY + 10.5);
+    ctx.lineTo(12.5, floatY - 12.2);
+    ctx.stroke();
+
+    ctx.fillStyle = flash ? '#ffffff' : '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(11.4, floatY - 12.8);
+    ctx.quadraticCurveTo(20.5, floatY - 15.2, 23.5, floatY - 4.8);
+    ctx.quadraticCurveTo(19.0, floatY - 10.2, 12.2, floatY - 9.2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
 }
 
 export function drawWaterLord(ctx, { mon, col, walkPhase = 0, time }) {
