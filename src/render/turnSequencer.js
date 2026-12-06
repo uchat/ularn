@@ -22,7 +22,7 @@ export function splitTurnEvents(events) {
 
   const hasPlayerActionBefore = events
     .slice(0, firstMonsterAtkIdx)
-    .some((ev) => PLAYER_ACTION_TYPES.has(ev.type));
+    .some((ev) => PLAYER_ACTION_TYPES.has(ev.type) || (ev.type === 'heal' && ev.source !== 'regen'));
 
   const beats = [];
   if (firstMonsterAtkIdx > 0 && hasPlayerActionBefore) {

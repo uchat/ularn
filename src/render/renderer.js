@@ -48,6 +48,7 @@ export class IsoRenderer {
     this.electricShocks = [];
     this.projectiles = [];
     this.aoeRings = [];
+    this.healGlitters = [];
     this.floatingTexts = [];
     this.hoveredTile = null;
     this.hoverChangedAt = 0;
@@ -181,6 +182,7 @@ export class IsoRenderer {
         this.electricShocks = [];
         this.projectiles = [];
         this.aoeRings = [];
+        this.healGlitters = [];
         this.wallAnim.fill(0);
       } else if (ev.type === 'playerMove') {
         const pa = this.playerAnim;
@@ -368,6 +370,8 @@ export class IsoRenderer {
         this.spawnPolymorph(ev);
       } else if (ev.type === 'aoe') {
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
+      } else if (ev.type === 'heal') {
+        this.spawnHealGlitter(ev, game);
       } else if (ev.type === 'chestExplosion') {
         this.playerAnim.hurtFlash = 0.22;
         this.playerAnim.hurtFlashColor = '#ffffff';
@@ -644,6 +648,81 @@ export class IsoRenderer {
 
     if (dmg > 0) {
       this.pushFloatingText(iso.x, iso.y - 38, `-${dmg}`, '#ef4444', 1.05);
+    }
+  }
+
+  isMonsterTileVisible(game, gx, gy, monId = 0) {
+    const lv = game.currentLevel;
+    if (!lv) return false;
+    if (game.wizard) return true;
+    if (!lv.know[gx]?.[gy]) return false;
+
+    const m = monId || lv.mon[gx]?.[gy] || 0;
+    if (m === MON_ID.INVISIBLESTALKER && game.timers.seeInvis <= 0) return false;
+    if (m >= MON_ID.DEMONLORD && !game.passives.eyeOfLarn) return false;
+
+    const biome = game.level === 0 ? 'town' : game.level > DBOTTOM ? 'volcano' : 'dungeon';
+    if (biome === 'town' || game.timers.awareness > 0 || game.passives.orb) return true;
+
+    const sightRadius = game.timers.blind > 0 ? 0 : 4;
+    return Math.hypot(gx - game.px, gy - game.py) <= sightRadius + 0.8;
+  }
+
+  /** Spawn rising teleporter-style sparkles and optional +HP text when hero or monster heals. */
+  spawnHealGlitter(ev, game) {
+    const isMonster = ev.target === 'monster';
+    if (isMonster && !this.isMonsterTileVisible(game, ev.x, ev.y, ev.monId)) return;
+
+    const monId = ev.monId || game.currentLevel?.mon[ev.x]?.[ev.y] || 0;
+    const isHuge = isMonster && monId > 0 && isHugeMonster(MONSTERS[monId]);
+    const subtle = Boolean(ev.subtle);
+    const palette = ['#4ade80', '#86efac', '#bbf7d0', '#fef08a', '#ffffff', '#34d399'];
+
+    const count = subtle ? 6 : (isHuge ? 12 : 9);
+    const spreadX = isHuge ? 15 : 10;
+    const baseHeight = isHuge ? 44 : 32;
+    const extraHeight = isHuge ? 14 : 10;
+
+    const sparkles = [];
+    let maxEnd = 0;
+    for (let i = 0; i < count; i++) {
+      const slot = count > 1 ? (i / (count - 1)) * 2 - 1 : 0;
+      const delay = Math.random() * (subtle ? 0.16 : 0.28);
+      const duration = (subtle ? 0.48 : 0.56) + Math.random() * (subtle ? 0.14 : 0.20);
+      maxEnd = Math.max(maxEnd, delay + duration);
+      sparkles.push({
+        ox: slot * spreadX + (Math.random() - 0.5) * 2.5,
+        oy: (Math.random() - 0.5) * 6,
+        height: baseHeight + Math.random() * extraHeight,
+        delay,
+        duration,
+        arm: subtle ? 2.5 : 3.2,
+        phase: Math.random() * Math.PI * 2,
+        color: palette[i % palette.length],
+      });
+    }
+
+    this.healGlitters.push({
+      target: isMonster ? 'monster' : 'hero',
+      gx: ev.x,
+      gy: ev.y,
+      elapsed: 0,
+      duration: maxEnd,
+      ringDuration: subtle ? 0.34 : 0.48,
+      ringRadius: isHuge ? 17 : 13,
+      subtle,
+      sparkles,
+    });
+
+    if (ev.amount > 0 && ev.showText !== false) {
+      const iso = gridToIso(ev.x, ev.y);
+      this.pushFloatingText(
+        iso.x,
+        iso.y - (isHuge ? 52 : 38),
+        `+${ev.amount}`,
+        '#4ade80',
+        subtle ? 0.85 : 1.05,
+      );
     }
   }
 
@@ -1163,6 +1242,11 @@ export class IsoRenderer {
     for (let i = this.aoeRings.length - 1; i >= 0; i--) {
       this.aoeRings[i].progress += dt * 2.5;
       if (this.aoeRings[i].progress >= 1) this.aoeRings.splice(i, 1);
+    }
+    for (let i = this.healGlitters.length - 1; i >= 0; i--) {
+      const hg = this.healGlitters[i];
+      hg.elapsed += dt;
+      if (hg.elapsed >= hg.duration) this.healGlitters.splice(i, 1);
     }
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
@@ -1796,6 +1880,63 @@ export class IsoRenderer {
       ctx.beginPath();
       ctx.arc(p.wx, p.wy, p.size, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+
+    for (const hg of this.healGlitters) {
+      let iso;
+      if (hg.target === 'hero') {
+        iso = gridToIso(this.playerAnim.gx, this.playerAnim.gy);
+      } else {
+        const ma = this.monAnims.get(`${hg.gx},${hg.gy}`);
+        iso = gridToIso(ma ? ma.gx : hg.gx, ma ? ma.gy : hg.gy);
+      }
+
+      if (hg.elapsed < hg.ringDuration) {
+        const rp = hg.elapsed / hg.ringDuration;
+        const rx = hg.ringRadius * (0.75 + rp * 0.45);
+        const ry = rx * 0.5;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, (1 - rp) * (hg.subtle ? 0.42 : 0.72));
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.22)';
+        ctx.strokeStyle = '#86efac';
+        ctx.lineWidth = hg.subtle ? 1.3 : 1.8;
+        ctx.beginPath();
+        ctx.ellipse(iso.x, iso.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const s of hg.sparkles) {
+        const u = (hg.elapsed - s.delay) / s.duration;
+        if (u <= 0 || u >= 1) continue;
+        const x = iso.x + s.ox;
+        const y = iso.y + s.oy - u * s.height;
+        const fade = u < 0.15 ? u / 0.15 : (1 - u) / 0.85;
+        const twinkle = 0.7 + 0.3 * Math.sin(this.time * 18 + s.phase);
+        const alpha = Math.max(0, Math.min(1, fade * twinkle));
+        const arm = (s.arm - u * 0.8) * (0.85 + 0.15 * twinkle);
+
+        ctx.strokeStyle = s.color;
+        ctx.globalAlpha = alpha * 0.45;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x, y + 4.5);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x - arm, y);
+        ctx.lineTo(x + arm, y);
+        ctx.moveTo(x, y - arm);
+        ctx.lineTo(x, y + arm);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

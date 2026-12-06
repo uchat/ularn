@@ -1292,7 +1292,12 @@ export class UlarnGame {
       }
     } else if (roll === 7) {
       const amt = rnd(this.level + 1);
-      if (how > 0) { s.hpMax += amt; s.hp += amt; this.addLog(`You gain ${amt} max HP!`, 'magic'); }
+      if (how > 0) {
+        s.hpMax += amt;
+        s.hp += amt;
+        this.addLog(`You gain ${amt} max HP!`, 'magic');
+        this.emitHeal('hero', this.px, this.py, amt, { source: 'fountain' });
+      }
       else { s.hpMax = Math.max(1, s.hpMax - amt); s.hp = Math.max(1, Math.min(s.hp, s.hpMax)); this.addLog(`You lose ${amt} max HP!`, 'warn'); }
     } else if (roll === 8) {
       const amt = rnd(this.level + 1);
@@ -1515,11 +1520,14 @@ export class UlarnGame {
           this.regen();
         }
         break;
-      case 1: // healing
+      case 1: { // healing
+        const before = s.hp;
         if (s.hp === s.hpMax) { s.hpMax++; s.hp++; }
         else s.hp = Math.min(s.hpMax, s.hp + rnd(20) + 20 + s.level);
         this.addLog('You feel much better!', 'heal');
+        this.emitHeal('hero', this.px, this.py, s.hp - before, { source: 'potion' });
         break;
+      }
       case 2: // raise level
         this.addLog('You feel much more skillful!', 'magic');
         this.raiseLevel();
@@ -1562,7 +1570,14 @@ export class UlarnGame {
         this.detectOnMap((it) => GEM_IDS.has(it) || it === OBJ.OGOLDPILE || it === OBJ.OMAXGOLD || it === OBJ.OLARNEYE);
         this.addLog('Treasures shimmer across the map!', 'magic');
         break;
-      case 20: s.hp = s.hpMax; this.removeCurses(); this.addLog('Instant healing restores you completely!', 'heal'); break;
+      case 20: {
+        const before = s.hp;
+        s.hp = s.hpMax;
+        this.removeCurses();
+        this.addLog('Instant healing restores you completely!', 'heal');
+        this.emitHeal('hero', this.px, this.py, s.hp - before, { source: 'potion' });
+        break;
+      }
       case 21: this.addLog("You don't seem affected... (Save this for your daughter at home!)", 'warn'); break;
       case 22: this.timers.halfDam += 200 + rnd(200); this.addLog('Poison courses through your veins!', 'danger'); break;
       case 23: this.timers.seeInvis += rnd(1000) + 400; this.addLog('Your vision sharpens to pierce invisibility!', 'magic'); break;
@@ -1611,7 +1626,14 @@ export class UlarnGame {
       case 11:
         for (let y = 0; y < MAXY; y++) for (let x = 0; x < MAXX; x++) {
           const m = this.currentLevel.mon[x][y];
-          if (m) this.currentLevel.hitp[x][y] = MONSTERS[m].hp;
+          if (m) {
+            const maxHp = MONSTERS[m].hp;
+            const before = this.currentLevel.hitp[x][y];
+            this.currentLevel.hitp[x][y] = maxHp;
+            if (before < maxHp) {
+              this.emitHeal('monster', x, y, maxHp - before, { source: 'scroll', monId: m });
+            }
+          }
         }
         this.addLog('You feel uneasy as dungeon monsters heal.', 'warn');
         break;
@@ -1868,10 +1890,13 @@ export class UlarnGame {
         this.addLog('Enlightenment illuminates the caverns around you!', 'magic');
         break;
       }
-      case 9: // hel
+      case 9: { // hel
+        const before = s.hp;
         s.hp = Math.min(s.hpMax, s.hp + 20 + (clev << 1));
         this.addLog('Warm healing light knits your wounds.', 'heal');
+        this.emitHeal('hero', this.px, this.py, s.hp - before, { source: 'spell' });
         break;
+      }
       case 10: // cbl
         this.timers.blind = 0;
         this.addLog('Your sight is restored!', 'heal');
@@ -2737,6 +2762,7 @@ export class UlarnGame {
     // Troll regeneration
     if (m === MON_ID.TROLL && (this.gtime & 1) === 0 && lv.hitp[cx][cy] < MONSTERS[m].hp) {
       lv.hitp[cx][cy]++;
+      this.emitHeal('monster', cx, cy, 1, { source: 'regen', monId: m, subtle: true });
     }
 
     // Traps hitting monster
@@ -3154,6 +3180,19 @@ export class UlarnGame {
     this.emit('sfx', { name: 'fall' });
   }
 
+  emitHeal(target, x, y, amount, { source = 'heal', monId = 0, subtle = false, showText = true } = {}) {
+    this.emit('heal', {
+      target,
+      x,
+      y,
+      amount: Math.max(0, amount),
+      source,
+      ...(monId ? { monId } : {}),
+      ...(subtle ? { subtle: true } : {}),
+      ...(showText === false ? { showText: false } : {}),
+    });
+  }
+
   loseHp(dmg, { customFx = false } = {}) {
     if (dmg <= 0) return;
     this.stats.hp -= dmg;
@@ -3164,6 +3203,7 @@ export class UlarnGame {
         this.stats.hp = this.stats.hpMax;
         this.addLog('Your Life Protection saves you from certain death!', 'magic');
         this.emit('aoe', { x: this.px, y: this.py, color: '#facc15' });
+        this.emitHeal('hero', this.px, this.py, this.stats.hpMax, { source: 'lifeProt', showText: false });
         this.emit('floatingText', { x: this.px, y: this.py, text: 'LIFE SAVED!', color: '#facc15' });
         this.emit('sfx', { name: 'magic' });
         return;
@@ -3196,7 +3236,11 @@ export class UlarnGame {
       s.regenCounter = this.isCasualBalance
         ? Math.max(1, 14 + this.difficulty - s.level)
         : Math.max(1, 22 + (this.difficulty << 1) - s.level);
+      const before = s.hp;
       s.hp = Math.min(s.hpMax, s.hp + s.regen);
+      if (s.hp > before) {
+        this.emitHeal('hero', this.px, this.py, s.hp - before, { source: 'regen', subtle: true });
+      }
     }
     if (s.spells < s.spellMax && --s.eCounter <= 0) {
       s.eCounter = this.isCasualBalance
@@ -3344,7 +3388,11 @@ export class UlarnGame {
 
     const turns = course.mobuls * 100;
     this.gtime += turns;
+    const hpBefore = s.hp;
     s.hp = s.hpMax;
+    if (s.hp > hpBefore) {
+      this.emitHeal('hero', this.px, this.py, s.hp - hpBefore, { source: 'college' });
+    }
     s.spells = s.spellMax;
     if (this.timers.blind > 0) this.timers.blind = 1;
     if (this.timers.confuse > 0) this.timers.confuse = 1;

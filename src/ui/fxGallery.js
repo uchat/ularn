@@ -89,6 +89,8 @@ function formatEventTag(ev) {
       return `playerFall(${ev.dmg > 0 ? `-${ev.dmg}` : 'safe'})`;
     case 'spellFizzle':
       return `spellFizzle(${ev.reason || 'fizzle'})`;
+    case 'heal':
+      return `heal(${ev.target}${ev.amount > 0 ? ` +${ev.amount}` : ''}${ev.source ? ` ${ev.source}` : ''})`;
     case 'floatingText':
       return `text(${ev.text})`;
     default:
@@ -570,6 +572,40 @@ function ensureFxDialog() {
       sandboxGame.emit('playerDied', { x: HERO_X, y: HERO_Y, reason: 'slain in FX sandbox' });
       sandboxGame.emit('sfx', { name: 'death' });
       flushSandboxEvents('Hero Death', eventBar);
+    }),
+    makeBtn('Hero Heal (Potion)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.stats.hp = 950;
+      sandboxGame.quaffPotion(1);
+      flushSandboxEvents('Hero Heal (Potion)', eventBar);
+    }),
+    makeBtn('Hero Heal (Spell)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.stats.hp = 950;
+      const amt = 20 + (sandboxGame.stats.level << 1);
+      sandboxGame.stats.hp = Math.min(sandboxGame.stats.hpMax, sandboxGame.stats.hp + amt);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'hel', name: 'Cure Light Wounds', color: '#4ade80', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.emitHeal('hero', HERO_X, HERO_Y, amt, { source: 'spell' });
+      flushSandboxEvents('Hero Heal (Spell)', eventBar);
+    }),
+    makeBtn('Monster Heal (Scroll)', () => {
+      const mon = MONSTERS[selectedMonId];
+      const { mx, my } = prepareStage({ monId: selectedMonId });
+      sandboxGame.currentLevel.hitp[mx][my] = Math.min(mon.hp - 1, Math.floor(mon.hp / 2));
+      sandboxGame.readScroll(11);
+      flushSandboxEvents(`Monster Heal (${formatMonsterName(mon.name)})`, eventBar);
+    }),
+    makeBtn('Troll Regen', () => {
+      selectedMonId = MON_ID.TROLL;
+      monSelect.value = String(selectedMonId);
+      syncSelectedMonsterControls();
+      const { mx, my } = prepareStage({ monId: MON_ID.TROLL });
+      const lv = sandboxGame.currentLevel;
+      lv.hitp[mx][my] = Math.max(1, MONSTERS[MON_ID.TROLL].hp - 10);
+      lv.hitp[mx][my]++;
+      sandboxGame.emitHeal('monster', mx, my, 1, { source: 'regen', monId: MON_ID.TROLL, subtle: true });
+      flushSandboxEvents('Troll Regen', eventBar);
     }),
   );
   miscSection.appendChild(miscRow);

@@ -1901,3 +1901,219 @@ test('spells and annihilation scrolls emit monsterHit, floatingText, and dedupli
     assert.equal(beats[1].events[0].type, 'monsterAttack');
   }
 });
+
+test('hero and monster healing emit heal events and sequence appropriately in splitTurnEvents', () => {
+  // 1. Healing potion (case 1) emits heal both when wounded and at full HP (+1)
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'HealPotTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hpMax = 60;
+    g.stats.hp = 20;
+    g.consumeEvents();
+    g.quaffPotion(1);
+    let events = g.consumeEvents();
+    let healEv = events.find((e) => e.type === 'heal');
+    assert.ok(healEv, 'Expected heal event from wounded Healing potion');
+    assert.equal(healEv.target, 'hero');
+    assert.equal(healEv.source, 'potion');
+    assert.ok(healEv.amount > 0);
+
+    g.stats.hp = g.stats.hpMax;
+    g.consumeEvents();
+    g.quaffPotion(1);
+    events = g.consumeEvents();
+    healEv = events.find((e) => e.type === 'heal');
+    assert.ok(healEv, 'Expected +1 heal event from full-HP Healing potion');
+    assert.equal(healEv.target, 'hero');
+    assert.equal(healEv.source, 'potion');
+    assert.equal(healEv.amount, 1);
+  }
+
+  // 2. Instant healing potion (case 20) restores full HP and emits heal
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'InstantHealTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hpMax = 80;
+    g.stats.hp = 35;
+    g.consumeEvents();
+    g.quaffPotion(20);
+    const events = g.consumeEvents();
+    const healEv = events.find((e) => e.type === 'heal');
+    assert.ok(healEv, 'Expected heal event from Instant Healing potion');
+    assert.equal(healEv.target, 'hero');
+    assert.equal(healEv.source, 'potion');
+    assert.equal(healEv.amount, 45);
+    assert.equal(g.stats.hp, 80);
+  }
+
+  // 3. Cure Light Wounds / Heal spell (spellIdx 9) emits heal with source: spell
+  {
+    const g = new UlarnGame();
+    g.startNewGame('b', 'HealSpellTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    for (let x = Math.max(0, g.px - 5); x <= Math.min(66, g.px + 5); x++) {
+      for (let y = Math.max(0, g.py - 3); y <= Math.min(16, g.py + 3); y++) {
+        lv.mon[x][y] = 0;
+        lv.hitp[x][y] = 0;
+      }
+    }
+    g.stats.level = 10;
+    g.stats.int = 25;
+    g.stats.hpMax = 100;
+    g.stats.spells = 20;
+    g.stats.spellMax = 20;
+    g.spellKnown[9] = true;
+
+    let healed = false;
+    for (let attempt = 0; attempt < 20 && !healed; attempt++) {
+      g.stats.hp = 40;
+      g.stats.spells = 20;
+      g.consumeEvents();
+      g.executeSpell(9, 0);
+      const events = g.consumeEvents();
+      const healEv = events.find((e) => e.type === 'heal' && e.source === 'spell');
+      if (healEv) {
+        healed = true;
+        assert.equal(healEv.target, 'hero');
+        assert.equal(healEv.x, g.px);
+        assert.equal(healEv.y, g.py);
+        assert.ok(healEv.amount > 0);
+      }
+    }
+    assert.ok(healed, 'Heal spell should succeed within 20 attempts');
+  }
+
+  // 4. Natural / ring regen() emits subtle heal when HP increases
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'RegenTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hpMax = 50;
+    g.stats.hp = 40;
+    g.stats.regen = 2;
+    g.stats.regenCounter = 1;
+    g.consumeEvents();
+    g.regen();
+    const events = g.consumeEvents();
+    const healEv = events.find((e) => e.type === 'heal');
+    assert.ok(healEv, 'Expected heal event on regen tick');
+    assert.equal(healEv.target, 'hero');
+    assert.equal(healEv.source, 'regen');
+    assert.equal(healEv.subtle, true);
+    assert.equal(healEv.amount, 2);
+  }
+
+  // 5. Life Protection rescue emits heal with showText: false
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'LifeProtHealTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.hpMax = 50;
+    g.stats.hp = 10;
+    g.stats.lifeProt = 1;
+    g.consumeEvents();
+    g.loseHp(25);
+    const events = g.consumeEvents();
+    const healEv = events.find((e) => e.type === 'heal');
+    assert.ok(healEv, 'Expected heal event on Life Protection rescue');
+    assert.equal(healEv.target, 'hero');
+    assert.equal(healEv.source, 'lifeProt');
+    assert.equal(healEv.showText, false);
+    assert.equal(healEv.amount, 50);
+  }
+
+  // 6. Monster Healing scroll (case 11) emits heal only for wounded monsters
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'MonHealScrollTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    for (let x = 0; x < 67; x++) {
+      for (let y = 0; y < 17; y++) {
+        lv.mon[x][y] = 0;
+        lv.hitp[x][y] = 0;
+      }
+    }
+    lv.mon[21][8] = MON_ID.ORC;
+    lv.hitp[21][8] = 2; // wounded (max 5)
+    lv.mon[22][8] = MON_ID.KOBOLD;
+    lv.hitp[22][8] = MONSTERS[MON_ID.KOBOLD].hp; // full HP
+    g.consumeEvents();
+    g.readScroll(11);
+    const events = g.consumeEvents();
+    const monHeals = events.filter((e) => e.type === 'heal');
+    assert.equal(monHeals.length, 1);
+    assert.equal(monHeals[0].target, 'monster');
+    assert.equal(monHeals[0].source, 'scroll');
+    assert.equal(monHeals[0].monId, MON_ID.ORC);
+    assert.equal(monHeals[0].x, 21);
+    assert.equal(monHeals[0].y, 8);
+    assert.equal(monHeals[0].amount, MONSTERS[MON_ID.ORC].hp - 2);
+  }
+
+  // 7. Troll regeneration in stepSingleMonster emits subtle monster heal on even gtime
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'TrollRegenTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    for (let x = Math.max(0, g.px - 5); x <= Math.min(66, g.px + 5); x++) {
+      for (let y = Math.max(0, g.py - 3); y <= Math.min(16, g.py + 3); y++) {
+        lv.item[x][y] = 0;
+        lv.mon[x][y] = 0;
+        lv.hitp[x][y] = 0;
+      }
+    }
+    const tx = g.px + 3;
+    const ty = g.py;
+    lv.mon[tx][ty] = MON_ID.TROLL;
+    lv.hitp[tx][ty] = 10;
+    g.gtime = 4; // even
+    g.consumeEvents();
+    g.stepSingleMonster(tx, ty);
+    const events = g.consumeEvents();
+    const healEv = events.find((e) => e.type === 'heal');
+    assert.ok(healEv, 'Expected subtle heal event for regenerating Troll');
+    assert.equal(healEv.target, 'monster');
+    assert.equal(healEv.source, 'regen');
+    assert.equal(healEv.monId, MON_ID.TROLL);
+    assert.equal(healEv.amount, 1);
+    assert.equal(healEv.subtle, true);
+  }
+
+  // 8. splitTurnEvents sequences active heals in Beat 1 before monsterAttack, but keeps passive regen unsplit
+  {
+    const potBeats = splitTurnEvents([
+      { type: 'sfx', name: 'potion' },
+      { type: 'heal', target: 'hero', x: 20, y: 8, amount: 25, source: 'potion' },
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5 },
+      { type: 'sfx', name: 'hurt' },
+    ]);
+    assert.equal(potBeats.length, 2);
+    assert.equal(potBeats[0].delay, 0);
+    assert.ok(potBeats[0].events.some((e) => e.type === 'heal'));
+    assert.equal(potBeats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.equal(potBeats[1].events[0].type, 'monsterAttack');
+
+    const scrollBeats = splitTurnEvents([
+      { type: 'sfx', name: 'magic' },
+      { type: 'heal', target: 'monster', x: 21, y: 8, amount: 10, source: 'scroll', monId: MON_ID.ORC },
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5 },
+      { type: 'sfx', name: 'hurt' },
+    ]);
+    assert.equal(scrollBeats.length, 2);
+    assert.equal(scrollBeats[0].delay, 0);
+    assert.equal(scrollBeats[1].delay, PLAYER_TO_MONSTER_DELAY);
+
+    const regenBeats = splitTurnEvents([
+      { type: 'heal', target: 'monster', x: 21, y: 8, amount: 1, source: 'regen', monId: MON_ID.TROLL, subtle: true },
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5 },
+      { type: 'sfx', name: 'hurt' },
+    ]);
+    assert.equal(regenBeats.length, 1);
+    assert.equal(regenBeats[0].delay, 0);
+  }
+});
