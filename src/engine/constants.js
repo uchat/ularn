@@ -11,6 +11,7 @@ export const MAXPLEVEL = 100;
 export const IVENSIZE = 26;
 export const TIMELIMIT = 40000; // 400 mobuls (100 turns = 1 mobul)
 export const MAXMONST = 57;
+export const TOWN_FOUNTAIN_MAX_USES = 5;
 
 export const LEVEL_NAMES = [
   'Town (H)', 'Dungeon 1', 'Dungeon 2', 'Dungeon 3', 'Dungeon 4', 'Dungeon 5',

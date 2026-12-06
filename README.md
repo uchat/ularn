@@ -66,6 +66,7 @@ web/
 │   └── engine.test.mjs        # Unit & integration tests for engine, levelgen, balance, and saves
 └── src/
     ├── main.js                # Entry point, input bindings (keyboard/mouse), animation loop, console helpers
+    ├── debug.js               # Local-machine host check (is_debug) for DevTools console helpers
     ├── audio.js               # Web Audio synthesized sound effects & mute toggle
     ├── engine/
     │   ├── constants.js       # Grid size (67x17), 21 levels, items, monsters, spells, classes, courses
@@ -97,6 +98,7 @@ web/
     │       └── mystics.js     # Caster / undead / spirit sprites
     └── ui/
         ├── buildingGallery.js # DevTools show_building() modal gallery
+        ├── debugToolbar.js    # Bottom-center debug toolbar rendered when is_debug() is true
         ├── fixtureGallery.js  # DevTools show_fixtures() scrollable modal gallery
         ├── fxGallery.js       # DevTools show_fx() live VFX & SFX combat sandbox
         ├── heroGallery.js     # DevTools show_heroes() modal gallery
@@ -128,7 +130,8 @@ Controlled by `game.balanceMode` (`'classic' | 'casual'`, exposed via `game.isCa
 
 ## Debugging & Browser Console Helpers
 
-When running in the browser (`src/main.js`), the following globals are available in DevTools:
+When running in the browser (`src/main.js`), the following globals are available in DevTools (all debugging helpers below are gated on `is_debug()` and only execute when hosted on the local machine such as `localhost`, `127.0.0.1`, `[::1]`, or `file:`):
+- `is_debug()` — Returns `true` only when hosted on the local machine (`localhost`, `127.0.0.1`, `[::1]`, `file:`, etc.).
 - `showStats()` — Prints and returns `game.getDiagnosticStats()` (currently `{ walkingSteps }`).
 - `clearStats()` — Resets diagnostic counters to `0` and returns the reset object.
 - `show_building()` — Opens a modal gallery rendering all 12 buildings and portals with live animation and zoom controls.
@@ -137,6 +140,7 @@ When running in the browser (`src/main.js`), the following globals are available
 - `show_items()` — Opens a scrollable modal gallery displaying all collectible floor items and artifacts with live animation and zoom controls.
 - `show_heroes()` — Opens a modal gallery rendering all playable hero classes with live animation, Idle/Walk toggle, Front/Back view toggle, and zoom controls.
 - `show_fx()` — Opens a live `IsoRenderer` + Web Audio sandbox modal to trigger and preview monster attacks, traps, hazards, fixtures, and spells without playing.
+- **Debug Toolbar**: When `is_debug()` is `true`, a bottom-center toolbar renders quick-launch buttons for `show_heroes()`, `show_building()`, `show_monsters()`, `show_fixtures()`, `show_items()`, and `show_fx()`.
 - **Wizard Mode**: Press `=` in-game (password: `main(){}`) to toggle full-map reveal and wizard visibility.
 
 ---

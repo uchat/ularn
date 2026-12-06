@@ -4,6 +4,7 @@ import {
   SCROLLS, POTIONS, SPELLS, SPLEV, MONSTERS, MON_ID, FL_HEAD, FL_NOBEHEAD,
   CHARACTER_CLASSES, SKILL_XP, getRankTitle, createDndStoreInventory,
   ITEM_BASE_PRICES, COLLEGE_COURSES, MCDOPE_ITEMS, DIR_OFF, LEVEL_NAMES,
+  TOWN_FOUNTAIN_MAX_USES,
 } from './constants.js';
 import { FORTUNES } from './ularnData.js';
 import {
@@ -901,14 +902,20 @@ export class UlarnGame {
         ]);
         return;
 
-      case OBJ.OFOUNTAIN:
+      case OBJ.OFOUNTAIN: {
         if (this.nearByMonst()) return;
-        this.setPrompt('Bubbling Fountain', 'Crystal-clear magical water burbles from a carved basin.', [
+        let fountainDesc = 'Crystal-clear magical water burbles from a carved basin.';
+        if (this.level === 0) {
+          const left = Math.max(0, TOWN_FOUNTAIN_MAX_USES - (this.worldFlags.townFountainUses || 0));
+          fountainDesc += ` (${left} ${left === 1 ? 'use' : 'uses'} left)`;
+        }
+        this.setPrompt('Bubbling Fountain', fountainDesc, [
           { key: 'd', label: 'Drink', action: () => this.fountainDrink() },
           { key: 'w', label: 'Wash', action: () => this.fountainWash() },
           { key: 'i', label: 'Ignore', action: () => {} },
         ]);
         return;
+      }
 
       case OBJ.ODEADFOUNTAIN:
         this.addLog('There is a dried-up dead fountain here.', 'muted');
@@ -1231,6 +1238,11 @@ export class UlarnGame {
   }
 
   fountainDrink() {
+    if (this.level === 0 && (this.worldFlags.townFountainUses || 0) >= TOWN_FOUNTAIN_MAX_USES) {
+      this.currentLevel.item[this.px][this.py] = OBJ.ODEADFOUNTAIN;
+      this.addLog('There is a dried-up dead fountain here.', 'muted');
+      return;
+    }
     if (rnd(1501) < 4) {
       this.die('caught the dreadful sleep from a cursed fountain');
       return;
@@ -1253,13 +1265,20 @@ export class UlarnGame {
     } else {
       this.fountainStatChange(rnd(3) !== 2 ? 1 : -1);
     }
-    if (this.level > 0 && rnd(12) < 3) {
+    if (this.level === 0) {
+      this.consumeTownFountainUse();
+    } else if (rnd(12) < 3) {
       this.addLog('The fountain dries up and falls silent.', 'muted');
       this.currentLevel.item[this.px][this.py] = OBJ.ODEADFOUNTAIN;
     }
   }
 
   fountainWash() {
+    if (this.level === 0 && (this.worldFlags.townFountainUses || 0) >= TOWN_FOUNTAIN_MAX_USES) {
+      this.currentLevel.item[this.px][this.py] = OBJ.ODEADFOUNTAIN;
+      this.addLog('There is a dried-up dead fountain here.', 'muted');
+      return;
+    }
     const r = rnd(100);
     if (r < 11) {
       const dmg = rnd((this.level << 2) + 2);
@@ -1275,6 +1294,19 @@ export class UlarnGame {
       this.addLog('A furious Water Lord rises from the basin!', 'danger');
     } else {
       this.addLog('Nothing seems to happen.', 'muted');
+    }
+    this.consumeTownFountainUse();
+  }
+
+  consumeTownFountainUse() {
+    if (this.level !== 0) return;
+    const uses = (this.worldFlags.townFountainUses || 0) + 1;
+    this.worldFlags.townFountainUses = uses;
+    if (uses >= TOWN_FOUNTAIN_MAX_USES) {
+      this.currentLevel.item[this.px][this.py] = OBJ.ODEADFOUNTAIN;
+      if (this.state === 'playing') {
+        this.addLog('The town fountain dries up and falls silent.', 'muted');
+      }
     }
   }
 
@@ -3634,7 +3666,7 @@ export class UlarnGame {
         if (typeof this.timers[k] !== 'number' || Number.isNaN(this.timers[k])) this.timers[k] = 0;
       }
       this.passives = p.passives;
-      this.worldFlags = p.worldFlags;
+      this.worldFlags = p.worldFlags || {};
       this.genocided = new Set(p.genocided || []);
       this.iven = p.iven;
       this.wear = p.wear;

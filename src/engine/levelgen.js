@@ -1,6 +1,7 @@
 import {
   MAXX, MAXY, DBOTTOM, VBOTTOM, OBJ, MONSTERS, MON_ID, MONST_LEVEL,
   SCROLL_PROB, POTION_PROB, NLPTS, NCH, NPLT, NDGG, NSW, DIR_OFF,
+  TOWN_FOUNTAIN_MAX_USES,
 } from './constants.js';
 import { CANNED_MAPS } from './ularnData.js';
 
@@ -283,7 +284,7 @@ function troom(data, lv, xsize, ysize, tx, ty, glyph, hard, genocided) {
   }
 }
 
-function buildTownLevel(data) {
+function buildTownLevel(data, flags) {
   // Scenic village plaza with cobblestone roads and all 8 iconic Ularn Town buildings
   for (let y = 0; y < MAXY; y++) {
     for (let x = 0; x < MAXX; x++) {
@@ -338,7 +339,9 @@ function buildTownLevel(data) {
   }
 
   // Decorative village fountain in the town square center
-  data.item[33][8] = OBJ.OFOUNTAIN;
+  data.item[33][8] = (flags?.townFountainUses || 0) >= TOWN_FOUNTAIN_MAX_USES
+    ? OBJ.ODEADFOUNTAIN
+    : OBJ.OFOUNTAIN;
 }
 
 function loadCannedLevel(data, lev, hard, genocided) {
@@ -406,7 +409,7 @@ export function generateLevel(lev, flags, hard, genocided, wizard = false) {
   const data = createEmptyLevel(lev);
 
   if (lev === 0) {
-    buildTownLevel(data);
+    buildTownLevel(data, flags);
     return data;
   }
 

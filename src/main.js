@@ -13,6 +13,8 @@ import { showFxGallery } from './ui/fxGallery.js';
 import { sound } from './audio.js';
 import { splitTurnEvents } from './render/turnSequencer.js';
 import { MAXX, MAXY } from './engine/constants.js';
+import { is_debug as checkIsDebug } from './debug.js';
+import { initDebugToolbar } from './ui/debugToolbar.js';
 
 const canvas = document.getElementById('game-canvas');
 const minimap = document.getElementById('minimap-canvas');
@@ -28,8 +30,15 @@ const titleScene = new TitleScene(canvas, {
   },
 });
 
+/** Return true only when hosted on the local machine (localhost, 127.0.0.1, ::1, etc.). */
+function is_debug() {
+  return checkIsDebug();
+}
+globalThis.is_debug = is_debug;
+
 /** Print current diagnostic stats to the browser console and return them. */
 globalThis.showStats = function showStats() {
+  if (!is_debug()) return;
   const stats = game.getDiagnosticStats();
   console.log(`Diagnostic Stats — Walking steps: ${stats.walkingSteps}`);
   return stats;
@@ -37,6 +46,7 @@ globalThis.showStats = function showStats() {
 
 /** Clear all diagnostic stats and return the reset counters. */
 globalThis.clearStats = function clearStats() {
+  if (!is_debug()) return;
   game.clearDiagnosticStats();
   const stats = game.getDiagnosticStats();
   console.log('Diagnostic stats cleared.');
@@ -45,35 +55,44 @@ globalThis.clearStats = function clearStats() {
 
 /** Open a modal gallery displaying all building and portal designs. */
 globalThis.show_building = function show_building() {
+  if (!is_debug()) return;
   return showBuildingGallery();
 };
 
 /** Open a scrollable modal gallery displaying all monster designs. */
 globalThis.show_monsters = function show_monsters() {
+  if (!is_debug()) return;
   return showMonsterGallery();
 };
 
 /** Open a scrollable modal gallery displaying all dungeon fixture, door, and trap designs. */
 globalThis.show_fixtures = function show_fixtures() {
+  if (!is_debug()) return;
   return showFixtureGallery();
 };
 
 /** Open a scrollable modal gallery displaying all collectible floor item designs. */
 globalThis.show_items = function show_items() {
+  if (!is_debug()) return;
   return showItemGallery();
 };
 
 /** Open a modal gallery displaying all playable hero class designs. */
 globalThis.show_heroes = function show_heroes() {
+  if (!is_debug()) return;
   return showHeroGallery();
 };
 
 /** Open an interactive modal sandbox to preview combat, trap, fixture, and spell VFX & SFX. */
 globalThis.show_fx = function show_fx() {
+  if (!is_debug()) return;
   return showFxGallery();
 };
 
-console.info('Diagnostic console commands available: showStats(), clearStats(), show_building(), show_monsters(), show_fixtures(), show_items(), show_heroes(), show_fx().');
+if (is_debug()) {
+  console.info('Diagnostic console commands available: is_debug(), showStats(), clearStats(), show_building(), show_monsters(), show_fixtures(), show_items(), show_heroes(), show_fx().');
+  initDebugToolbar();
+}
 
 let walkQueue = [];
 let walkStepTimer = 0;
@@ -288,6 +307,7 @@ const DIR_KEYS = {
 };
 
 window.addEventListener('keydown', (ev) => {
+  if (document.querySelector('dialog[open]')) return;
   if (game.state === 'title') {
     if (ui.isTitleInfoOpen()) return;
     if (ev.key === 'Escape' && ui.activeDrawer) {
@@ -308,7 +328,7 @@ window.addEventListener('keydown', (ev) => {
       titleScene.cycleHero(1);
       return;
     }
-    if (ev.key === 'Enter' && titleScene.selectedClassId) {
+    if (ev.key === 'Enter' && titleScene.selectedClassId && ev.target?.tagName !== 'BUTTON') {
       ev.preventDefault();
       ui.triggerStartGame();
     }

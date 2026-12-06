@@ -3,9 +3,14 @@ import assert from 'node:assert/strict';
 import { UlarnGame } from '../src/engine/game.js';
 import { fillMonst } from '../src/engine/levelgen.js';
 import { findPath } from '../src/engine/pathfinding.js';
-import { CHARACTER_CLASSES, OBJ, MON_ID, MONSTERS, DBOTTOM, VBOTTOM, MAXX, MAXY, WEAPON_IDS, POWERFUL_WEAPON_IDS } from '../src/engine/constants.js';
+import {
+  CHARACTER_CLASSES, OBJ, MON_ID, MONSTERS, DBOTTOM, VBOTTOM, MAXX, MAXY,
+  WEAPON_IDS, POWERFUL_WEAPON_IDS, TOWN_FOUNTAIN_MAX_USES,
+} from '../src/engine/constants.js';
 import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
 import { splitTurnEvents, PLAYER_TO_MONSTER_DELAY, MONSTER_STAGGER_DELAY } from '../src/render/turnSequencer.js';
+import { is_debug } from '../src/debug.js';
+import { DEBUG_TOOLBAR_ITEMS, initDebugToolbar } from '../src/ui/debugToolbar.js';
 
 test('isometric projection round-trip accuracy', () => {
   for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
@@ -2286,5 +2291,205 @@ test('dynamic monster appearances emit monsterAppear events and sequence properl
       assert.equal(beats.length, 1);
       assert.equal(beats[0].delay, 0);
     }
+  }
+});
+
+test('is_debug() returns true only for local-machine hosts', () => {
+  // True cases
+  for (const host of [
+    'localhost',
+    'LOCALHOST',
+    'localhost.',
+    'app.localhost',
+    '127.0.0.1',
+    '127.0.1.1',
+    '127.255.255.254',
+    '::1',
+    '[::1]',
+    '0.0.0.0',
+  ]) {
+    assert.equal(is_debug({ protocol: 'http:', hostname: host }), true, `Expected true for host ${host}`);
+  }
+  assert.equal(is_debug({ protocol: 'file:', hostname: '' }), true, 'Expected true for file: protocol');
+
+  // False cases
+  for (const host of [
+    'uchat.github.io',
+    'example.com',
+    'localhost.evil.com',
+    'notlocalhost',
+    '.localhost',
+    '127.0.0.1.evil.com',
+    '127.999.0.1',
+    '192.168.1.10',
+  ]) {
+    assert.equal(is_debug({ protocol: 'https:', hostname: host }), false, `Expected false for host ${host}`);
+  }
+  assert.equal(is_debug({ protocol: 'https:', hostname: '' }), false, 'Expected false for empty https hostname');
+  assert.equal(is_debug(null), false, 'Expected false for null location');
+  assert.equal(is_debug(), false, 'Expected false in Node when globalThis.location is undefined');
+
+  // Reading from globalThis.location
+  const hadLocation = Object.prototype.hasOwnProperty.call(globalThis, 'location');
+  const prevLocation = globalThis.location;
+  try {
+    globalThis.location = { protocol: 'http:', hostname: '127.0.0.1' };
+    assert.equal(is_debug(), true);
+
+    globalThis.location = { protocol: 'https:', hostname: 'uchat.github.io' };
+    assert.equal(is_debug(), false);
+  } finally {
+    if (hadLocation) {
+      globalThis.location = prevLocation;
+    } else {
+      delete globalThis.location;
+    }
+  }
+});
+
+test('debugToolbar lists only gallery/FX helpers and refuses to mount when is_debug() is false', () => {
+  assert.deepEqual(
+    DEBUG_TOOLBAR_ITEMS.map((item) => item.fnName),
+    ['show_heroes', 'show_building', 'show_monsters', 'show_fixtures', 'show_items', 'show_fx'],
+  );
+  assert.ok(!DEBUG_TOOLBAR_ITEMS.some((item) => item.fnName === 'showStats' || item.fnName === 'clearStats'));
+
+  assert.equal(initDebugToolbar(), null);
+
+  const hadLocation = Object.prototype.hasOwnProperty.call(globalThis, 'location');
+  const prevLocation = globalThis.location;
+  try {
+    globalThis.location = { protocol: 'https:', hostname: 'uchat.github.io' };
+    assert.equal(initDebugToolbar(), null);
+  } finally {
+    if (hadLocation) {
+      globalThis.location = prevLocation;
+    } else {
+      delete globalThis.location;
+    }
+  }
+});
+
+test('town fountain allows up to 5 combined drink/wash uses then stays dead all run, without affecting dungeon/volcano fountains', () => {
+  assert.equal(TOWN_FOUNTAIN_MAX_USES, 5);
+
+  const origRandom = Math.random;
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+
+  try {
+    // Return 0.5 so rnd(1501) avoids instant sleep death and rnd(12)=7 avoids random dungeon dry-up
+    Math.random = () => 0.5;
+
+    const g = new UlarnGame();
+    g.startNewGame('f', 'FountainTester', 0);
+    g.stats.hpMax = 100;
+    g.stats.hp = 100;
+    g.enterLevel(0, 33, 8, true);
+    assert.equal(g.currentLevel.item[33][8], OBJ.OFOUNTAIN);
+
+    // 1. Prompt shows 5 uses left and Ignore does not consume a use
+    g.lookForObject();
+    assert.match(g.pendingPrompt?.description || '', /\(5 uses left\)/);
+    g.resolvePrompt('i');
+    assert.equal(g.worldFlags.townFountainUses || 0, 0);
+    assert.equal(g.currentLevel.item[33][8], OBJ.OFOUNTAIN);
+
+    // 2. Mix Drink & Wash for 4 combined uses
+    g.lookForObject();
+    assert.equal(g.resolvePrompt('d'), true);
+    g.lookForObject();
+    assert.equal(g.resolvePrompt('w'), true);
+    g.lookForObject();
+    assert.equal(g.resolvePrompt('d'), true);
+    g.lookForObject();
+    assert.equal(g.resolvePrompt('w'), true);
+
+    assert.equal(g.worldFlags.townFountainUses, 4);
+    assert.equal(g.currentLevel.item[33][8], OBJ.OFOUNTAIN);
+    g.lookForObject();
+    assert.match(g.pendingPrompt?.description || '', /\(1 use left\)/);
+    g.resolvePrompt('i');
+
+    // 3. Save & reload mid-run preserves townFountainUses
+    assert.equal(g.saveGame(), true);
+    const reloaded = new UlarnGame();
+    assert.equal(reloaded.loadGame(), true);
+    assert.equal(reloaded.worldFlags.townFountainUses, 4);
+    assert.equal(reloaded.currentLevel.item[33][8], OBJ.OFOUNTAIN);
+
+    // 4. 5th combined use permanently dries up the Town fountain
+    reloaded.lookForObject();
+    assert.equal(reloaded.resolvePrompt('w'), true);
+    assert.equal(reloaded.worldFlags.townFountainUses, 5);
+    assert.equal(reloaded.currentLevel.item[33][8], OBJ.ODEADFOUNTAIN);
+    assert.ok(reloaded.log.some((m) => m.text === 'The town fountain dries up and falls silent.'));
+
+    reloaded.pendingPrompt = null;
+    reloaded.lookForObject();
+    assert.equal(reloaded.pendingPrompt, null);
+    assert.ok(reloaded.log.some((m) => m.text === 'There is a dried-up dead fountain here.'));
+
+    // Direct call guard when already exhausted
+    reloaded.fountainDrink();
+    reloaded.fountainWash();
+    assert.equal(reloaded.worldFlags.townFountainUses, 5);
+    assert.equal(reloaded.currentLevel.item[33][8], OBJ.ODEADFOUNTAIN);
+
+    // 5. Leaving Town and returning keeps Town fountain dead
+    reloaded.enterLevel(1, 20, 8, true);
+    reloaded.enterLevel(0, 33, 8, true);
+    assert.equal(reloaded.currentLevel.item[33][8], OBJ.ODEADFOUNTAIN);
+
+    // 6. Regenerating Town mid-run (Alter Reality spell 37) keeps Town fountain dead
+    reloaded.spellKnown[37] = true;
+    reloaded.stats.spells = 10;
+    reloaded.stats.spellMax = 10;
+    reloaded.executeSpell(37);
+    assert.equal(reloaded.currentLevel.item[33][8], OBJ.ODEADFOUNTAIN);
+
+    // 7. Dungeon (level 1) & Volcano (level 16) fountains are NOT capped by the Town rule
+    const clearNearbyMonsters = (lv, cx, cy) => {
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dy = -2; dy <= 2; dy++) {
+          if (lv.mon[cx + dx]) lv.mon[cx + dx][cy + dy] = 0;
+        }
+      }
+    };
+
+    reloaded.enterLevel(1, 20, 8, true);
+    clearNearbyMonsters(reloaded.currentLevel, 20, 8);
+    reloaded.currentLevel.item[20][8] = OBJ.OFOUNTAIN;
+    for (let i = 0; i < 6; i++) {
+      reloaded.lookForObject();
+      assert.ok(!reloaded.pendingPrompt?.description?.includes('uses left'));
+      assert.equal(reloaded.resolvePrompt(i % 2 === 0 ? 'd' : 'w'), true);
+      assert.equal(reloaded.currentLevel.item[20][8], OBJ.OFOUNTAIN);
+    }
+
+    reloaded.enterLevel(16, 20, 8, true);
+    clearNearbyMonsters(reloaded.currentLevel, 20, 8);
+    reloaded.currentLevel.item[20][8] = OBJ.OFOUNTAIN;
+    for (let i = 0; i < 6; i++) {
+      reloaded.lookForObject();
+      assert.ok(!reloaded.pendingPrompt?.description?.includes('uses left'));
+      assert.equal(reloaded.resolvePrompt(i % 2 === 0 ? 'w' : 'd'), true);
+      assert.equal(reloaded.currentLevel.item[20][8], OBJ.OFOUNTAIN);
+    }
+    assert.equal(reloaded.worldFlags.townFountainUses, 5);
+
+    // 8. Starting a brand-new run resets Town fountain uses and spawns a live fountain
+    const fresh = new UlarnGame();
+    fresh.startNewGame('f', 'FreshHero', 0);
+    assert.equal(fresh.worldFlags.townFountainUses || 0, 0);
+    assert.equal(fresh.levels[0].item[33][8], OBJ.OFOUNTAIN);
+  } finally {
+    Math.random = origRandom;
+    globalThis.localStorage = prevStorage;
   }
 });
