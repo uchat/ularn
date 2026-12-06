@@ -207,10 +207,10 @@ export function fillMonst(data, what, px = -1, py = -1) {
       data.mon[x][y] = what;
       data.know[x][y] = 0;
       data.hitp[x][y] = MONSTERS[what].hp;
-      return true;
+      return { x, y };
     }
   }
-  return false;
+  return null;
 }
 
 function placeNear(data, cx, cy, obj, arg) {

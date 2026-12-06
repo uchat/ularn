@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { UlarnGame } from '../src/engine/game.js';
+import { fillMonst } from '../src/engine/levelgen.js';
 import { findPath } from '../src/engine/pathfinding.js';
 import { CHARACTER_CLASSES, OBJ, MON_ID, MONSTERS, DBOTTOM, VBOTTOM, MAXX, MAXY, WEAPON_IDS, POWERFUL_WEAPON_IDS } from '../src/engine/constants.js';
 import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
@@ -2115,5 +2116,175 @@ test('hero and monster healing emit heal events and sequence appropriately in sp
     ]);
     assert.equal(regenBeats.length, 1);
     assert.equal(regenBeats[0].delay, 0);
+  }
+});
+
+test('dynamic monster appearances emit monsterAppear events and sequence properly in splitTurnEvents', () => {
+  const clearArea = (g, cx = g.px, cy = g.py, rx = 5, ry = 3) => {
+    const lv = g.currentLevel;
+    for (let x = Math.max(1, cx - rx); x <= Math.min(MAXX - 2, cx + rx); x++) {
+      for (let y = Math.max(1, cy - ry); y <= Math.min(MAXY - 2, cy + ry); y++) {
+        lv.item[x][y] = 0;
+        lv.mon[x][y] = 0;
+        lv.hitp[x][y] = 0;
+      }
+    }
+  };
+
+  // 1. createMonsterNear emits monsterAppear matching placed tile and source
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'SummonTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    clearArea(g);
+    g.consumeEvents();
+    g.createMonsterNear(MON_ID.GNOMEKING, 'throne');
+    const events = g.consumeEvents();
+    const ev = events.find((e) => e.type === 'monsterAppear');
+    assert.ok(ev, 'Expected monsterAppear event from createMonsterNear');
+    assert.equal(ev.monId, MON_ID.GNOMEKING);
+    assert.equal(ev.source, 'throne');
+    assert.equal(g.currentLevel.mon[ev.x][ev.y], MON_ID.GNOMEKING);
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'summon'));
+  }
+
+  // 2. Create Monster scroll (case 4) emits monsterAppear with source: scroll and summon sfx
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'ScrollSummonTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    clearArea(g);
+    g.consumeEvents();
+    g.readScroll(4);
+    const events = g.consumeEvents();
+    const ev = events.find((e) => e.type === 'monsterAppear');
+    assert.ok(ev, 'Expected monsterAppear event from Create Monster scroll');
+    assert.equal(ev.source, 'scroll');
+    assert.equal(g.currentLevel.mon[ev.x][ev.y], ev.monId);
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'summon'));
+  }
+
+  // 3. vaporizeRock adjacent to throne / altar emits monsterAppear
+  {
+    const g = new UlarnGame();
+    g.startNewGame('b', 'VaporAppearTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    clearArea(g);
+    const lv = g.currentLevel;
+    lv.item[g.px + 1][g.py] = OBJ.OTHRONE;
+    g.consumeEvents();
+    g.vaporizeRock();
+    let events = g.consumeEvents();
+    const throneEv = events.find((e) => e.type === 'monsterAppear');
+    assert.ok(throneEv, 'Expected monsterAppear from vaporizing throne');
+    assert.equal(throneEv.monId, MON_ID.GNOMEKING);
+    assert.equal(throneEv.source, 'throne');
+    assert.equal(throneEv.x, g.px + 1);
+    assert.equal(throneEv.y, g.py);
+
+    clearArea(g);
+    lv.item[g.px + 1][g.py] = OBJ.OALTAR;
+    g.consumeEvents();
+    g.vaporizeRock();
+    events = g.consumeEvents();
+    const altarEvs = events.filter((e) => e.type === 'monsterAppear');
+    assert.ok(altarEvs.length >= 2, 'Expected multiple monsterAppear events from vaporizing altar');
+    assert.ok(altarEvs.every((e) => e.monId === MON_ID.DEMONPRINCE && e.source === 'altar'));
+    assert.equal(events.filter((e) => e.type === 'sfx' && e.name === 'summon').length, 1);
+  }
+
+  // 4. teleportMonster emits monsterAppear at destination with source: teleport
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'TeleportMonTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    clearArea(g);
+    const lv = g.currentLevel;
+    lv.mon[21][8] = MON_ID.ORC;
+    lv.hitp[21][8] = MONSTERS[MON_ID.ORC].hp;
+    g.consumeEvents();
+    g.teleportMonster(21, 8);
+    const events = g.consumeEvents();
+    const ev = events.find((e) => e.type === 'monsterAppear');
+    assert.ok(ev, 'Expected monsterAppear event from teleportMonster');
+    assert.equal(ev.monId, MON_ID.ORC);
+    assert.equal(ev.source, 'teleport');
+    assert.equal(lv.mon[ev.x][ev.y], MON_ID.ORC);
+  }
+
+  // 5. fillMonst returns { x, y } and finishTurn respawn emits monsterAppear with source: spawn
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'RespawnTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    clearArea(g);
+    const pos = fillMonst(g.currentLevel, MON_ID.KOBOLD, g.px, g.py);
+    assert.ok(pos && typeof pos.x === 'number' && typeof pos.y === 'number');
+    assert.equal(g.currentLevel.mon[pos.x][pos.y], MON_ID.KOBOLD);
+
+    clearArea(g);
+    g.timers.timeStop = 0;
+    g.rmst = 1;
+    g.hitFlag = true; // skip moveMonsters so only respawn is tested
+    g.consumeEvents();
+    g.finishTurn();
+    const events = g.consumeEvents();
+    const ev = events.find((e) => e.type === 'monsterAppear');
+    assert.ok(ev, 'Expected monsterAppear event from finishTurn periodic respawn');
+    assert.equal(ev.source, 'spawn');
+    assert.equal(g.currentLevel.mon[ev.x][ev.y], ev.monId);
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'summon'));
+  }
+
+  // 6. Subtle passive lemming split and unseen teleport arrival suppress summon sfx, while visible teleport plays it
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'SfxGateTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.wizard = false;
+    const lv = g.currentLevel;
+
+    g.consumeEvents();
+    g.emitMonsterAppear(21, 8, MON_ID.LEMMING, { source: 'split', subtle: true });
+    let events = g.consumeEvents();
+    assert.ok(events.some((e) => e.type === 'monsterAppear' && e.subtle === true));
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'summon'));
+
+    lv.know[40][12] = 0;
+    g.consumeEvents();
+    g.emitMonsterAppear(40, 12, MON_ID.ORC, { source: 'teleport' });
+    events = g.consumeEvents();
+    assert.ok(events.some((e) => e.type === 'monsterAppear' && e.source === 'teleport'));
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'summon'));
+
+    lv.know[21][8] = 1;
+    g.consumeEvents();
+    g.emitMonsterAppear(21, 8, MON_ID.ORC, { source: 'teleport' });
+    events = g.consumeEvents();
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'summon'));
+  }
+
+  // 7. splitTurnEvents puts active summons in Beat 1 ahead of monsterAttack, while passive sources stay unsplit
+  {
+    for (const source of ['altar', 'scroll']) {
+      const beats = splitTurnEvents([
+        { type: 'monsterAppear', x: 21, y: 8, monId: MON_ID.ORC, source },
+        { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5 },
+        { type: 'sfx', name: 'hurt' },
+      ]);
+      assert.equal(beats.length, 2);
+      assert.equal(beats[0].delay, 0);
+      assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    }
+
+    for (const source of ['split', 'spawn', 'teleport']) {
+      const beats = splitTurnEvents([
+        { type: 'monsterAppear', x: 21, y: 8, monId: MON_ID.LEMMING, source },
+        { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 2 },
+        { type: 'sfx', name: 'hurt' },
+      ]);
+      assert.equal(beats.length, 1);
+      assert.equal(beats[0].delay, 0);
+    }
   }
 });

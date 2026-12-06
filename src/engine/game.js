@@ -573,7 +573,11 @@ export class UlarnGame {
     if (this.timers.timeStop <= 0 && this.level > 0) {
       if (--this.rmst <= 0) {
         this.rmst = Math.max(20, 120 - (this.level << 2));
-        fillMonst(this.currentLevel, makeMonst(this.level, this.genocided), this.px, this.py);
+        const spawnedId = makeMonst(this.level, this.genocided);
+        const pos = fillMonst(this.currentLevel, spawnedId, this.px, this.py);
+        if (pos) {
+          this.emitMonsterAppear(pos.x, pos.y, spawnedId, { source: 'spawn' });
+        }
       }
     }
   }
@@ -1130,7 +1134,7 @@ export class UlarnGame {
   altarPray(donate) {
     if (!donate) {
       const p = rund(100);
-      if (p < 12) { this.createMonsterNear(makeMonst(this.level + 2, this.genocided)); this.addLog('A monster materializes beside the altar!', 'danger'); }
+      if (p < 12) { this.createMonsterNear(makeMonst(this.level + 2, this.genocided), 'altar'); this.addLog('A monster materializes beside the altar!', 'danger'); }
       else if (p < 17) this.enchantWeapon(true);
       else if (p < 22) this.enchantArmor(true);
       else if (p < 27) this.altarHear();
@@ -1161,7 +1165,7 @@ export class UlarnGame {
 
   altarDesecrate() {
     if (rnd(100) < 60) {
-      this.createMonsterNear(Math.min(56, makeMonst(this.level + 3, this.genocided) + 8));
+      this.createMonsterNear(Math.min(56, makeMonst(this.level + 3, this.genocided) + 8), 'altar');
       this.timers.aggravate += 2500;
       this.addLog('The gods are furious at your desecration!', 'danger');
     } else if (rnd(100) < 5) {
@@ -1176,7 +1180,7 @@ export class UlarnGame {
 
   altarIgnore() {
     if (rnd(100) < 30) {
-      this.createMonsterNear(makeMonst(this.level + 2, this.genocided));
+      this.createMonsterNear(makeMonst(this.level + 2, this.genocided), 'altar');
       this.timers.aggravate += rnd(450);
       this.addLog('Your indifference angers the shrine!', 'warn');
     }
@@ -1191,7 +1195,7 @@ export class UlarnGame {
       this.addLog('Brilliant gems pop loose from the throne!', 'loot');
       this.emit('sfx', { name: 'gold' });
     } else if (k < 40 && !isEmpty) {
-      this.createMonsterNear(MON_ID.GNOMEKING);
+      this.createMonsterNear(MON_ID.GNOMEKING, 'throne');
       this.currentLevel.item[this.px][this.py] = OBJ.OTHRONE2;
       this.addLog('The Gnome King leaps out to defend his throne!', 'danger');
     } else {
@@ -1202,7 +1206,7 @@ export class UlarnGame {
   throneSit(isEmpty) {
     const k = rnd(101);
     if (k < 30 && !isEmpty) {
-      this.createMonsterNear(MON_ID.GNOMEKING);
+      this.createMonsterNear(MON_ID.GNOMEKING, 'throne');
       this.currentLevel.item[this.px][this.py] = OBJ.OTHRONE2;
       this.addLog('The Gnome King appears, enraged that you sat on his throne!', 'danger');
     } else if (k < 35) {
@@ -1267,7 +1271,7 @@ export class UlarnGame {
     } else if (r < 31) {
       this.addLog('This water needs soap — the dungeon grime remains.', 'muted');
     } else if (r < 34 && this.level > 0) {
-      this.createMonsterNear(MON_ID.WATERLORD);
+      this.createMonsterNear(MON_ID.WATERLORD, 'fountain');
       this.addLog('A furious Water Lord rises from the basin!', 'danger');
     } else {
       this.addLog('Nothing seems to happen.', 'muted');
@@ -1609,7 +1613,7 @@ export class UlarnGame {
             this.currentLevel.know[x][y] = 1;
         break;
       case 3: this.addLog('The parchment is blank.', 'muted'); break;
-      case 4: this.createMonsterNear(makeMonst(this.level + 1, this.genocided)); break;
+      case 4: this.createMonsterNear(makeMonst(this.level + 1, this.genocided), 'scroll'); break;
       case 5: this.dropSomethingNear(this.px, this.py, this.level); break;
       case 6: this.timers.aggravate += 800; this.addLog('Monsters stir angrily across the floor!', 'warn'); break;
       case 7: { // time warp
@@ -1902,7 +1906,7 @@ export class UlarnGame {
         this.addLog('Your sight is restored!', 'heal');
         break;
       case 11: // cre
-        this.createMonsterNear(Math.min(56, makeMonst(this.level + 1, this.genocided) + 8));
+        this.createMonsterNear(Math.min(56, makeMonst(this.level + 1, this.genocided) + 8), 'spell');
         this.addLog('A monster is conjured beside you!', 'warn');
         break;
       case 12: // pha
@@ -2220,11 +2224,13 @@ export class UlarnGame {
           lv.item[x][y] = OBJ.OTHRONE2;
           lv.mon[x][y] = MON_ID.GNOMEKING;
           lv.hitp[x][y] = MONSTERS[MON_ID.GNOMEKING].hp;
+          this.emitMonsterAppear(x, y, MON_ID.GNOMEKING, { source: 'throne' });
         } else if (it === OBJ.OALTAR) {
           this.addLog('FOOL! Vaporizing next to an altar summons Demon Princes!', 'danger');
           lv.mon[x][y] = MON_ID.DEMONPRINCE;
           lv.hitp[x][y] = MONSTERS[MON_ID.DEMONPRINCE].hp;
-          for (let k = 0; k < 4; k++) this.createMonsterNear(MON_ID.DEMONPRINCE);
+          this.emitMonsterAppear(x, y, MON_ID.DEMONPRINCE, { source: 'altar' });
+          for (let k = 0; k < 4; k++) this.createMonsterNear(MON_ID.DEMONPRINCE, 'altar');
         }
         if (lv.mon[x][y] === MON_ID.XORN || lv.mon[x][y] === MON_ID.TROLL) {
           const { killed } = this.applySpellHit(x, y, 200, { color: '#94a3b8', emitKillSfx: false });
@@ -2465,10 +2471,11 @@ export class UlarnGame {
       const nm = MON_ID.BRONZEDRAGON + rund(9);
       lv.mon[x][y] = nm;
       this.addLog(`The metamorph shifts into a ${MONSTERS[nm].name}!`, 'danger');
+      this.emitMonsterAppear(x, y, nm, { source: 'metamorph' });
     }
     const lemmingSplitChance = this.isCasualBalance ? 15 : 40;
     if (lv.mon[x][y] === MON_ID.LEMMING && rnd(100) <= lemmingSplitChance) {
-      this.createMonsterNear(MON_ID.LEMMING);
+      this.createMonsterNear(MON_ID.LEMMING, 'split');
     }
   }
 
@@ -2592,7 +2599,7 @@ export class UlarnGame {
     }
   }
 
-  createMonsterNear(monId) {
+  createMonsterNear(monId, source = 'summon') {
     let m = Math.max(1, Math.min(65, monId));
     while (this.genocided.has(m) && m < 56) m++;
     const lv = this.currentLevel;
@@ -2603,6 +2610,7 @@ export class UlarnGame {
         lv.mon[nx][ny] = m;
         lv.hitp[nx][ny] = MONSTERS[m].hp;
         lv.stealth[nx][ny] = (m === MON_ID.ROTHE || m === MON_ID.POLTERGEIST || m === MON_ID.VAMPIRE) ? 1 : 0;
+        this.emitMonsterAppear(nx, ny, m, { source });
         return;
       }
     }
@@ -2733,6 +2741,7 @@ export class UlarnGame {
     if (m === MON_ID.LEMMING && rnd(100) <= 2) {
       lv.mon[ax][ay] = MON_ID.LEMMING;
       lv.hitp[ax][ay] = 1;
+      this.emitMonsterAppear(ax, ay, MON_ID.LEMMING, { source: 'split', subtle: true });
     } else {
       lv.mon[ax][ay] = 0;
       lv.hitp[ax][ay] = 0;
@@ -2791,6 +2800,7 @@ export class UlarnGame {
         lv.mon[xx][yy] = 0;
         lv.hitp[xx][yy] = 0;
         lv.stolen[xx][yy] = [];
+        this.emitMonsterAppear(nx, ny, m, { source: 'teleport' });
         return;
       }
     }
@@ -3191,6 +3201,39 @@ export class UlarnGame {
       ...(subtle ? { subtle: true } : {}),
       ...(showText === false ? { showText: false } : {}),
     });
+  }
+
+  isMonsterVisibleAt(x, y, monId = 0) {
+    const lv = this.currentLevel;
+    if (!lv) return false;
+    if (this.wizard) return true;
+    if (!lv.know[x]?.[y]) return false;
+
+    const m = monId || lv.mon[x]?.[y] || 0;
+    if (m === MON_ID.INVISIBLESTALKER && this.timers.seeInvis <= 0) return false;
+    if (m >= MON_ID.DEMONLORD && !this.passives.eyeOfLarn) return false;
+
+    if (this.level === 0 || this.timers.awareness > 0 || this.passives.orb) return true;
+    const sightRadius = this.timers.blind > 0 ? 0 : 4;
+    return Math.hypot(x - this.px, y - this.py) <= sightRadius + 0.8;
+  }
+
+  emitMonsterAppear(x, y, monId, { source = 'summon', subtle = false } = {}) {
+    this.emit('monsterAppear', {
+      x,
+      y,
+      monId,
+      source,
+      ...(subtle ? { subtle: true } : {}),
+    });
+
+    const shouldPlaySfx = !subtle
+      && source !== 'spawn'
+      && (source !== 'teleport' || this.isMonsterVisibleAt(x, y, monId))
+      && !this.events.some((ev) => ev.type === 'sfx' && ev.name === 'summon');
+    if (shouldPlaySfx) {
+      this.emit('sfx', { name: 'summon' });
+    }
   }
 
   loseHp(dmg, { customFx = false } = {}) {

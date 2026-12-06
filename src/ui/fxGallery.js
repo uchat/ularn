@@ -91,6 +91,8 @@ function formatEventTag(ev) {
       return `spellFizzle(${ev.reason || 'fizzle'})`;
     case 'heal':
       return `heal(${ev.target}${ev.amount > 0 ? ` +${ev.amount}` : ''}${ev.source ? ` ${ev.source}` : ''})`;
+    case 'monsterAppear':
+      return `monsterAppear(${ev.monId ? `#${ev.monId}` : ''}${ev.source ? ` ${ev.source}` : ''})`;
     case 'floatingText':
       return `text(${ev.text})`;
     default:
@@ -606,6 +608,12 @@ function ensureFxDialog() {
       lv.hitp[mx][my]++;
       sandboxGame.emitHeal('monster', mx, my, 1, { source: 'regen', monId: MON_ID.TROLL, subtle: true });
       flushSandboxEvents('Troll Regen', eventBar);
+    }),
+    makeBtn('Monster Appear (Altar)', () => {
+      const mon = MONSTERS[selectedMonId];
+      const { mx, my } = prepareStage({ monId: selectedMonId, fixtureAtHero: OBJ.OALTAR });
+      sandboxGame.emitMonsterAppear(mx, my, selectedMonId, { source: 'altar' });
+      flushSandboxEvents(`Monster Appear (${formatMonsterName(mon.name)})`, eventBar);
     }),
   );
   miscSection.appendChild(miscRow);

@@ -124,6 +124,12 @@ class SoundEngine {
       case 'teleport':
         this.tone(900, 0.22, 'sawtooth', 0.06, 200);
         break;
+      case 'summon':
+        this.noise(0.18, 400, 1400, 0.065, 0, 1.8);
+        this.tone(220, 0.22, 'triangle', 0.06, 311, 0.01);
+        this.tone(155, 0.24, 'sawtooth', 0.045, 220, 0.04);
+        this.tone(110, 0.16, 'sine', 0.095, 55, 0.08);
+        break;
       case 'door':
         this.tone(160, 0.11, 'square', 0.05, 110);
         break;

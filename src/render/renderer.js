@@ -48,7 +48,7 @@ export class IsoRenderer {
     this.electricShocks = [];
     this.projectiles = [];
     this.aoeRings = [];
-    this.healGlitters = [];
+    this.glitterBursts = [];
     this.floatingTexts = [];
     this.hoveredTile = null;
     this.hoverChangedAt = 0;
@@ -182,7 +182,7 @@ export class IsoRenderer {
         this.electricShocks = [];
         this.projectiles = [];
         this.aoeRings = [];
-        this.healGlitters = [];
+        this.glitterBursts = [];
         this.wallAnim.fill(0);
       } else if (ev.type === 'playerMove') {
         const pa = this.playerAnim;
@@ -372,6 +372,8 @@ export class IsoRenderer {
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
       } else if (ev.type === 'heal') {
         this.spawnHealGlitter(ev, game);
+      } else if (ev.type === 'monsterAppear') {
+        this.spawnMonsterAppear(ev, game);
       } else if (ev.type === 'chestExplosion') {
         this.playerAnim.hurtFlash = 0.22;
         this.playerAnim.hurtFlashColor = '#ffffff';
@@ -668,16 +670,8 @@ export class IsoRenderer {
     return Math.hypot(gx - game.px, gy - game.py) <= sightRadius + 0.8;
   }
 
-  /** Spawn rising teleporter-style sparkles and optional +HP text when hero or monster heals. */
-  spawnHealGlitter(ev, game) {
-    const isMonster = ev.target === 'monster';
-    if (isMonster && !this.isMonsterTileVisible(game, ev.x, ev.y, ev.monId)) return;
-
-    const monId = ev.monId || game.currentLevel?.mon[ev.x]?.[ev.y] || 0;
-    const isHuge = isMonster && monId > 0 && isHugeMonster(MONSTERS[monId]);
-    const subtle = Boolean(ev.subtle);
-    const palette = ['#4ade80', '#86efac', '#bbf7d0', '#fef08a', '#ffffff', '#34d399'];
-
+  /** Spawn rising teleporter-style sparkles and optional floor shimmer ring. */
+  spawnGlitterBurst({ target, gx, gy, isHuge = false, subtle = false, palette, ringStroke, ringFill }) {
     const count = subtle ? 6 : (isHuge ? 12 : 9);
     const spreadX = isHuge ? 15 : 10;
     const baseHeight = isHuge ? 44 : 32;
@@ -702,16 +696,39 @@ export class IsoRenderer {
       });
     }
 
-    this.healGlitters.push({
-      target: isMonster ? 'monster' : 'hero',
-      gx: ev.x,
-      gy: ev.y,
+    this.glitterBursts.push({
+      target,
+      gx,
+      gy,
       elapsed: 0,
       duration: maxEnd,
       ringDuration: subtle ? 0.34 : 0.48,
       ringRadius: isHuge ? 17 : 13,
+      ringStroke,
+      ringFill,
       subtle,
       sparkles,
+    });
+  }
+
+  /** Spawn rising teleporter-style sparkles and optional +HP text when hero or monster heals. */
+  spawnHealGlitter(ev, game) {
+    const isMonster = ev.target === 'monster';
+    if (isMonster && !this.isMonsterTileVisible(game, ev.x, ev.y, ev.monId)) return;
+
+    const monId = ev.monId || game.currentLevel?.mon[ev.x]?.[ev.y] || 0;
+    const isHuge = isMonster && monId > 0 && isHugeMonster(MONSTERS[monId]);
+    const subtle = Boolean(ev.subtle);
+
+    this.spawnGlitterBurst({
+      target: isMonster ? 'monster' : 'hero',
+      gx: ev.x,
+      gy: ev.y,
+      isHuge,
+      subtle,
+      palette: ['#4ade80', '#86efac', '#bbf7d0', '#fef08a', '#ffffff', '#34d399'],
+      ringStroke: '#86efac',
+      ringFill: 'rgba(74, 222, 128, 0.22)',
     });
 
     if (ev.amount > 0 && ev.showText !== false) {
@@ -724,6 +741,25 @@ export class IsoRenderer {
         subtle ? 0.85 : 1.05,
       );
     }
+  }
+
+  /** Spawn crimson/ember teleporter-style sparkles when a monster materializes or teleports in. */
+  spawnMonsterAppear(ev, game) {
+    if (!this.isMonsterTileVisible(game, ev.x, ev.y, ev.monId)) return;
+
+    const monId = ev.monId || game.currentLevel?.mon[ev.x]?.[ev.y] || 0;
+    const isHuge = monId > 0 && isHugeMonster(MONSTERS[monId]);
+
+    this.spawnGlitterBurst({
+      target: 'monster',
+      gx: ev.x,
+      gy: ev.y,
+      isHuge,
+      subtle: Boolean(ev.subtle),
+      palette: ['#f87171', '#fb923c', '#f472b6', '#fde047', '#fecaca', '#ef4444'],
+      ringStroke: '#f87171',
+      ringFill: 'rgba(239, 68, 68, 0.24)',
+    });
   }
 
   pushFloatingText(wx, wy, text, color, life = 1.05) {
@@ -1243,10 +1279,10 @@ export class IsoRenderer {
       this.aoeRings[i].progress += dt * 2.5;
       if (this.aoeRings[i].progress >= 1) this.aoeRings.splice(i, 1);
     }
-    for (let i = this.healGlitters.length - 1; i >= 0; i--) {
-      const hg = this.healGlitters[i];
-      hg.elapsed += dt;
-      if (hg.elapsed >= hg.duration) this.healGlitters.splice(i, 1);
+    for (let i = this.glitterBursts.length - 1; i >= 0; i--) {
+      const gb = this.glitterBursts[i];
+      gb.elapsed += dt;
+      if (gb.elapsed >= gb.duration) this.glitterBursts.splice(i, 1);
     }
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
@@ -1883,24 +1919,24 @@ export class IsoRenderer {
       ctx.restore();
     }
 
-    for (const hg of this.healGlitters) {
+    for (const gb of this.glitterBursts) {
       let iso;
-      if (hg.target === 'hero') {
+      if (gb.target === 'hero') {
         iso = gridToIso(this.playerAnim.gx, this.playerAnim.gy);
       } else {
-        const ma = this.monAnims.get(`${hg.gx},${hg.gy}`);
-        iso = gridToIso(ma ? ma.gx : hg.gx, ma ? ma.gy : hg.gy);
+        const ma = this.monAnims.get(`${gb.gx},${gb.gy}`);
+        iso = gridToIso(ma ? ma.gx : gb.gx, ma ? ma.gy : gb.gy);
       }
 
-      if (hg.elapsed < hg.ringDuration) {
-        const rp = hg.elapsed / hg.ringDuration;
-        const rx = hg.ringRadius * (0.75 + rp * 0.45);
+      if (gb.elapsed < gb.ringDuration) {
+        const rp = gb.elapsed / gb.ringDuration;
+        const rx = gb.ringRadius * (0.75 + rp * 0.45);
         const ry = rx * 0.5;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, (1 - rp) * (hg.subtle ? 0.42 : 0.72));
-        ctx.fillStyle = 'rgba(74, 222, 128, 0.22)';
-        ctx.strokeStyle = '#86efac';
-        ctx.lineWidth = hg.subtle ? 1.3 : 1.8;
+        ctx.globalAlpha = Math.max(0, (1 - rp) * (gb.subtle ? 0.42 : 0.72));
+        ctx.fillStyle = gb.ringFill;
+        ctx.strokeStyle = gb.ringStroke;
+        ctx.lineWidth = gb.subtle ? 1.3 : 1.8;
         ctx.beginPath();
         ctx.ellipse(iso.x, iso.y, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -1910,8 +1946,8 @@ export class IsoRenderer {
 
       ctx.save();
       ctx.lineCap = 'round';
-      for (const s of hg.sparkles) {
-        const u = (hg.elapsed - s.delay) / s.duration;
+      for (const s of gb.sparkles) {
+        const u = (gb.elapsed - s.delay) / s.duration;
         if (u <= 0 || u >= 1) continue;
         const x = iso.x + s.ox;
         const y = iso.y + s.oy - u * s.height;
