@@ -1695,3 +1695,209 @@ test('failed spell casts emit spellFizzle and fizzle sfx without floatingText, a
     assert.equal(beats[1].events[0].type, 'monsterAttack');
   }
 });
+
+test('polymorphDir logs invisible transformations clearly and emits Beat 1 polymorph event', () => {
+  const origRandom = Math.random;
+  try {
+    const g = new UlarnGame();
+    g.startNewGame('b', 'PolyTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const tx = g.px + 1;
+    const ty = g.py;
+
+    // 1. Type V Demon Lord (id 61) without Eye of Larn -> invisible Demon Lord message
+    Math.random = () => 60.5 / 63;
+    g.currentLevel.mon[tx][ty] = MON_ID.KOBOLD;
+    g.currentLevel.hitp[tx][ty] = 1;
+    g.passives.eyeOfLarn = false;
+    g.log = [];
+    g.consumeEvents();
+    g.polymorphDir(2);
+    let events = g.consumeEvents();
+    assert.equal(g.currentLevel.mon[tx][ty], 61);
+    assert.equal(g.log[g.log.length - 1].text, 'The monster transforms into an invisible Type V Demon Lord!');
+    let polyEv = events.find((e) => e.type === 'polymorph');
+    assert.deepEqual(polyEv, { type: 'polymorph', fromX: g.px, fromY: g.py, x: tx, y: ty, monId: 61, invisible: true });
+
+    // 2. Type V Demon Lord (id 61) with Eye of Larn -> visible Demon Lord message
+    g.passives.eyeOfLarn = true;
+    g.log = [];
+    g.consumeEvents();
+    g.polymorphDir(2);
+    events = g.consumeEvents();
+    assert.equal(g.log[g.log.length - 1].text, 'The monster transforms into a Type V Demon Lord!');
+    polyEv = events.find((e) => e.type === 'polymorph');
+    assert.equal(polyEv.invisible, false);
+
+    // 3. Invisible Stalker (id 39) without See Invisible -> no double "invisible"
+    Math.random = () => 38.5 / 63;
+    g.timers.seeInvis = 0;
+    g.log = [];
+    g.consumeEvents();
+    g.polymorphDir(2);
+    events = g.consumeEvents();
+    assert.equal(g.currentLevel.mon[tx][ty], MON_ID.INVISIBLESTALKER);
+    assert.equal(g.log[g.log.length - 1].text, 'The monster transforms into an invisible stalker!');
+    polyEv = events.find((e) => e.type === 'polymorph');
+    assert.equal(polyEv.invisible, true);
+
+    // 4. Red Dragon (id 56) -> visible dragon
+    Math.random = () => 55.5 / 63;
+    g.log = [];
+    g.consumeEvents();
+    g.polymorphDir(2);
+    events = g.consumeEvents();
+    assert.equal(g.currentLevel.mon[tx][ty], MON_ID.REDDRAGON);
+    assert.equal(g.log[g.log.length - 1].text, 'The monster transforms into a red dragon!');
+    polyEv = events.find((e) => e.type === 'polymorph');
+    assert.equal(polyEv.invisible, false);
+
+    // 5. splitTurnEvents puts polymorph on Beat 1 before monsterAttack on Beat 2
+    const beats = splitTurnEvents([
+      { type: 'spellCast', code: 'ply', name: 'Polymorph', color: '#a855f7', fromX: 20, fromY: 8 },
+      polyEv,
+      { type: 'monsterAttack', fromX: tx, fromY: ty, toX: 20, toY: 8, hit: true, dmg: 25, monName: 'red dragon' },
+    ]);
+    assert.equal(beats.length, 2);
+    assert.equal(beats[0].delay, 0);
+    assert.ok(beats[0].events.some((e) => e.type === 'polymorph'));
+    assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.equal(beats[1].events[0].type, 'monsterAttack');
+  } finally {
+    Math.random = origRandom;
+  }
+});
+
+test('spells and annihilation scrolls emit monsterHit, floatingText, and deduplicated kill sfx', () => {
+  // 1. fireMissile killing two monsters emits two monsterHit(killed:true), two #fb923c floatingText, projectile, and 1 kill sfx
+  {
+    const g = new UlarnGame();
+    g.startNewGame('b', 'SpellKillTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    for (let x = g.px + 1; x <= g.px + 5; x++) {
+      lv.item[x][g.py] = 0;
+      lv.mon[x][g.py] = 0;
+    }
+    lv.mon[g.px + 1][g.py] = MON_ID.KOBOLD;
+    lv.hitp[g.px + 1][g.py] = 1;
+    lv.mon[g.px + 2][g.py] = MON_ID.ORC;
+    lv.hitp[g.px + 2][g.py] = 5;
+
+    g.consumeEvents();
+    g.fireMissile(14, 40, 'Your fireball scorches', 2, '#f97316');
+    const events = g.consumeEvents();
+
+    const hits = events.filter((e) => e.type === 'monsterHit');
+    assert.equal(hits.length, 2);
+    assert.deepEqual(
+      hits.map((h) => ({ x: h.x, y: h.y, dmg: h.dmg, killed: h.killed })),
+      [
+        { x: g.px + 1, y: g.py, dmg: 1, killed: true },
+        { x: g.px + 2, y: g.py, dmg: 5, killed: true },
+      ],
+    );
+    const floats = events.filter((e) => e.type === 'floatingText');
+    assert.equal(floats.length, 2);
+    assert.ok(floats.every((f) => f.color === '#fb923c'));
+    assert.ok(events.some((e) => e.type === 'projectile'));
+    assert.equal(events.filter((e) => e.type === 'sfx' && e.name === 'kill').length, 1);
+  }
+
+  // 2. directSpell non-lethal hit vs lethal hit
+  {
+    const g = new UlarnGame();
+    g.startNewGame('b', 'DirectSpellTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    const tx = g.px + 1;
+    const ty = g.py;
+    lv.item[tx][ty] = 0;
+    lv.mon[tx][ty] = MON_ID.TROLL;
+    lv.hitp[tx][ty] = 55;
+
+    g.consumeEvents();
+    g.directSpell(21, 15, 'The creature shrivels!', 2);
+    let events = g.consumeEvents();
+    let hit = events.find((e) => e.type === 'monsterHit');
+    assert.ok(hit && hit.killed === false && hit.dmg === 15);
+    let ft = events.find((e) => e.type === 'floatingText');
+    assert.ok(ft && ft.text === '-15' && ft.color === '#f87171');
+    assert.equal(events.filter((e) => e.type === 'sfx' && e.name === 'kill').length, 0);
+
+    g.directSpell(21, 100, 'The creature shrivels!', 2);
+    events = g.consumeEvents();
+    hit = events.find((e) => e.type === 'monsterHit');
+    assert.ok(hit && hit.killed === true && hit.dmg === 40);
+    ft = events.find((e) => e.type === 'floatingText' && e.x === tx && e.y === ty);
+    assert.ok(ft && ft.text === '-40' && ft.color === '#fb923c');
+    assert.equal(events.filter((e) => e.type === 'sfx' && e.name === 'kill').length, 1);
+  }
+
+  // 3. omniSpell killing multiple monsters emits aoe, monsterHit per target, and 1 kill sfx
+  {
+    const g = new UlarnGame();
+    g.startNewGame('b', 'OmniSpellTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    for (let x = g.px - 1; x <= g.px + 1; x++) {
+      for (let y = g.py - 1; y <= g.py + 1; y++) lv.mon[x][y] = 0;
+    }
+    lv.mon[g.px + 1][g.py] = MON_ID.KOBOLD;
+    lv.hitp[g.px + 1][g.py] = 1;
+    lv.mon[g.px - 1][g.py] = MON_ID.GNOME;
+    lv.hitp[g.px - 1][g.py] = 2;
+
+    g.consumeEvents();
+    g.omniSpell(19, 30, 'gasps in your poison cloud!', '#84cc16');
+    const events = g.consumeEvents();
+    assert.ok(events.some((e) => e.type === 'aoe' && e.color === '#84cc16'));
+    const hits = events.filter((e) => e.type === 'monsterHit');
+    assert.equal(hits.length, 2);
+    assert.ok(hits.every((h) => h.killed === true));
+    assert.equal(events.filter((e) => e.type === 'sfx' && e.name === 'kill').length, 1);
+  }
+
+  // 4. annihilateNearby emits aoe, killed monsterHit for normal monsters, non-killed for Demon Lords, and 1 kill sfx
+  {
+    const g = new UlarnGame();
+    g.startNewGame('b', 'AnnihilateTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    for (let x = g.px - 1; x <= g.px + 1; x++) {
+      for (let y = g.py - 1; y <= g.py + 1; y++) lv.mon[x][y] = 0;
+    }
+    lv.mon[g.px + 1][g.py] = MON_ID.ORC;
+    lv.hitp[g.px + 1][g.py] = 5;
+    lv.mon[g.px - 1][g.py] = MON_ID.DEMONLORD;
+    lv.hitp[g.px - 1][g.py] = 150;
+
+    g.consumeEvents();
+    g.annihilateNearby();
+    const events = g.consumeEvents();
+    assert.ok(events.some((e) => e.type === 'aoe' && e.color === '#e879f9'));
+    const orcHit = events.find((e) => e.type === 'monsterHit' && e.x === g.px + 1);
+    const demonHit = events.find((e) => e.type === 'monsterHit' && e.x === g.px - 1);
+    assert.ok(orcHit && orcHit.killed === true && orcHit.dmg === 5);
+    assert.ok(demonHit && demonHit.killed === false && demonHit.dmg === 74);
+    assert.equal(events.filter((e) => e.type === 'sfx' && e.name === 'kill').length, 1);
+  }
+
+  // 5. splitTurnEvents keeps monsterHit + kill sfx on Beat 1 before surviving monsterAttack on Beat 2
+  {
+    const beats = splitTurnEvents([
+      { type: 'spellCast', code: 'mle', name: 'Magic Missile', color: '#60a5fa', fromX: 20, fromY: 8 },
+      { type: 'monsterHit', fromX: 20, fromY: 8, x: 21, y: 8, dmg: 5, killed: true, color: '#60a5fa', monName: 'orc' },
+      { type: 'floatingText', x: 21, y: 8, text: '-5', color: '#fb923c' },
+      { type: 'sfx', name: 'kill' },
+      { type: 'monsterAttack', fromX: 19, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 3, monName: 'kobold' },
+      { type: 'sfx', name: 'hurt' },
+    ]);
+    assert.equal(beats.length, 2);
+    assert.equal(beats[0].delay, 0);
+    assert.ok(beats[0].events.some((e) => e.type === 'monsterHit'));
+    assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'kill'));
+    assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.equal(beats[1].events[0].type, 'monsterAttack');
+  }
+});

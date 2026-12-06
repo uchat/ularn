@@ -17,7 +17,8 @@ export class UIController {
     this.lastModalKey = null;
     this.deferEndgameDialog = false;
     this.lastSeenLogEntry = null;
-    this.logToastTimer = null;
+    this.logToasts = [];
+    this.logToastStaggerTimers = [];
     this.prevHudStats = null;
     this.statValEls = {};
 
@@ -57,6 +58,7 @@ export class UIController {
       buffStrip: document.getElementById('buff-strip'),
       statsStrip: document.getElementById('stats-strip'),
       logList: document.getElementById('log-list'),
+      logToastStack: document.getElementById('log-toast-stack'),
 
       promptCard: document.getElementById('prompt-card'),
       aimBanner: document.getElementById('aim-banner'),
@@ -334,11 +336,6 @@ export class UIController {
       this.els.bottomLeftPanel.classList.toggle('mobile-open', opening);
       this.els.btnMobileLog.classList.toggle('mobile-active', opening);
       if (opening) {
-        if (this.logToastTimer) {
-          clearTimeout(this.logToastTimer);
-          this.logToastTimer = null;
-        }
-        this.els.bottomLeftPanel.classList.remove('log-toast-active');
         this.els.topRightPanel?.classList.remove('mobile-open');
         this.els.logList.scrollTop = this.els.logList.scrollHeight;
       }
@@ -367,15 +364,117 @@ export class UIController {
     this.els.btnMobileStats?.classList.remove('mobile-active');
   }
 
-  triggerLogToast() {
-    const panel = this.els.bottomLeftPanel;
-    if (!panel) return;
-    panel.classList.add('log-toast-active');
-    if (this.logToastTimer) clearTimeout(this.logToastTimer);
-    this.logToastTimer = setTimeout(() => {
-      panel.classList.remove('log-toast-active');
-      this.logToastTimer = null;
-    }, 4000);
+  getMaxVisibleLogToasts() {
+    return window.matchMedia('(max-width: 768px), (max-height: 540px)').matches ? 3 : 5;
+  }
+
+  clearLogToasts() {
+    for (const tid of this.logToastStaggerTimers) clearTimeout(tid);
+    this.logToastStaggerTimers = [];
+    for (const rec of this.logToasts) {
+      if (rec.hideTimer) clearTimeout(rec.hideTimer);
+      if (rec.removeTimer) clearTimeout(rec.removeTimer);
+      rec.el.remove();
+    }
+    this.logToasts = [];
+    if (this.els.logToastStack) this.els.logToastStack.innerHTML = '';
+    this.lastSeenLogEntry = null;
+  }
+
+  enqueueLogToasts(entries) {
+    if (!this.els.logToastStack || !entries.length) return;
+    const batch = entries.slice(-this.getMaxVisibleLogToasts());
+    this.pushLogToast(batch[0]);
+    for (let i = 1; i < batch.length; i++) {
+      const entry = batch[i];
+      const tid = setTimeout(() => {
+        const idx = this.logToastStaggerTimers.indexOf(tid);
+        if (idx !== -1) this.logToastStaggerTimers.splice(idx, 1);
+        if (this.game.state !== 'title') this.pushLogToast(entry);
+      }, i * 65);
+      this.logToastStaggerTimers.push(tid);
+    }
+  }
+
+  pushLogToast(entry) {
+    const stack = this.els.logToastStack;
+    if (!stack || !entry) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const existing = this.logToasts.filter((t) => !t.leaving);
+    const firstTops = new Map();
+
+    if (!reducedMotion) {
+      for (const t of existing) {
+        t.el.style.transition = 'none';
+        t.el.style.transform = '';
+        t.el.classList.remove('log-toast-enter');
+        firstTops.set(t, t.el.getBoundingClientRect().top);
+      }
+    }
+
+    const el = document.createElement('div');
+    el.className = `log-toast log-${entry.kind || 'normal'} log-toast-enter`;
+    el.textContent = entry.text;
+    stack.appendChild(el);
+
+    if (!reducedMotion) {
+      for (const t of existing) {
+        const dy = firstTops.get(t) - t.el.getBoundingClientRect().top;
+        if (Math.abs(dy) > 0.5) {
+          t.el.style.transform = `translateY(${dy}px)`;
+        }
+      }
+    }
+
+    void stack.offsetHeight;
+
+    el.classList.remove('log-toast-enter');
+    if (!reducedMotion) {
+      for (const t of existing) {
+        t.el.style.transition = '';
+        t.el.style.transform = '';
+      }
+    }
+
+    const rec = { el, leaving: false, hideTimer: null, removeTimer: null };
+    rec.hideTimer = setTimeout(() => this.dismissLogToast(rec), 4000);
+    this.logToasts.push(rec);
+
+    const maxVisible = this.getMaxVisibleLogToasts();
+    const active = this.logToasts.filter((t) => !t.leaving);
+    for (let i = 0; i < active.length - maxVisible; i++) {
+      this.dismissLogToast(active[i]);
+    }
+  }
+
+  dismissLogToast(rec) {
+    if (!rec || rec.leaving) return;
+    rec.leaving = true;
+    if (rec.hideTimer) {
+      clearTimeout(rec.hideTimer);
+      rec.hideTimer = null;
+    }
+    rec.el.style.transition = '';
+    rec.el.style.transform = '';
+    rec.el.classList.remove('log-toast-enter');
+    rec.el.classList.add('log-toast-leaving');
+
+    const cleanup = () => {
+      if (rec.removeTimer) {
+        clearTimeout(rec.removeTimer);
+        rec.removeTimer = null;
+      }
+      rec.el.removeEventListener('transitionend', onEnd);
+      rec.el.remove();
+      const idx = this.logToasts.indexOf(rec);
+      if (idx !== -1) this.logToasts.splice(idx, 1);
+    };
+    const onEnd = (e) => {
+      if (e.target === rec.el && e.propertyName === 'opacity') cleanup();
+    };
+    rec.el.addEventListener('transitionend', onEnd);
+    rec.removeTimer = setTimeout(cleanup, 450);
   }
 
   toggleDrawer(name) {
@@ -404,12 +503,7 @@ export class UIController {
     this.els.hud.classList.toggle('hidden', isTitle);
     if (isTitle) {
       this.resetStatTracking();
-      this.lastSeenLogEntry = null;
-      if (this.logToastTimer) {
-        clearTimeout(this.logToastTimer);
-        this.logToastTimer = null;
-      }
-      this.els.bottomLeftPanel?.classList.remove('log-toast-active');
+      this.clearLogToasts();
       this.closeMobilePopovers();
       this.refreshContinueButton();
       this.renderDrawer();
@@ -509,12 +603,22 @@ export class UIController {
     this.els.logList.innerHTML = recent.map((entry) => `<div class="log-entry log-${entry.kind}">${escapeHtml(entry.text)}</div>`).join('');
     this.els.logList.scrollTop = this.els.logList.scrollHeight;
 
-    const latestEntry = g.log.length > 0 ? g.log[g.log.length - 1] : null;
-    if (latestEntry && latestEntry !== this.lastSeenLogEntry) {
-      this.lastSeenLogEntry = latestEntry;
-      if (!this.els.bottomLeftPanel?.classList.contains('mobile-open')) {
-        this.triggerLogToast();
+    if (g.log.length > 0) {
+      let newEntries = [];
+      if (!this.lastSeenLogEntry) {
+        newEntries = g.log.slice(-this.getMaxVisibleLogToasts());
+      } else {
+        const prevIdx = g.log.indexOf(this.lastSeenLogEntry);
+        newEntries = prevIdx === -1
+          ? g.log.slice(-this.getMaxVisibleLogToasts())
+          : g.log.slice(prevIdx + 1);
       }
+      this.lastSeenLogEntry = g.log[g.log.length - 1];
+      if (newEntries.length > 0) {
+        this.enqueueLogToasts(newEntries);
+      }
+    } else {
+      this.lastSeenLogEntry = null;
     }
 
     // Spell targeting banner

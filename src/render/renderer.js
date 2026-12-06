@@ -232,6 +232,24 @@ export class IsoRenderer {
           this.spawnSparks(ev.targetX, ev.targetY, ev.killed ? '#fb923c' : '#fde047', ev.killed ? 14 : 7);
           if (ev.killed) this.shakeAmt = Math.max(this.shakeAmt, 4);
         }
+      } else if (ev.type === 'monsterHit') {
+        if (ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+          const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+          this.playerAnim.flipX = f.flipX;
+          this.playerAnim.isBack = f.isBack;
+        }
+        if (!ev.killed) {
+          const mk = `${ev.x},${ev.y}`;
+          const ma = this.monAnims.get(mk) || {
+            fromX: ev.x, fromY: ev.y, gx: ev.x, gy: ev.y,
+            toX: ev.x, toY: ev.y, t: 1, walkPhase: 0, flipX: ev.x > game.px, hurtFlash: 0,
+            lungeT: 0, lungeDx: 0, lungeDy: 0, lungeStrength: 1,
+          };
+          ma.hurtFlash = 0.22;
+          this.monAnims.set(mk, ma);
+        }
+        this.spawnSparks(ev.x, ev.y, ev.killed ? '#fb923c' : (ev.color || '#fde047'), ev.killed ? 14 : 7);
+        if (ev.killed) this.shakeAmt = Math.max(this.shakeAmt, 4);
       } else if (ev.type === 'monsterAttack') {
         const toX = ev.toX ?? game.px;
         const toY = ev.toY ?? game.py;
@@ -346,6 +364,8 @@ export class IsoRenderer {
         this.projectiles.push({ path: ev.path, color: ev.color, progress: 0 });
       } else if (ev.type === 'spellFizzle') {
         this.spawnSpellFizzle(ev);
+      } else if (ev.type === 'polymorph') {
+        this.spawnPolymorph(ev);
       } else if (ev.type === 'aoe') {
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
       } else if (ev.type === 'chestExplosion') {
@@ -515,6 +535,64 @@ export class IsoRenderer {
         gravity: 95,
         size: 1.5 + Math.random() * 1.1,
         color: sparkCol,
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  /** Spawn a purple arcane transform puff and sparkles when a monster is polymorphed. */
+  spawnPolymorph(ev) {
+    if (ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+      const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const iso = gridToIso(ev.x, ev.y);
+    const wx = iso.x;
+    const wy = iso.y - 14;
+    const puffRgb = ev.invisible
+      ? ['226, 232, 240', '192, 132, 252', '232, 121, 249', '226, 232, 240']
+      : ['192, 132, 252', '232, 121, 249', '226, 232, 240'];
+    const puffCount = ev.invisible ? 10 : 8;
+
+    for (let i = 0; i < puffCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = Math.random() * 6;
+      const spd = 8 + Math.random() * 18;
+      const life = 0.55 + Math.random() * 0.3;
+      this.particles.push({
+        wx: wx + Math.cos(a) * dist,
+        wy: wy + Math.sin(a) * dist * 0.5,
+        vx: Math.cos(a) * spd,
+        vy: -12 - Math.random() * 14 + Math.sin(a) * spd * 0.35,
+        gravity: -8,
+        drag: 2.4,
+        size: 5.5 + Math.random() * 4.5,
+        grow: 8 + Math.random() * 5,
+        soft: true,
+        alpha: 0.68,
+        rgb: puffRgb[i % puffRgb.length],
+        color: '#e879f9',
+        life,
+        maxLife: life,
+      });
+    }
+
+    const sparkCols = ['#e879f9', '#c084fc', '#fde047', '#f8fafc'];
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 18 + Math.random() * 40;
+      const life = 0.32 + Math.random() * 0.24;
+      this.particles.push({
+        wx,
+        wy: wy - 2,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.5 - 20 - Math.random() * 18,
+        gravity: 40,
+        size: 1.6 + Math.random() * 1.6,
+        color: sparkCols[i % sparkCols.length],
         life,
         maxLife: life,
       });

@@ -131,6 +131,7 @@ function startNewRun(classId, name, difficulty, balanceMode) {
   ui.hideTitleTooltip();
   ui.setTitleLaunching(false);
   ui.resetStatTracking();
+  ui.clearLogToasts();
   canvas.style.cursor = '';
   game.startNewGame(classId, name, difficulty, balanceMode);
   renderer.snapCameraToPlayer(game);
@@ -167,6 +168,7 @@ const ui = new UIController(game, renderer, {
       ui.hideTitleTooltip();
       ui.setTitleLaunching(false);
       ui.resetStatTracking();
+      ui.clearLogToasts();
       canvas.style.cursor = '';
       renderer.snapCameraToPlayer(game);
       flushEventsAndSync();

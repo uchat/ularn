@@ -2081,7 +2081,12 @@ export class UlarnGame {
       return;
     }
     this.addLog(`${msg} (${MONSTERS[m].name})`, 'magic');
-    this.hitMon(tx, ty, dmg);
+    this.applySpellHit(tx, ty, dmg, {
+      fromX: this.px,
+      fromY: this.py,
+      color,
+      emitKillSfx: true,
+    });
   }
 
   fireMissile(spIdx, dmg, prefix, dir, color) {
@@ -2098,6 +2103,7 @@ export class UlarnGame {
 
     let power = dmg;
     let steps = 0;
+    let anyKilled = false;
     while (power > 0 && steps++ < 40) {
       x += dx;
       y += dy;
@@ -2117,7 +2123,13 @@ export class UlarnGame {
           continue;
         }
         this.addLog(`${prefix} the ${MONSTERS[m].name}!`, 'magic');
-        const absorbed = this.hitMon(x, y, power);
+        const { absorbed, killed } = this.applySpellHit(x, y, power, {
+          fromX: this.px,
+          fromY: this.py,
+          color: color || SPELLS[spIdx]?.color || '#fde047',
+          emitKillSfx: false,
+        });
+        if (killed) anyKilled = true;
         power -= absorbed;
         x -= dx; y -= dy;
       } else {
@@ -2147,25 +2159,30 @@ export class UlarnGame {
       power -= 3 + (this.difficulty >> 1);
     }
     this.emit('projectile', { path, color });
+    if (anyKilled) this.emit('sfx', { name: 'kill' });
   }
 
   omniSpell(spIdx, dmg, verb, color) {
     const lv = this.currentLevel;
     this.emit('aoe', { x: this.px, y: this.py, color });
+    let anyKilled = false;
     for (let x = Math.max(0, this.px - 1); x <= Math.min(MAXX - 1, this.px + 1); x++) {
       for (let y = Math.max(0, this.py - 1); y <= Math.min(MAXY - 1, this.py + 1); y++) {
         const m = lv.mon[x][y];
         if (m) {
           this.addLog(`The ${MONSTERS[m].name} ${verb}`, 'magic');
-          this.hitMon(x, y, dmg);
+          const { killed } = this.applySpellHit(x, y, dmg, { color, emitKillSfx: false });
+          if (killed) anyKilled = true;
         }
       }
     }
+    if (anyKilled) this.emit('sfx', { name: 'kill' });
   }
 
   vaporizeRock() {
     const lv = this.currentLevel;
     this.emit('aoe', { x: this.px, y: this.py, color: '#94a3b8' });
+    let anyKilled = false;
     for (let x = Math.max(1, this.px - 1); x <= Math.min(MAXX - 2, this.px + 1); x++) {
       for (let y = Math.max(1, this.py - 1); y <= Math.min(MAXY - 2, this.py + 1); y++) {
         const it = lv.item[x][y];
@@ -2185,10 +2202,12 @@ export class UlarnGame {
           for (let k = 0; k < 4; k++) this.createMonsterNear(MON_ID.DEMONPRINCE);
         }
         if (lv.mon[x][y] === MON_ID.XORN || lv.mon[x][y] === MON_ID.TROLL) {
-          this.hitMon(x, y, 200);
+          const { killed } = this.applySpellHit(x, y, 200, { color: '#94a3b8', emitKillSfx: false });
+          if (killed) anyKilled = true;
         }
       }
     }
+    if (anyKilled) this.emit('sfx', { name: 'kill' });
   }
 
   polymorphDir(dir) {
@@ -2205,7 +2224,22 @@ export class UlarnGame {
     const nm = rnd(63);
     lv.mon[tx][ty] = nm;
     lv.hitp[tx][ty] = MONSTERS[nm].hp;
-    this.addLog(`The monster transforms into a ${MONSTERS[nm].name}!`, 'magic');
+    const isInvisibleDemon = nm >= MON_ID.DEMONLORD && !this.passives.eyeOfLarn && !this.wizard;
+    const isInvisibleStalker = nm === MON_ID.INVISIBLESTALKER && this.timers.seeInvis <= 0 && !this.wizard;
+    const invisible = isInvisibleDemon || isInvisibleStalker;
+    const monName = MONSTERS[nm].name;
+    const label = isInvisibleDemon
+      ? `an invisible ${monName}`
+      : `${/^[aeiou]/i.test(monName) ? 'an' : 'a'} ${monName}`;
+    this.addLog(`The monster transforms into ${label}!`, 'magic');
+    this.emit('polymorph', {
+      fromX: this.px,
+      fromY: this.py,
+      x: tx,
+      y: ty,
+      monId: nm,
+      invisible,
+    });
   }
 
   teleportMonsterDir(dir) {
@@ -2263,18 +2297,33 @@ export class UlarnGame {
 
   annihilateNearby() {
     const lv = this.currentLevel;
+    this.emit('aoe', { x: this.px, y: this.py, color: '#e879f9' });
     let xpGain = 0;
+    let anyKilled = false;
     for (let x = Math.max(0, this.px - 1); x <= Math.min(MAXX - 1, this.px + 1); x++) {
       for (let y = Math.max(0, this.py - 1); y <= Math.min(MAXY - 1, this.py + 1); y++) {
         const m = lv.mon[x][y];
         if (!m) continue;
+        const mon = MONSTERS[m];
         if (m < MON_ID.DEMONLORD) {
-          xpGain += MONSTERS[m].exp;
+          const before = lv.hitp[x][y];
+          xpGain += mon.exp;
           lv.mon[x][y] = 0;
           lv.hitp[x][y] = 0;
+          anyKilled = true;
+          this.emit('monsterHit', { x, y, dmg: before, killed: true, color: '#e879f9', monName: mon.name });
+          if (before > 0) {
+            this.emit('floatingText', { x, y, text: `-${before}`, color: '#fb923c' });
+          }
         } else {
-          this.addLog(`The ${MONSTERS[m].name} barely escapes annihilation!`, 'danger');
+          this.addLog(`The ${mon.name} barely escapes annihilation!`, 'danger');
+          const before = lv.hitp[x][y];
           lv.hitp[x][y] = (lv.hitp[x][y] >> 1) + 1;
+          const dealt = Math.max(0, before - lv.hitp[x][y]);
+          this.emit('monsterHit', { x, y, dmg: dealt, killed: false, color: '#e879f9', monName: mon.name });
+          if (dealt > 0) {
+            this.emit('floatingText', { x, y, text: `-${dealt}`, color: '#f87171' });
+          }
         }
       }
     }
@@ -2282,6 +2331,7 @@ export class UlarnGame {
       this.addLog('You hear agonizing screams as nearby foes are annihilated!', 'magic');
       this.raiseXp(xpGain);
     }
+    if (anyKilled) this.emit('sfx', { name: 'kill' });
   }
 
   teleportPlayer(allowRockDeath) {
@@ -2395,6 +2445,32 @@ export class UlarnGame {
     if (lv.mon[x][y] === MON_ID.LEMMING && rnd(100) <= lemmingSplitChance) {
       this.createMonsterNear(MON_ID.LEMMING);
     }
+  }
+
+  /** Apply spell damage to a monster and emit hit/kill spark, floating damage, and optional kill SFX events. */
+  applySpellHit(x, y, dmg, { fromX, fromY, color = '#fde047', emitKillSfx = true } = {}) {
+    const lv = this.currentLevel;
+    const m = lv.mon[x]?.[y];
+    if (!m) return { absorbed: 0, killed: false, dealt: 0 };
+    const mon = MONSTERS[m];
+    const before = Math.min(lv.hitp[x][y], mon.hp);
+    const absorbed = this.hitMon(x, y, dmg);
+    const killed = lv.mon[x][y] === 0;
+    const dealt = killed ? before : Math.max(0, before - lv.hitp[x][y]);
+    this.emit('monsterHit', {
+      ...(fromX !== undefined ? { fromX, fromY } : {}),
+      x,
+      y,
+      dmg: dealt,
+      killed,
+      color,
+      monName: mon.name,
+    });
+    if (dealt > 0) {
+      this.emit('floatingText', { x, y, text: `-${dealt}`, color: killed ? '#fb923c' : '#f87171' });
+    }
+    if (killed && emitKillSfx) this.emit('sfx', { name: 'kill' });
+    return { absorbed, killed, dealt };
   }
 
   hitMon(x, y, amt) {
@@ -2646,8 +2722,14 @@ export class UlarnGame {
         lv.item[cx][cy] = 0;
         lv.spheres = lv.spheres.filter((sp) => sp.x !== cx || sp.y !== cy);
       } else {
+        const before = lv.hitp[cx][cy];
         lv.mon[cx][cy] = 0;
         lv.hitp[cx][cy] = 0;
+        this.emit('monsterHit', { x: cx, y: cy, dmg: before, killed: true, color: '#c084fc', monName: MONSTERS[m].name });
+        if (before > 0) {
+          this.emit('floatingText', { x: cx, y: cy, text: `-${before}`, color: '#fb923c' });
+        }
+        this.emit('sfx', { name: 'kill' });
         return;
       }
     }
@@ -2692,6 +2774,7 @@ export class UlarnGame {
     const lv = this.currentLevel;
     if (!lv.spheres.length) return;
     const next = [];
+    let anyKilled = false;
     for (const sp of lv.spheres) {
       lv.item[sp.x][sp.y] = 0;
       if (--sp.life <= 0) continue;
@@ -2707,14 +2790,21 @@ export class UlarnGame {
       if (lv.mon[nx][ny]) {
         const m = lv.mon[nx][ny];
         if (m < MON_ID.DEMONLORD || this.hasItem(OBJ.OSPHTALISMAN)) {
+          const before = lv.hitp[nx][ny];
           lv.mon[nx][ny] = 0;
           lv.hitp[nx][ny] = 0;
+          anyKilled = true;
+          this.emit('monsterHit', { x: nx, y: ny, dmg: before, killed: true, color: '#c084fc', monName: MONSTERS[m].name });
+          if (before > 0) {
+            this.emit('floatingText', { x: nx, y: ny, text: `-${before}`, color: '#fb923c' });
+          }
         }
       }
       sp.x = nx; sp.y = ny;
       lv.item[nx][ny] = OBJ.OANNIHILATION;
       next.push(sp);
     }
+    if (anyKilled) this.emit('sfx', { name: 'kill' });
     lv.spheres = next;
   }
 
