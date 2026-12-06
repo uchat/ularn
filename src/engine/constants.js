@@ -149,7 +149,7 @@ export const OBJECT_NAMES = {
   5: 'a staircase leading upwards',
   6: 'an express elevator going up',
   7: 'a bubbling fountain',
-  8: 'a great marble statue',
+  8: 'a Himmel statue',
   9: 'a teleport trap',
   10: 'the College of Ularn',
   11: 'a mirror',

@@ -2149,7 +2149,7 @@ export class UlarnGame {
         } else if (it === OBJ.OSTATUE && power > 44) {
           lv.item[x][y] = OBJ.OBOOK;
           lv.iarg[x][y] = this.level;
-          this.addLog('The marble statue crumbles, revealing a spellbook!', 'loot');
+          this.addLog('The Himmel statue crumbles, revealing a spellbook!', 'loot');
           break;
         } else if (it === OBJ.OMIRROR) {
           dx = -dx; dy = -dy;

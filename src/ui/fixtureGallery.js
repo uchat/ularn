@@ -1,5 +1,11 @@
 import { OBJ } from '../engine/constants.js';
 import { drawFloorTile, drawPropOrBuilding } from '../render/tiles/drawTile.js';
+import {
+  drawDirtPad,
+  drawTombstone,
+  drawVictoryMonument,
+  drawGraveyardSignpost,
+} from '../render/tiles/titleProps.js';
 
 const FIXTURE_ENTRIES = [
   { name: 'Closed Door (X)', obj: OBJ.OCLOSEDDOOR, code: 'OBJ.OCLOSEDDOOR · x', opts: { doorAxis: 'x' } },
@@ -15,13 +21,17 @@ const FIXTURE_ENTRIES = [
   { name: 'Dead Fountain', obj: OBJ.ODEADFOUNTAIN, code: 'OBJ.ODEADFOUNTAIN' },
   { name: 'Jeweled Throne', obj: OBJ.OTHRONE, code: 'OBJ.OTHRONE' },
   { name: 'Dead Throne', obj: OBJ.ODEADTHRONE, code: 'OBJ.ODEADTHRONE' },
-  { name: 'Marble Statue', obj: OBJ.OSTATUE, code: 'OBJ.OSTATUE' },
+  { name: 'Himmel Statue', obj: OBJ.OSTATUE, code: 'OBJ.OSTATUE' },
   { name: 'Mirror', obj: OBJ.OMIRROR, code: 'OBJ.OMIRROR' },
   { name: 'Treasure Chest', obj: OBJ.OCHEST, code: 'OBJ.OCHEST' },
   { name: 'Pit / Trapdoor', obj: OBJ.OPIT, code: 'OBJ.OPIT' },
   { name: 'Arrow / Dart Trap', obj: OBJ.OTRAPARROW, code: 'OBJ.OTRAPARROW' },
   { name: 'Teleporter', obj: OBJ.OTELEPORTER, code: 'OBJ.OTELEPORTER' },
   { name: 'Sphere of Annihilation', obj: OBJ.OANNIHILATION, code: 'OBJ.OANNIHILATION' },
+  { name: 'Dirt Pad', code: 'titleProps.drawDirtPad', theme: 'town', draw: (ctx) => drawDirtPad(ctx, 0, 0, false) },
+  { name: 'Tombstone', code: 'titleProps.drawTombstone', theme: 'town', draw: (ctx) => drawTombstone(ctx, 0, 0, null, false, 0) },
+  { name: 'Victory Monument', code: 'titleProps.drawVictoryMonument', theme: 'town', draw: (ctx, time) => drawVictoryMonument(ctx, 0, 0, null, false, 0, time) },
+  { name: 'Graveyard Signpost', code: 'titleProps.drawGraveyardSignpost', theme: 'town', draw: (ctx) => drawGraveyardSignpost(ctx, 0, 0, false) },
 ];
 
 const CANVAS_W = 156;
@@ -54,7 +64,7 @@ function ensureGalleryDialog() {
   title.textContent = 'Fixture Designs Gallery';
   const subtitle = document.createElement('p');
   subtitle.className = 'gallery-subtitle';
-  subtitle.textContent = `${FIXTURE_ENTRIES.length} Dungeon Fixtures, Doors & Traps`;
+  subtitle.textContent = `${FIXTURE_ENTRIES.length} Dungeon Fixtures, Doors, Traps & Title Props`;
   titleWrap.append(title, subtitle);
 
   const controls = document.createElement('div');
@@ -160,8 +170,13 @@ function startRenderLoop(dialog, cards) {
       ctx.translate(CANVAS_W / 2, CANVAS_H * 0.74);
       ctx.scale(currentZoom, currentZoom);
 
-      drawFloorTile(ctx, 0, 0, 5, 5, 'dungeon', 0, time);
-      drawPropOrBuilding(ctx, 0, 0, entry.obj, 0, time, 'dungeon', entry.opts || {});
+      const theme = entry.theme || 'dungeon';
+      drawFloorTile(ctx, 0, 0, 5, 5, theme, 0, time);
+      if (entry.draw) {
+        entry.draw(ctx, time);
+      } else {
+        drawPropOrBuilding(ctx, 0, 0, entry.obj, 0, time, theme, entry.opts || {});
+      }
 
       ctx.restore();
     }

@@ -629,64 +629,190 @@ export function drawThrone(ctx, cx, cy, obj) {
 
 export function drawStatue(ctx, cx, cy) {
   ctx.save();
+  const stroke = '#334155';
 
-  // Soft ground shadow
+  // 1. Soft ground shadow & 2-tier stepped marble pedestal
   ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 2, 15, 7.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + 2, 16, 8, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Muted marble pedestal with faint vein
-  drawIsoBox(ctx, cx, cy, 13, 6.5, 8, '#a6aeb8', '#7e8794', '#58606d', '#334155');
-  ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+  drawIsoBox(ctx, cx, cy, 14.5, 7.25, 3, '#a6aeb8', '#7e8794', '#58606d', stroke);
+  drawIsoBox(ctx, cx, cy - 3, 10.5, 5.25, 7.5, '#b8c1cc', '#8893a2', '#5e6877', stroke);
+
+  // Subtle carved front plaque line on the plinth
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
   ctx.lineWidth = 0.75;
   ctx.beginPath();
-  ctx.moveTo(cx - 10, cy - 5);
-  ctx.lineTo(cx - 3, cy + 2);
+  ctx.moveTo(cx - 7.5, cy - 4.2);
+  ctx.lineTo(cx - 2.2, cy - 1.6);
   ctx.stroke();
 
-  // Tapered robed figure with muted directional marble shading
-  const marbleGrad = ctx.createLinearGradient(cx - 7, cy - 34, cx + 7, cy - 10);
-  marbleGrad.addColorStop(0, '#bfc6ce');
-  marbleGrad.addColorStop(0.55, '#94a3b8');
-  marbleGrad.addColorStop(1, '#64748b');
-
-  ctx.fillStyle = marbleGrad;
-  ctx.strokeStyle = '#334155';
+  // 2. Flowing Hero's Cape sweeping out to the left behind the figure
+  ctx.fillStyle = '#64748b';
+  ctx.strokeStyle = stroke;
   ctx.lineWidth = 0.85;
   ctx.beginPath();
-  ctx.moveTo(cx - 6.5, cy - 9);
-  ctx.lineTo(cx - 5, cy - 25);
-  ctx.quadraticCurveTo(cx, cy - 27.5, cx + 5, cy - 25);
-  ctx.lineTo(cx + 6.5, cy - 9);
-  ctx.quadraticCurveTo(cx, cy - 7.5, cx - 6.5, cy - 9);
+  ctx.moveTo(cx - 3.5, cy - 28);
+  ctx.quadraticCurveTo(cx - 10.5, cy - 22, cx - 12.5, cy - 12.5);
+  ctx.quadraticCurveTo(cx - 7.5, cy - 11, cx - 2, cy - 12);
+  ctx.lineTo(cx - 1.5, cy - 26);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Soft diagonal robe fold & faint marble vein
-  ctx.strokeStyle = 'rgba(51, 65, 85, 0.4)';
-  ctx.lineWidth = 0.8;
+  // Subtle lit outer cape fold
+  ctx.strokeStyle = '#8b96a5';
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
-  ctx.moveTo(cx - 3.5, cy - 22);
-  ctx.lineTo(cx + 3.5, cy - 12);
+  ctx.moveTo(cx - 4.8, cy - 25.5);
+  ctx.quadraticCurveTo(cx - 9.2, cy - 20, cx - 10.6, cy - 13.5);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
-  ctx.lineWidth = 0.7;
+  // 3. Standing heroic legs & boots resting on plinth top (y = cy - 10.5)
+  drawPolygon(
+    ctx,
+    [[cx - 3.6, cy - 18], [cx - 0.8, cy - 18], [cx - 1.4, cy - 10.5], [cx - 4.2, cy - 10.5]],
+    '#94a3b8',
+    stroke,
+    0.8,
+  );
+  drawPolygon(
+    ctx,
+    [[cx + 0.6, cy - 18], [cx + 3.4, cy - 18], [cx + 4.1, cy - 10.5], [cx + 1.3, cy - 10.5]],
+    '#7e8a9a',
+    stroke,
+    0.8,
+  );
+
+  // 4. Left arm bent cleanly to hip
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2.9;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
-  ctx.moveTo(cx + 2, cy - 23);
-  ctx.lineTo(cx - 2.5, cy - 11);
+  ctx.moveTo(cx - 3.6, cy - 27.5);
+  ctx.lineTo(cx - 6.8, cy - 23.2);
+  ctx.lineTo(cx - 4.0, cy - 19.6);
   ctx.stroke();
 
-  // Shaded marble head
-  ctx.fillStyle = marbleGrad;
-  ctx.strokeStyle = '#334155';
+  ctx.strokeStyle = '#a6aeb8';
+  ctx.lineWidth = 1.65;
+  ctx.stroke();
+
+  // 5. Hero's Tunic / Torso & coat-tail flare
+  drawPolygon(
+    ctx,
+    [
+      [cx - 4.2, cy - 28.5],
+      [cx + 4.2, cy - 28.5],
+      [cx + 3.2, cy - 21],
+      [cx + 4.4, cy - 16.5],
+      [cx - 4.4, cy - 16.5],
+      [cx - 3.2, cy - 21],
+    ],
+    '#b8c1cc',
+    stroke,
+    0.85,
+  );
+
+  // Waist belt & diagonal chest strap
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(cx - 3.2, cy - 20.8);
+  ctx.lineTo(cx + 3.2, cy - 20.8);
+  ctx.moveTo(cx - 3.3, cy - 27.5);
+  ctx.lineTo(cx + 2.8, cy - 21.2);
+  ctx.stroke();
+
+  // Rounded cape collar / shoulder mantle
+  drawPolygon(
+    ctx,
+    [[cx - 5.2, cy - 28.5], [cx, cy - 29.8], [cx + 5.2, cy - 28.5], [cx + 3.6, cy - 26], [cx - 3.6, cy - 26]],
+    '#cbd5e1',
+    stroke,
+    0.8,
+  );
+
+  // 6. Right arm raising the Hero's Sword aloft
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2.9;
+  ctx.beginPath();
+  ctx.moveTo(cx + 3.8, cy - 27.5);
+  ctx.lineTo(cx + 7.2, cy - 29.5);
+  ctx.lineTo(cx + 8.5, cy - 33);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#b8c1cc';
+  ctx.lineWidth = 1.65;
+  ctx.stroke();
+
+  // Hero's Sword: hilt, winged crossguard & tapered marble broadsword blade
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(cx + 7.9, cy - 31.3);
+  ctx.lineTo(cx + 9.0, cy - 34.4);
+  ctx.stroke();
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+
+  // Winged crossguard perpendicular to shaft
+  drawPolygon(
+    ctx,
+    [[cx + 6.4, cy - 34.6], [cx + 9.0, cy - 33.8], [cx + 11.7, cy - 33.7], [cx + 9.2, cy - 34.9]],
+    '#cbd5e1',
+    stroke,
+    0.75,
+  );
+
+  // Straight tapered blade extending up-right to (cx + 12.5, cy - 45.5)
+  drawPolygon(
+    ctx,
+    [[cx + 8.0, cy - 34.6], [cx + 9.0, cy - 34.3], [cx + 12.5, cy - 45.5]],
+    '#cbd5e1',
+    stroke,
+    0.75,
+  );
+  drawPolygon(
+    ctx,
+    [[cx + 9.0, cy - 34.3], [cx + 10.0, cy - 34.0], [cx + 12.5, cy - 45.5]],
+    '#94a3b8',
+    stroke,
+    0.75,
+  );
+
+  // 7. Sculpted marble head & Himmel's swept hair
+  ctx.fillStyle = '#b8c1cc';
+  ctx.strokeStyle = stroke;
   ctx.lineWidth = 0.85;
   ctx.beginPath();
-  ctx.arc(cx, cy - 31, 5.2, 0, Math.PI * 2);
+  ctx.arc(cx, cy - 33.5, 4.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+
+  // Swept hero hair cap with parted bangs & crown tuft
+  drawPolygon(
+    ctx,
+    [
+      [cx - 4.4, cy - 32.8],
+      [cx - 4.7, cy - 35.6],
+      [cx - 2.6, cy - 38.0],
+      [cx - 0.5, cy - 38.5],
+      [cx + 2.4, cy - 38.0],
+      [cx + 4.7, cy - 35.6],
+      [cx + 4.3, cy - 32.8],
+      [cx + 2.8, cy - 34.8],
+      [cx + 0.8, cy - 33.6],
+      [cx - 0.3, cy - 35.0],
+      [cx - 2.2, cy - 33.6],
+    ],
+    '#94a3b8',
+    stroke,
+    0.8,
+  );
 
   ctx.restore();
 }

@@ -531,9 +531,10 @@ export class TitleScene {
       if (!entry) continue;
       const iso = gridToIso(p.gx, p.gy);
       const sp = this.worldToScreen(iso.x, iso.y, w, h);
-      const cyOff = 8 * z;
+      const cyOff = entry.won ? 16 * z : 8 * z;
+      const ry = entry.won ? Math.max(24, 24 * z) : plotRy;
       const dx = (sx - sp.x) / plotRx;
-      const dy = (sy - (sp.y - cyOff)) / plotRy;
+      const dy = (sy - (sp.y - cyOff)) / ry;
       if (dx * dx + dy * dy <= 1) {
         return { type: 'graveyard', isSignpost: false, plotIndex: idx, entry };
       }
@@ -699,7 +700,7 @@ export class TitleScene {
         depth: p.gx + p.gy,
         order: 1,
         draw: () => {
-          if (entry.won) drawVictoryMonument(ctx, iso.x, iso.y, entry, hovered, i);
+          if (entry.won) drawVictoryMonument(ctx, iso.x, iso.y, entry, hovered, i, this.time);
           else drawTombstone(ctx, iso.x, iso.y, entry, hovered, i);
         },
       });

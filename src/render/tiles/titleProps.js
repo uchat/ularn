@@ -299,50 +299,98 @@ export function drawTombstone(ctx, cx, cy, scoreEntry, hovered = false, index = 
   ctx.restore();
 }
 
+const VICTORY_SPARKLES = [
+  { ox: -11, oy: -4, height: 38, speed: 0.72, phase: 0.08, color: '#fef08a' },
+  { ox: -6, oy: -8, height: 40, speed: 0.62, phase: 0.36, color: '#ffffff' },
+  { ox: -1, oy: -12, height: 38, speed: 0.85, phase: 0.64, color: '#fde047' },
+  { ox: 4, oy: -9, height: 39, speed: 0.68, phase: 0.21, color: '#fef9c3' },
+  { ox: 8, oy: -5, height: 36, speed: 0.78, phase: 0.82, color: '#fbbf24' },
+  { ox: 12, oy: -2, height: 34, speed: 0.58, phase: 0.49, color: '#fef08a' },
+];
+
 /**
  * Gold-trimmed victory monument & wildflower cluster on a dirt pad (for winning runs).
  */
-export function drawVictoryMonument(ctx, cx, cy, scoreEntry, hovered = false, index = 0) {
+export function drawVictoryMonument(ctx, cx, cy, scoreEntry, hovered = false, index = 0, time = 0) {
   drawDirtPad(ctx, cx, cy, hovered);
 
   ctx.save();
   // Soft ground shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 1, 13, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + 1, 17.5, 8.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Stepped stone plinth
-  drawIsoBox(ctx, cx, cy - 1, 12, 6, 4, '#cbd5e1', '#94a3b8', '#64748b', hovered ? '#facc15' : '#334155');
-
-  // Upright marble monument / obelisk
   const strokeCol = hovered ? '#facc15' : '#334155';
+  const strokeW = hovered ? 1.3 : 0.9;
+
+  // Grand 2-tier stepped stone pedestal
+  drawIsoBox(ctx, cx, cy, 16, 8, 4.5, '#cbd5e1', '#94a3b8', '#64748b', strokeCol);
+  drawIsoBox(ctx, cx, cy - 4.5, 11.5, 5.75, 4.5, '#e2e8f0', '#cbd5e1', '#94a3b8', strokeCol);
+  drawIsoDiamond(ctx, cx, cy - 9, 10.2, 5.1, null, hovered ? '#fef08a' : '#eab308', 1.1);
+
+  // Taller tapered marble obelisk shaft (y = cy - 9 .. cy - 35)
   drawPolygon(
     ctx,
-    [[cx - 5, cy - 5], [cx + 2, cy - 5], [cx + 1, cy - 22], [cx - 2, cy - 26], [cx - 5, cy - 22]],
-    '#e2e8f0',
+    [[cx - 6.5, cy - 9], [cx + 0.5, cy - 7.5], [cx + 0.5, cy - 34], [cx - 4.5, cy - 35]],
+    hovered ? '#ffffff' : '#f1f5f9',
     strokeCol,
-    hovered ? 1.3 : 0.9,
+    strokeW,
   );
   drawPolygon(
     ctx,
-    [[cx + 2, cy - 5], [cx + 6, cy - 7], [cx + 5, cy - 23], [cx - 2, cy - 26], [cx + 1, cy - 22]],
+    [[cx + 0.5, cy - 7.5], [cx + 6.5, cy - 10], [cx + 4.5, cy - 35.5], [cx + 0.5, cy - 34]],
     '#94a3b8',
     strokeCol,
-    hovered ? 1.3 : 0.9,
+    strokeW,
   );
 
-  // Golden plaque & crest emblem
-  ctx.fillStyle = '#facc15';
-  ctx.strokeStyle = '#ca8a04';
-  ctx.lineWidth = 0.8;
-  ctx.fillRect(cx - 3.6, cy - 17, 4.4, 5.5);
-  ctx.strokeRect(cx - 3.6, cy - 17, 4.4, 5.5);
+  // Gleaming golden pyramidion cap peaking at (cx, cy - 42)
+  const capStroke = hovered ? '#fef08a' : '#854d0e';
+  drawPolygon(
+    ctx,
+    [[cx - 4.5, cy - 35], [cx + 0.5, cy - 34], [cx, cy - 42]],
+    '#facc15',
+    capStroke,
+    strokeW,
+  );
+  drawPolygon(
+    ctx,
+    [[cx + 0.5, cy - 34], [cx + 4.5, cy - 35.5], [cx, cy - 42]],
+    '#ca8a04',
+    capStroke,
+    strokeW,
+  );
 
-  // Wildflower cluster beside the plinth
+  // Gilded lower collar trim line across the shaft
+  ctx.strokeStyle = hovered ? '#fef08a' : '#eab308';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 5.9, cy - 13);
+  ctx.lineTo(cx + 0.5, cy - 11.8);
+  ctx.lineTo(cx + 5.9, cy - 13.8);
+  ctx.stroke();
+
+  // Golden victory plaque & center crest diamond on the lit front face
+  drawPolygon(
+    ctx,
+    [[cx - 4.2, cy - 18], [cx - 0.6, cy - 17.2], [cx - 0.6, cy - 26.5], [cx - 4.2, cy - 27.3]],
+    '#facc15',
+    '#a16207',
+    0.85,
+  );
+  drawPolygon(
+    ctx,
+    [[cx - 2.4, cy - 24.4], [cx - 1.3, cy - 22.3], [cx - 2.4, cy - 20.1], [cx - 3.5, cy - 22.2]],
+    '#fef9c3',
+    null,
+    0,
+  );
+
+  // Wildflower cluster beside the wider plinth edges
   const flowerOffsets = index % 2 === 0
-    ? [[-11, 2, '#f472b6'], [-7, 4, '#facc15'], [10, 2, '#38bdf8']]
-    : [[-10, 3, '#facc15'], [9, 3, '#f472b6'], [12, 1, '#4ade80']];
+    ? [[-15, 2, '#f472b6'], [-11, 5, '#facc15'], [14, 2, '#38bdf8'], [11, 5, '#4ade80']]
+    : [[-14, 3, '#facc15'], [-10, 5, '#38bdf8'], [13, 4, '#f472b6'], [15, 1, '#4ade80']];
   for (const [fx, fy, petal] of flowerOffsets) {
     ctx.strokeStyle = '#4ade80';
     ctx.lineWidth = 1.2;
@@ -355,6 +403,37 @@ export function drawVictoryMonument(ctx, cx, cy, scoreEntry, hovered = false, in
     ctx.beginPath();
     ctx.arc(cx + fx, cy + fy - 5, 2.0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Rising celebratory golden glitter / sparkles (matching teleporter FX)
+  const t = time || 0;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < VICTORY_SPARKLES.length; i++) {
+    const s = VICTORY_SPARKLES[i];
+    const p = ((t * s.speed + s.phase + index * 0.27) % 1 + 1) % 1;
+    const x = cx + s.ox;
+    const y = cy + s.oy - p * s.height;
+    const fade = p < 0.15 ? p / 0.15 : (1 - p) / 0.85;
+    const twinkle = 0.7 + 0.3 * Math.sin(t * 16 + i * 2.3 + index);
+    const alpha = Math.max(0, Math.min(1, fade * twinkle));
+    const arm = (2.8 - p * 0.7) * (0.85 + 0.15 * twinkle);
+
+    ctx.strokeStyle = s.color;
+    ctx.globalAlpha = alpha * 0.45;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 4);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x - arm, y);
+    ctx.lineTo(x + arm, y);
+    ctx.moveTo(x, y - arm);
+    ctx.lineTo(x, y + arm);
+    ctx.stroke();
   }
 
   ctx.restore();
