@@ -1552,3 +1552,146 @@ test('UlarnGame.getSaveSummary returns null without save and summarizes saved ch
     globalThis.localStorage = prevStorage;
   }
 });
+
+test('failed spell casts emit spellFizzle and fizzle sfx without floatingText, and sequence in Beat 1', () => {
+  // 1a. Cast-time timeStop failure
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'TimeStopTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.spells = 5;
+    g.timers.timeStop = 3;
+    g.consumeEvents();
+
+    g.executeSpell(1, 2); // Magic Missile East
+    const events = g.consumeEvents();
+    const ev = events.find((e) => e.type === 'spellFizzle');
+    assert.ok(ev, 'Expected spellFizzle on timeStop');
+    assert.equal(ev.x, g.px);
+    assert.equal(ev.y, g.py);
+    assert.equal(ev.dx, 1);
+    assert.equal(ev.dy, 0);
+    assert.equal(ev.reason, 'timeStop');
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'spell'));
+    assert.ok(!events.some((e) => e.type === 'floatingText'));
+  }
+
+  // 1b. Cast-time inexperienced failure (loop to skip 1-in-23 random fizzle)
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'InexpTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.level = 1;
+    g.stats.int = 99;
+    let sawInexp = false;
+    for (let attempt = 0; attempt < 20 && !sawInexp; attempt++) {
+      g.stats.spells = 5;
+      g.consumeEvents();
+      g.executeSpell(14, 2); // Fireball East (requires level >= 4)
+      const events = g.consumeEvents();
+      const ev = events.find((e) => e.type === 'spellFizzle');
+      assert.ok(ev, 'Expected spellFizzle when inexperienced');
+      assert.equal(ev.x, g.px);
+      assert.equal(ev.y, g.py);
+      assert.equal(ev.dx, 1);
+      assert.equal(ev.dy, 0);
+      assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+      assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'spell'));
+      assert.ok(!events.some((e) => e.type === 'floatingText'));
+      if (ev.reason === 'inexperienced') sawInexp = true;
+    }
+    assert.ok(sawInexp, 'Expected inexperienced spellFizzle within 20 attempts');
+  }
+
+  // 1c. Cast-time low-INT fizzle
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'LowIntTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.int = 0; // rnd(18) > 0 always fizzles unless rnd(23) === 7 (also fizzles)
+    g.stats.spells = 5;
+    g.consumeEvents();
+
+    g.executeSpell(0, 0); // Protection (self)
+    const events = g.consumeEvents();
+    const ev = events.find((e) => e.type === 'spellFizzle');
+    assert.ok(ev, 'Expected spellFizzle on low-INT cast');
+    assert.equal(ev.x, g.px);
+    assert.equal(ev.y, g.py);
+    assert.equal(ev.dx, 0);
+    assert.equal(ev.dy, 0);
+    assert.equal(ev.reason, 'fizzle');
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'spell'));
+    assert.ok(!events.some((e) => e.type === 'floatingText'));
+  }
+
+  // 2a. Post-cast directSpell empty-tile failure via executeSpell replaces spell sfx
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'NoTargetTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.stats.level = 10;
+    g.stats.int = 99;
+    const tx = g.px + 1;
+    const ty = g.py;
+    g.currentLevel.mon[tx][ty] = 0;
+    g.currentLevel.item[tx][ty] = 0;
+
+    let sawNoTarget = false;
+    for (let attempt = 0; attempt < 20 && !sawNoTarget; attempt++) {
+      g.stats.spells = 5;
+      g.consumeEvents();
+      g.executeSpell(3, 2); // Sleep East
+      const events = g.consumeEvents();
+      const ev = events.find((e) => e.type === 'spellFizzle');
+      assert.ok(ev, 'Expected spellFizzle on empty directSpell target');
+      assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+      assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'spell'));
+      assert.ok(!events.some((e) => e.type === 'floatingText'));
+      if (ev.reason === 'noTarget') {
+        sawNoTarget = true;
+        assert.equal(ev.x, tx);
+        assert.equal(ev.y, ty);
+      }
+    }
+    assert.ok(sawNoTarget, 'Expected noTarget spellFizzle within 20 attempts');
+  }
+
+  // 2b. Post-cast fireMissile while confused emits spellFizzle at hero
+  {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'ConfusedMissile', 0);
+    g.enterLevel(1, 20, 8, true);
+    g.timers.confuse = 5;
+    g.consumeEvents();
+    g.emit('sfx', { name: 'spell' });
+    g.fireMissile(1, 12, 'Your magic missile strikes', 2, '#60a5fa');
+    const events = g.consumeEvents();
+    const ev = events.find((e) => e.type === 'spellFizzle');
+    assert.ok(ev, 'Expected spellFizzle when firing missile while confused');
+    assert.equal(ev.x, g.px);
+    assert.equal(ev.y, g.py);
+    assert.equal(ev.reason, 'confused');
+    assert.ok(events.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+    assert.ok(!events.some((e) => e.type === 'sfx' && e.name === 'spell'));
+    assert.ok(!events.some((e) => e.type === 'floatingText'));
+  }
+
+  // 3. splitTurnEvents puts spellFizzle + fizzle sfx in Beat 1 before monsterAttack in Beat 2
+  {
+    const beats = splitTurnEvents([
+      { type: 'spellFizzle', x: 20, y: 8, dx: 1, dy: 0, fromX: 20, fromY: 8, color: '#60a5fa', reason: 'fizzle' },
+      { type: 'sfx', name: 'fizzle' },
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5, monName: 'kobold' },
+      { type: 'sfx', name: 'hurt' },
+    ]);
+    assert.equal(beats.length, 2);
+    assert.equal(beats[0].delay, 0);
+    assert.equal(beats[0].events[0].type, 'spellFizzle');
+    assert.equal(beats[0].events[1].name, 'fizzle');
+    assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.equal(beats[1].events[0].type, 'monsterAttack');
+  }
+});

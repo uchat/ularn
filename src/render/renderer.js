@@ -344,6 +344,8 @@ export class IsoRenderer {
         });
       } else if (ev.type === 'projectile') {
         this.projectiles.push({ path: ev.path, color: ev.color, progress: 0 });
+      } else if (ev.type === 'spellFizzle') {
+        this.spawnSpellFizzle(ev);
       } else if (ev.type === 'aoe') {
         this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
       } else if (ev.type === 'chestExplosion') {
@@ -449,6 +451,73 @@ export class IsoRenderer {
 
     if (label) {
       this.pushFloatingText(toIso.x, toIso.y - 38, label, '#facc15', 1.25);
+    }
+  }
+
+  /** Spawn a soft smoke puff and faint arcane sparks when a spell fizzles or duds. */
+  spawnSpellFizzle(ev) {
+    const fdx = ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)
+      ? ev.x - ev.fromX
+      : (ev.dx || 0);
+    const fdy = ev.fromY !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)
+      ? ev.y - ev.fromY
+      : (ev.dy || 0);
+    if (fdx || fdy) {
+      const f = deltaToFacing(fdx, fdy);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const iso = gridToIso(ev.x, ev.y);
+    const heroCentered = ev.fromX === undefined || (ev.x === ev.fromX && ev.y === ev.fromY);
+    let wx = iso.x;
+    let wy = iso.y - (heroCentered ? 18 : 14);
+    if (heroCentered && (ev.dx || ev.dy)) {
+      const targetIso = gridToIso(ev.x + (ev.dx || 0), ev.y + (ev.dy || 0));
+      wx = iso.x + (targetIso.x - iso.x) * 0.32;
+      wy = iso.y + (targetIso.y - iso.y) * 0.32 - 16;
+    }
+
+    const smokeRgb = ['203, 213, 225', '148, 163, 184', '120, 113, 108', '100, 116, 139'];
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = Math.random() * 6;
+      const spd = 6 + Math.random() * 14;
+      const life = 0.55 + Math.random() * 0.35;
+      this.particles.push({
+        wx: wx + Math.cos(a) * dist,
+        wy: wy + Math.sin(a) * dist * 0.5,
+        vx: Math.cos(a) * spd,
+        vy: -16 - Math.random() * 14 + Math.sin(a) * spd * 0.3,
+        gravity: -8,
+        drag: 2.6,
+        size: 4.5 + Math.random() * 3.5,
+        grow: 8 + Math.random() * 5,
+        soft: true,
+        alpha: 0.72,
+        rgb: smokeRgb[i % smokeRgb.length],
+        color: '#cbd5e1',
+        life,
+        maxLife: life,
+      });
+    }
+
+    const sparkCol = ev.color || '#a855f7';
+    for (let i = 0; i < 3; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 14 + Math.random() * 20;
+      const life = 0.25 + Math.random() * 0.18;
+      this.particles.push({
+        wx,
+        wy,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.5 - 12 - Math.random() * 14,
+        gravity: 95,
+        size: 1.5 + Math.random() * 1.1,
+        color: sparkCol,
+        life,
+        maxLife: life,
+      });
     }
   }
 

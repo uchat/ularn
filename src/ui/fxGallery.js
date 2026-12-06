@@ -87,6 +87,8 @@ function formatEventTag(ev) {
       return `playerDebuff(${ev.label})`;
     case 'playerFall':
       return `playerFall(${ev.dmg > 0 ? `-${ev.dmg}` : 'safe'})`;
+    case 'spellFizzle':
+      return `spellFizzle(${ev.reason || 'fizzle'})`;
     case 'floatingText':
       return `text(${ev.text})`;
     default:
@@ -534,6 +536,25 @@ function ensureFxDialog() {
       sandboxGame.emit('sfx', { name: 'fire' });
       sandboxGame.loseHp(48, { customFx: true });
       flushSandboxEvents('Demon Backfire', eventBar);
+    }),
+    makeBtn('Spell Fizzle (Hero)', () => {
+      const off = MON_OFFSETS[offsetIdx];
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('spellFizzle', {
+        x: HERO_X, y: HERO_Y, dx: off.dx, dy: off.dy,
+        fromX: HERO_X, fromY: HERO_Y, color: '#60a5fa', reason: 'fizzle',
+      });
+      sandboxGame.emit('sfx', { name: 'fizzle' });
+      flushSandboxEvents('Spell Fizzle (Hero)', eventBar);
+    }),
+    makeBtn('Spell Dud (Target)', () => {
+      const { mx, my } = prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('spellFizzle', {
+        x: mx, y: my, dx: 0, dy: 0,
+        fromX: HERO_X, fromY: HERO_Y, color: '#a855f7', reason: 'dud',
+      });
+      sandboxGame.emit('sfx', { name: 'fizzle' });
+      flushSandboxEvents('Spell Dud (Target)', eventBar);
     }),
     makeBtn('Life Protection', () => {
       prepareStage({ monId: selectedMonId });

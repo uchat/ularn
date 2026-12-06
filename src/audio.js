@@ -117,6 +117,10 @@ class SoundEngine {
         this.tone(440, 0.16, 'sine', 0.07, 880);
         this.tone(660, 0.22, 'triangle', 0.05, 1180, 0.05);
         break;
+      case 'fizzle':
+        this.noise(0.18, 1300, 420, 0.075, 0, 1.6);
+        this.tone(290, 0.16, 'triangle', 0.055, 130, 0.01);
+        break;
       case 'teleport':
         this.tone(900, 0.22, 'sawtooth', 0.06, 200);
         break;

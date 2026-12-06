@@ -1780,23 +1780,43 @@ export class UlarnGame {
     }
   }
 
+  emitSpellFizzle(x, y, { dx = 0, dy = 0, fromX = this.px, fromY = this.py, color = '#a855f7', reason = 'fizzle', replaceSpellSfx = false } = {}) {
+    if (replaceSpellSfx) {
+      for (let i = this.events.length - 1; i >= 0; i--) {
+        if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+          this.events.splice(i, 1);
+          break;
+        }
+      }
+    }
+    this.emit('spellFizzle', { x, y, dx, dy, fromX, fromY, color, reason });
+    this.emit('sfx', { name: 'fizzle' });
+  }
+
   executeSpell(x, dir) {
     const sp = SPELLS[x];
     this.stats.spells = Math.max(0, this.stats.spells - 1);
     const s = this.stats;
+    const [dx, dy] = DIR_OFF[dir] || [0, 0];
+    const spColor = sp.color || '#a855f7';
+    const tx = Math.max(0, Math.min(MAXX - 1, this.px + dx));
+    const ty = Math.max(0, Math.min(MAXY - 1, this.py + dy));
 
     if (this.timers.timeStop > 0) {
       this.addLog("It didn't seem to work while time is stopped.", 'muted');
+      this.emitSpellFizzle(this.px, this.py, { dx, dy, color: spColor, reason: 'timeStop' });
       return;
     }
     if (rnd(23) === 7 || rnd(18) > s.int) {
       this.addLog(`Your ${sp.name} spell fizzles!`, 'warn');
+      this.emitSpellFizzle(this.px, this.py, { dx, dy, color: spColor, reason: 'fizzle' });
       this.finishTurn();
       return;
     }
     const clev = s.level;
     if (clev * 3 + 2 < x) {
       this.addLog(`Nothing happens. You seem too inexperienced for ${sp.name}.`, 'warn');
+      this.emitSpellFizzle(this.px, this.py, { dx, dy, color: spColor, reason: 'inexperienced' });
       this.finishTurn();
       return;
     }
@@ -1862,7 +1882,10 @@ export class UlarnGame {
         break;
       case 12: // pha
         if (rnd(11) + 7 <= s.wis) this.directSpell(x, rnd(20) + 20 + clev, 'The monster believes your deadly illusions!', dir);
-        else this.addLog("It didn't believe your illusions!", 'muted');
+        else {
+          this.addLog("It didn't believe your illusions!", 'muted');
+          this.emitSpellFizzle(tx, ty, { color: spColor, reason: 'dud', replaceSpellSfx: true });
+        }
         break;
       case 13: { // inv
         let bonus = 0;
@@ -1943,7 +1966,10 @@ export class UlarnGame {
       case 26: // fgr
         if (rnd(151) === 63) { this.die('stopped their own heart with Finger of Death'); return; }
         if (s.wis > rnd(10) + 10) this.directSpell(x, 2000, 'Its heart stops instantly!', dir);
-        else this.addLog("Finger of Death didn't work.", 'muted');
+        else {
+          this.addLog("Finger of Death didn't work.", 'muted');
+          this.emitSpellFizzle(tx, ty, { color: spColor, reason: 'dud', replaceSpellSfx: true });
+        }
         break;
       case 27: // sca
         this.timers.scareMonst += rnd(10) + clev;
@@ -1979,7 +2005,10 @@ export class UlarnGame {
         return;
       case 35: // sum
         if (rnd(100) > 30) this.directSpell(x, 150, 'A summoned demon tears into your foe!', dir);
-        else if (rnd(100) > 15) this.addLog('Nothing seems to happen.', 'muted');
+        else if (rnd(100) > 15) {
+          this.addLog('Nothing seems to happen.', 'muted');
+          this.emitSpellFizzle(tx, ty, { color: sp.color || '#f97316', reason: 'dud', replaceSpellSfx: true });
+        }
         else {
           const dmg = rnd(40) + 30;
           const [dx, dy] = DIR_OFF[dir] || DIR_OFF[this.facing] || [1, 0];
@@ -2024,14 +2053,18 @@ export class UlarnGame {
   }
 
   directSpell(spIdx, dmg, msg, dir) {
-    if (this.timers.confuse > 0) { this.addLog("You can't aim while confused!", 'warn'); return; }
+    const color = SPELLS[spIdx]?.color || '#a855f7';
+    if (this.timers.confuse > 0) {
+      this.addLog("You can't aim while confused!", 'warn');
+      this.emitSpellFizzle(this.px, this.py, { color, reason: 'confused', replaceSpellSfx: true });
+      return;
+    }
     const [dx, dy] = DIR_OFF[dir];
     const tx = Math.max(0, Math.min(MAXX - 1, this.px + dx));
     const ty = Math.max(0, Math.min(MAXY - 1, this.py + dy));
     const lv = this.currentLevel;
 
     if (lv.item[tx][ty] === OBJ.OMIRROR) {
-      const color = SPELLS[spIdx]?.color || '#a855f7';
       this.emit('projectile', {
         path: [{ x: this.px, y: this.py }, { x: tx, y: ty }, { x: this.px, y: this.py }],
         color,
@@ -2042,13 +2075,21 @@ export class UlarnGame {
       return;
     }
     const m = lv.mon[tx][ty];
-    if (!m) { this.addLog("There wasn't anything there!", 'muted'); return; }
+    if (!m) {
+      this.addLog("There wasn't anything there!", 'muted');
+      this.emitSpellFizzle(tx, ty, { color, reason: 'noTarget', replaceSpellSfx: true });
+      return;
+    }
     this.addLog(`${msg} (${MONSTERS[m].name})`, 'magic');
     this.hitMon(tx, ty, dmg);
   }
 
   fireMissile(spIdx, dmg, prefix, dir, color) {
-    if (this.timers.confuse > 0) { this.addLog("You can't aim while confused!", 'warn'); return; }
+    if (this.timers.confuse > 0) {
+      this.addLog("You can't aim while confused!", 'warn');
+      this.emitSpellFizzle(this.px, this.py, { color: color || SPELLS[spIdx]?.color || '#a855f7', reason: 'confused', replaceSpellSfx: true });
+      return;
+    }
     let [dx, dy] = DIR_OFF[dir];
     let x = this.px;
     let y = this.py;
@@ -2155,7 +2196,11 @@ export class UlarnGame {
     const tx = this.px + dx, ty = this.py + dy;
     const lv = this.currentLevel;
     if (tx < 0 || tx >= MAXX || ty < 0 || ty >= MAXY || !lv.mon[tx][ty]) {
-      this.addLog('Nothing there to polymorph.', 'muted'); return;
+      this.addLog('Nothing there to polymorph.', 'muted');
+      const cx = Math.max(0, Math.min(MAXX - 1, tx));
+      const cy = Math.max(0, Math.min(MAXY - 1, ty));
+      this.emitSpellFizzle(cx, cy, { color: '#a855f7', reason: 'noTarget', replaceSpellSfx: true });
+      return;
     }
     const nm = rnd(63);
     lv.mon[tx][ty] = nm;
@@ -2168,7 +2213,11 @@ export class UlarnGame {
     const tx = this.px + dx, ty = this.py + dy;
     const lv = this.currentLevel;
     if (tx < 0 || tx >= MAXX || ty < 0 || ty >= MAXY || !lv.mon[tx][ty]) {
-      this.addLog('Nothing there to teleport.', 'muted'); return;
+      this.addLog('Nothing there to teleport.', 'muted');
+      const cx = Math.max(0, Math.min(MAXX - 1, tx));
+      const cy = Math.max(0, Math.min(MAXY - 1, ty));
+      this.emitSpellFizzle(cx, cy, { color: '#38bdf8', reason: 'noTarget', replaceSpellSfx: true });
+      return;
     }
     this.teleportMonster(tx, ty);
     this.addLog('The monster vanishes in a flash of light!', 'magic');
@@ -2178,13 +2227,19 @@ export class UlarnGame {
     const [dx, dy] = DIR_OFF[dir];
     const tx = this.px + dx, ty = this.py + dy;
     const lv = this.currentLevel;
-    if (tx <= 0 || tx >= MAXX - 1 || ty <= 0 || ty >= MAXY - 1) return;
+    const cx = Math.max(0, Math.min(MAXX - 1, tx));
+    const cy = Math.max(0, Math.min(MAXY - 1, ty));
+    if (tx <= 0 || tx >= MAXX - 1 || ty <= 0 || ty >= MAXY - 1) {
+      this.emitSpellFizzle(cx, cy, { color: '#94a3b8', reason: 'blocked', replaceSpellSfx: true });
+      return;
+    }
     if (lv.item[tx][ty] === 0 && lv.mon[tx][ty] === 0 && !(this.level === 1 && tx === 33 && ty === MAXY - 1)) {
       lv.item[tx][ty] = OBJ.OWALL;
       lv.know[tx][ty] = 1;
       this.addLog('A solid stone wall rises from the floor!', 'magic');
     } else {
       this.addLog("You can't make a wall there.", 'warn');
+      this.emitSpellFizzle(cx, cy, { color: '#94a3b8', reason: 'blocked', replaceSpellSfx: true });
     }
   }
 
