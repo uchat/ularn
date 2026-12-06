@@ -263,7 +263,6 @@ export class TitleScene {
     });
 
     this.selectedClassId = classId;
-    this.cb.onSelectHero?.(nextHero.cls);
   }
 
   cycleHero(delta = 1) {
@@ -405,6 +404,9 @@ export class TitleScene {
             h.walkAmt = 0;
             h.isBack = false;
             h.flipX = false;
+            if (h.cls.id === this.selectedClassId) {
+              this.cb.onSelectHero?.(h.cls);
+            }
           } else if (h.state === 'walking_to_lineup') {
             h.state = 'idle_lineup';
             h.gx = h.slotGx;
@@ -465,6 +467,10 @@ export class TitleScene {
     };
   }
 
+  hasStagedHero() {
+    return this.heroes.some((h) => h.state === 'on_stage');
+  }
+
   hitTest(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
     const sx = clientX - rect.left;
@@ -486,6 +492,19 @@ export class TitleScene {
       const dy = (sy - (sp.y - 14 * z)) / heroRy;
       if (dx * dx + dy * dy <= 1) {
         return { type: 'hero', classId: hero.cls.id, hero };
+      }
+    }
+
+    // 1b. Check Town Archway departure gate
+    {
+      const iso = gridToIso(ARCHWAY_POS.gx, ARCHWAY_POS.gy);
+      const sp = this.worldToScreen(iso.x, iso.y, w, h);
+      const rx = Math.max(28, 28 * z);
+      const ry = Math.max(32, 32 * z);
+      const dx = (sx - sp.x) / rx;
+      const dy = (sy - (sp.y - 24 * z)) / ry;
+      if (dx * dx + dy * dy <= 1) {
+        return { type: 'archway', canEnter: this.hasStagedHero() };
       }
     }
 
@@ -618,10 +637,20 @@ export class TitleScene {
       }
     }
 
-    // Pass 2: Depth-sorted dungeon perimeter walls, archway, stage, graveyard, and heroes
-    const drawables = [];
+    // Stage dais sits on the floor layer so walking heroes always render cleanly above it
     const hasStagedHero = Boolean(this.selectedClassId);
     const stageHovered = this.hovered?.type === 'stage';
+    {
+      const iso = gridToIso(STAGE_POS.gx, STAGE_POS.gy);
+      drawStageTile(ctx, iso.x, iso.y, {
+        hasHero: hasStagedHero,
+        hovered: stageHovered,
+        time: this.time,
+      });
+    }
+
+    // Pass 2: Depth-sorted dungeon perimeter walls, archway, graveyard, and heroes
+    const drawables = [];
 
     for (let gx = 0; gx < GRID_W; gx++) {
       for (let gy = 0; gy < GRID_H; gy++) {
@@ -642,23 +671,11 @@ export class TitleScene {
 
     {
       const iso = gridToIso(ARCHWAY_POS.gx, ARCHWAY_POS.gy);
+      const archwayHovered = this.hovered?.type === 'archway' && this.hovered.canEnter;
       drawables.push({
         depth: ARCHWAY_POS.gx + ARCHWAY_POS.gy,
         order: 2,
-        draw: () => drawTownArchway(ctx, iso.x, iso.y, this.time),
-      });
-    }
-
-    {
-      const iso = gridToIso(STAGE_POS.gx, STAGE_POS.gy);
-      drawables.push({
-        depth: STAGE_POS.gx + STAGE_POS.gy,
-        order: 0,
-        draw: () => drawStageTile(ctx, iso.x, iso.y, {
-          hasHero: hasStagedHero,
-          hovered: stageHovered,
-          time: this.time,
-        }),
+        draw: () => drawTownArchway(ctx, iso.x, iso.y, this.time, archwayHovered),
       });
     }
 

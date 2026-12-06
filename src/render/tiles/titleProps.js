@@ -72,7 +72,7 @@ export function drawStageTile(ctx, cx, cy, { hasHero = false, hovered = false, t
  * Simple 2:1 isometric stone Town Archway serving as the expedition departure gate.
  * Pillars align along the +gx axis so departing heroes jog NE (-gy) cleanly through the opening.
  */
-export function drawTownArchway(ctx, cx, cy, time = 0) {
+export function drawTownArchway(ctx, cx, cy, time = 0, hovered = false) {
   ctx.save();
 
   // Soft ground shadow
@@ -180,12 +180,19 @@ export function drawTownArchway(ctx, cx, cy, time = 0) {
       [cx + 0.5, cy + 3.75 - zTop],
       [cx - 7.5, cy - 0.25 - zTop],
     ],
-    '#e2e8f0',
-    '#334155',
-    0.7,
+    hovered ? '#facc15' : '#e2e8f0',
+    hovered ? '#ca8a04' : '#334155',
+    hovered ? 0.9 : 0.7,
   );
 
-  drawBuildingSign(ctx, cx, cy - 53, 'TOWN', 'rgba(15,23,42,0.88)', '#fef3c7');
+  drawBuildingSign(
+    ctx,
+    cx,
+    cy - 53,
+    'TOWN',
+    hovered ? 'rgba(180, 83, 9, 0.92)' : 'rgba(15,23,42,0.88)',
+    hovered ? '#fef08a' : '#fef3c7',
+  );
   ctx.restore();
 }
 

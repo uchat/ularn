@@ -142,13 +142,14 @@ const ui = new UIController(game, renderer, {
     titleScene.cycleHero(delta);
   },
   onRequestLaunch(classId, name, difficulty, balanceMode) {
-    if (titleScene.isLaunching || !classId) return;
+    const activeClassId = titleScene.selectedClassId || classId;
+    if (titleScene.isLaunching || !activeClassId) return;
     ui.activeDrawer = null;
     ui.renderDrawer();
     ui.hideTitleTooltip();
     ui.setTitleLaunching(true);
     const started = titleScene.startLaunch(() => {
-      startNewRun(classId, name, difficulty, balanceMode);
+      startNewRun(activeClassId, name, difficulty, balanceMode);
     });
     if (!started) ui.setTitleLaunching(false);
   },
@@ -463,6 +464,9 @@ canvas.addEventListener('click', (ev) => {
   } else if (hit?.type === 'graveyard') {
     ui.hideTitleTooltip();
     ui.toggleDrawer('scores');
+  } else if (hit?.type === 'archway' && hit.canEnter) {
+    ui.hideTitleTooltip();
+    ui.triggerStartGame();
   }
 });
 
@@ -491,7 +495,8 @@ window.addEventListener('mousemove', (ev) => {
       return;
     }
     const hit = titleScene.handlePointerMove(ev.clientX, ev.clientY);
-    canvas.style.cursor = hit && (hit.type === 'hero' || hit.type === 'graveyard') ? 'pointer' : 'default';
+    const clickable = hit && (hit.type === 'hero' || hit.type === 'graveyard' || (hit.type === 'archway' && hit.canEnter));
+    canvas.style.cursor = clickable ? 'pointer' : 'default';
     ui.updateTitleTooltip(hit, ev.clientX, ev.clientY);
     return;
   }

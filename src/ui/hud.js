@@ -253,11 +253,15 @@ export class UIController {
   updateTitleTooltip(hit, clientX, clientY) {
     const tip = this.els.titleTooltip;
     if (!tip) return;
-    if (!hit || hit.type !== 'graveyard') {
+    if (!hit || (hit.type !== 'graveyard' && hit.type !== 'archway')) {
       this.hideTitleTooltip();
       return;
     }
-    if (hit.isSignpost || !hit.entry) {
+    if (hit.type === 'archway') {
+      tip.textContent = hit.canEnter
+        ? 'Enter the Caverns of Ularn'
+        : 'Select a Hero first to enter Town';
+    } else if (hit.isSignpost || !hit.entry) {
       tip.textContent = 'Hall of Fame — Click to view runs';
     } else {
       const sc = hit.entry;
