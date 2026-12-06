@@ -35,6 +35,9 @@ export class UIController {
       btnHeroNext: document.getElementById('btn-hero-next'),
       btnTitleMute: document.getElementById('btn-title-mute'),
       btnTitleScores: document.getElementById('btn-title-scores'),
+      btnTitleInfo: document.getElementById('btn-title-info'),
+      titleInfoDialog: document.getElementById('title-info-dialog'),
+      titleInfoClose: document.getElementById('title-info-close'),
       titleTooltip: document.getElementById('title-tooltip'),
       heroNameInput: document.getElementById('hero-name-input'),
       btnRandomName: document.getElementById('btn-random-name'),
@@ -131,7 +134,19 @@ export class UIController {
     });
     this.els.btnTitleScores?.addEventListener('click', () => {
       this.hideTitleTooltip();
+      this.closeTitleInfo();
       this.toggleDrawer('scores');
+    });
+    this.els.btnTitleInfo?.addEventListener('click', () => {
+      this.openTitleInfo();
+    });
+    this.els.titleInfoClose?.addEventListener('click', () => {
+      this.closeTitleInfo();
+    });
+    this.els.titleInfoDialog?.addEventListener('click', (e) => {
+      if (e.target === this.els.titleInfoDialog) {
+        this.closeTitleInfo();
+      }
     });
     this.els.btnRandomName?.addEventListener('click', () => {
       if (this.titleLaunching || !this.els.heroNameInput) return;
@@ -226,8 +241,36 @@ export class UIController {
     this.hideTitleTooltip();
   }
 
+  isTitleInfoOpen() {
+    return Boolean(this.els.titleInfoDialog?.open);
+  }
+
+  openTitleInfo() {
+    const dlg = this.els.titleInfoDialog;
+    if (!dlg || this.titleLaunching) return;
+    this.hideTitleTooltip();
+    if (this.activeDrawer) {
+      this.activeDrawer = null;
+      this.renderDrawer();
+    }
+    if (!dlg.open) {
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+      else dlg.setAttribute('open', '');
+    }
+  }
+
+  closeTitleInfo() {
+    const dlg = this.els.titleInfoDialog;
+    if (!dlg) return;
+    if (dlg.open) {
+      if (typeof dlg.close === 'function') dlg.close();
+      else dlg.removeAttribute('open');
+    }
+  }
+
   setTitleLaunching(launching) {
     this.titleLaunching = launching;
+    if (launching) this.closeTitleInfo();
     if (this.els.heroNameInput) this.els.heroNameInput.disabled = launching;
     if (this.els.btnRandomName) this.els.btnRandomName.disabled = launching;
     if (this.els.diffSelect) this.els.diffSelect.disabled = launching;
@@ -236,6 +279,7 @@ export class UIController {
     if (this.els.btnHeroPrev) this.els.btnHeroPrev.disabled = launching;
     if (this.els.btnHeroNext) this.els.btnHeroNext.disabled = launching;
     if (this.els.btnTitleScores) this.els.btnTitleScores.disabled = launching;
+    if (this.els.btnTitleInfo) this.els.btnTitleInfo.disabled = launching;
     if (this.els.startBtn) this.els.startBtn.disabled = launching || !this.selectedClassId;
   }
 
@@ -487,6 +531,7 @@ export class UIController {
 
   closeAllOverlays() {
     this.activeDrawer = null;
+    this.closeTitleInfo();
     this.closeMobilePopovers();
     if (this.game.pendingModal) {
       this.game.pendingModal = null;
@@ -509,6 +554,7 @@ export class UIController {
       this.renderDrawer();
       return;
     }
+    this.closeTitleInfo();
 
     // Top-left Hero stats
     const s = g.stats;

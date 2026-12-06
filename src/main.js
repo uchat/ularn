@@ -289,6 +289,7 @@ const DIR_KEYS = {
 
 window.addEventListener('keydown', (ev) => {
   if (game.state === 'title') {
+    if (ui.isTitleInfoOpen()) return;
     if (ev.key === 'Escape' && ui.activeDrawer) {
       ui.closeAllOverlays();
       return;
@@ -458,7 +459,7 @@ canvas.addEventListener('mousedown', (ev) => {
 });
 
 canvas.addEventListener('click', (ev) => {
-  if (game.state !== 'title' || ui.activeDrawer || titleScene.isLaunching) return;
+  if (game.state !== 'title' || ui.activeDrawer || ui.isTitleInfoOpen() || titleScene.isLaunching) return;
   const hit = titleScene.handleClick(ev.clientX, ev.clientY);
   if (hit?.type === 'hero') {
     ui.hideTitleTooltip();
@@ -482,7 +483,7 @@ canvas.addEventListener('mouseleave', () => {
 
 window.addEventListener('mousemove', (ev) => {
   if (game.state === 'title') {
-    if (ui.activeDrawer || titleScene.isLaunching) {
+    if (ui.activeDrawer || ui.isTitleInfoOpen() || titleScene.isLaunching) {
       titleScene.clearHover();
       canvas.style.cursor = 'default';
       ui.hideTitleTooltip();

@@ -27,8 +27,9 @@
         </p>
       </div>
       <div class="title-top-utils">
-        <button id="btn-title-mute" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
-        <button id="btn-title-scores" class="icon-btn" title="Hall of Fame" aria-label="Hall of Fame">🏆</button>
+        <button id="btn-title-mute" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="btn-title-scores" class="icon-btn" type="button" title="Hall of Fame" aria-label="Hall of Fame">🏆</button>
+        <button id="btn-title-info" class="icon-btn" type="button" title="About Ularn Isometric" aria-label="About Ularn Isometric">ℹ️</button>
       </div>
     </header>
 
@@ -177,6 +178,24 @@
 
   <!-- Collapsible Side Drawer (Inventory / Spells / Help / Scores) -->
   <div id="drawer-panel" class="drawer-panel hidden"></div>
+
+  <!-- Title Screen About / Info Dialog -->
+  <dialog id="title-info-dialog" class="info-dialog" aria-labelledby="title-info-heading" closedby="any">
+    <div class="modal-header">
+      <h2 id="title-info-heading">About Ularn Isometric</h2>
+      <button id="title-info-close" class="close-x" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="info-dialog-body">
+      <p>
+        A browser-based animated isometric 2.5D adaptation of the classic 1987 roguelike Ularn
+        (<a href="https://github.com/ularn/ularn" target="_blank" rel="noopener noreferrer">https://github.com/ularn/ularn</a>).
+      </p>
+      <p>
+        This project is open source under the <b>GPL-2.0</b> license. Source code is available at
+        <a href="https://github.com/uchat/ularn" target="_blank" rel="noopener noreferrer">https://github.com/uchat/ularn</a>.
+      </p>
+    </div>
+  </dialog>
 
   <!-- Victory / Death Overlay -->
   <div id="endgame-overlay" class="overlay-screen hidden">
