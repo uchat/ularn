@@ -1,9 +1,8 @@
 import {
-  CHARACTER_CLASSES, LEVEL_NAMES, OBJ, ARMOR_IDS, WEAPON_IDS, SPELLS,
+  CHARACTER_CLASSES, LEVEL_NAMES, OBJ, OBJECT_NAMES, ARMOR_IDS, WEAPON_IDS, SPELLS,
   COLLEGE_COURSES, MCDOPE_ITEMS, MONSTERS, TIMELIMIT,
 } from '../engine/constants.js';
 import { UlarnGame } from '../engine/game.js';
-import { drawHero } from '../render/hero/drawHero.js';
 
 export class UIController {
   constructor(game, renderer, callbacks) {
@@ -11,10 +10,10 @@ export class UIController {
     this.renderer = renderer;
     this.cb = callbacks;
     this.activeDrawer = null; // 'inventory' | 'spells' | 'help' | 'scores' | null
-    this.selectedClassId = 'f'; // Geek default
+    this.selectedClassId = null;
+    this.titleLaunching = false;
     this.modalMessage = '';
     this.lastModalKey = null;
-    this.classPreviewCanvases = [];
     this.deferEndgameDialog = false;
     this.lastSeenLogEntry = null;
     this.logToastTimer = null;
@@ -23,11 +22,23 @@ export class UIController {
 
     this.els = {
       titleOverlay: document.getElementById('title-overlay'),
-      classGrid: document.getElementById('class-grid'),
+      titleStatsPanel: document.getElementById('title-hud-stats'),
+      titleHeroClass: document.getElementById('title-hero-class'),
+      titleHeroVitals: document.getElementById('title-hero-vitals'),
+      titleHeroTagline: document.getElementById('title-hero-tagline'),
+      titleHeroAttrs: document.getElementById('title-hero-attrs'),
+      titleHeroGear: document.getElementById('title-hero-gear'),
+      titleHeroSpells: document.getElementById('title-hero-spells'),
+      btnHeroPrev: document.getElementById('btn-hero-prev'),
+      btnHeroNext: document.getElementById('btn-hero-next'),
+      btnTitleMute: document.getElementById('btn-title-mute'),
+      btnTitleScores: document.getElementById('btn-title-scores'),
+      titleTooltip: document.getElementById('title-tooltip'),
       heroNameInput: document.getElementById('hero-name-input'),
       diffSelect: document.getElementById('difficulty-select'),
       balanceSelect: document.getElementById('balance-mode-select'),
       startBtn: document.getElementById('start-game-btn'),
+      continueRow: document.getElementById('continue-row'),
       continueBtn: document.getElementById('continue-game-btn'),
 
       hud: document.getElementById('hud'),
@@ -104,90 +115,172 @@ export class UIController {
   }
 
   initTitleScreen() {
-    const grid = this.els.classGrid;
-    grid.innerHTML = '';
-    this.classPreviewCanvases = [];
-
-    for (const cls of CHARACTER_CLASSES) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `class-card ${cls.id === this.selectedClassId ? 'selected' : ''}`;
-      card.dataset.classId = cls.id;
-
-      const preview = document.createElement('canvas');
-      preview.width = 76;
-      preview.height = 76;
-      preview.className = 'class-preview-canvas';
-      this.classPreviewCanvases.push({ canvas: preview, cls });
-
-      const info = document.createElement('div');
-      info.className = 'class-card-info';
-      info.innerHTML = `
-        <div class="class-name">${cls.name}</div>
-        <div class="class-tag">${cls.tagline}</div>
-        <div class="class-mini-stats">HP ${cls.hp} · SP ${cls.spellMax} · STR ${cls.stats.str} · INT ${cls.stats.int} · DEX ${cls.stats.dex}</div>
-      `;
-
-      card.appendChild(preview);
-      card.appendChild(info);
-      card.addEventListener('click', () => {
-        this.selectedClassId = cls.id;
-        grid.querySelectorAll('.class-card').forEach((el) => {
-          el.classList.toggle('selected', el.dataset.classId === cls.id);
-        });
-      });
-      grid.appendChild(card);
-    }
+    this.els.btnHeroPrev?.addEventListener('click', () => {
+      this.cb.onCycleHero?.(-1);
+    });
+    this.els.btnHeroNext?.addEventListener('click', () => {
+      this.cb.onCycleHero?.(1);
+    });
+    this.els.btnTitleMute?.addEventListener('click', () => {
+      const muted = this.cb.onToggleMute();
+      this.syncMuteButtons(muted);
+    });
+    this.els.btnTitleScores?.addEventListener('click', () => {
+      this.hideTitleTooltip();
+      this.toggleDrawer('scores');
+    });
 
     this.els.startBtn.addEventListener('click', () => {
-      const name = this.els.heroNameInput.value.trim() || 'Adventurer';
-      const diff = Number(this.els.diffSelect.value) || 0;
-      const balance = this.els.balanceSelect?.value || 'classic';
-      this.cb.onNewGame(this.selectedClassId, name, diff, balance);
+      this.triggerStartGame();
     });
 
     this.els.continueBtn.addEventListener('click', () => {
       this.cb.onLoadGame();
     });
 
+    this.resetTitleSelection();
+  }
+
+  syncMuteButtons(muted) {
+    const icon = muted ? '🔇' : '🔊';
+    if (this.els.btnTitleMute) this.els.btnTitleMute.textContent = icon;
+    const hudMute = document.getElementById('btn-mute');
+    if (hudMute) hudMute.textContent = icon;
+  }
+
+  formatGearLabel(objId) {
+    const raw = (OBJECT_NAMES[objId] || 'item').replace(/^(a|an|the)\s+/i, '');
+    return raw
+      .split(' ')
+      .map((w, i) => (i > 0 && w.toLowerCase() === 'of' ? 'of' : w.charAt(0).toUpperCase() + w.slice(1)))
+      .join(' ');
+  }
+
+  formatStartingGear(cls) {
+    const items = cls.startItems();
+    const parts = [];
+    let potions = 0;
+    let scrolls = 0;
+    for (const it of items) {
+      if (it.id === OBJ.OPOTION) potions++;
+      else if (it.id === OBJ.OSCROLL) scrolls++;
+      else parts.push(this.formatGearLabel(it.id));
+    }
+    if (potions > 0) parts.push(`${potions} ${potions === 1 ? 'Potion' : 'Potions'}`);
+    if (scrolls > 0) parts.push(`${scrolls} ${scrolls === 1 ? 'Scroll' : 'Scrolls'}`);
+    return parts.length ? parts.join(', ') : 'None';
+  }
+
+  formatStartingSpells(cls) {
+    if (!cls.knownSpells || cls.knownSpells.length === 0) return 'None';
+    return cls.knownSpells.map((idx) => SPELLS[idx]?.name).filter(Boolean).join(', ') || 'None';
+  }
+
+  showTitleHeroStats(cls) {
+    if (!cls) return;
+    this.selectedClassId = cls.id;
+    this.els.titleHeroClass.textContent = cls.name;
+    this.els.titleHeroVitals.textContent = `HP ${cls.hp} · SP ${cls.spellMax}`;
+    this.els.titleHeroTagline.textContent = cls.tagline;
+
+    const attrs = [
+      ['STR', cls.stats.str],
+      ['INT', cls.stats.int],
+      ['WIS', cls.stats.wis],
+      ['CON', cls.stats.con],
+      ['DEX', cls.stats.dex],
+      ['CHA', cls.stats.cha],
+    ];
+    this.els.titleHeroAttrs.innerHTML = attrs
+      .map(([lbl, val]) => `<div class="title-attr-pill"><b>${lbl}</b>${val}</div>`)
+      .join('');
+
+    this.els.titleHeroGear.innerHTML = `<b>Gear:</b> ${escapeHtml(this.formatStartingGear(cls))}`;
+    this.els.titleHeroSpells.innerHTML = `<b>Spells:</b> ${escapeHtml(this.formatStartingSpells(cls))}`;
+
+    this.els.titleStatsPanel.classList.remove('hidden');
+    this.els.startBtn.disabled = this.titleLaunching;
+    this.els.startBtn.textContent = 'Enter the Caverns of Ularn';
     this.refreshContinueButton();
   }
 
-  refreshContinueButton() {
-    this.els.continueBtn.style.display = UlarnGame.hasSave() ? 'inline-flex' : 'none';
+  hideTitleHeroStats() {
+    this.selectedClassId = null;
+    this.els.titleStatsPanel.classList.add('hidden');
+    this.els.startBtn.disabled = true;
+    this.els.startBtn.textContent = 'Select a Hero';
+    this.refreshContinueButton();
   }
 
-  animateTitlePreviews(time) {
-    if (this.game.state !== 'title') return;
-    for (const { canvas, cls } of this.classPreviewCanvases) {
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const selected = cls.id === this.selectedClassId;
-      // Ground tile disc
-      ctx.fillStyle = selected ? 'rgba(250,204,21,0.18)' : 'rgba(148,163,184,0.1)';
-      ctx.beginPath();
-      ctx.ellipse(38, 60, 24, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
+  resetTitleSelection() {
+    this.setTitleLaunching(false);
+    this.hideTitleHeroStats();
+    this.hideTitleTooltip();
+  }
 
-      const startItems = cls.startItems();
-      const wieldObj = cls.wield >= 0 && startItems[cls.wield] ? startItems[cls.wield].id : 0;
-      const wearObj = cls.wear >= 0 && startItems[cls.wear] ? startItems[cls.wear].id : 0;
+  setTitleLaunching(launching) {
+    this.titleLaunching = launching;
+    if (this.els.heroNameInput) this.els.heroNameInput.disabled = launching;
+    if (this.els.diffSelect) this.els.diffSelect.disabled = launching;
+    if (this.els.balanceSelect) this.els.balanceSelect.disabled = launching;
+    if (this.els.continueBtn) this.els.continueBtn.disabled = launching;
+    if (this.els.btnHeroPrev) this.els.btnHeroPrev.disabled = launching;
+    if (this.els.btnHeroNext) this.els.btnHeroNext.disabled = launching;
+    if (this.els.btnTitleScores) this.els.btnTitleScores.disabled = launching;
+    if (this.els.startBtn) this.els.startBtn.disabled = launching || !this.selectedClassId;
+  }
 
-      drawHero(ctx, 38, 59, {
-        classDef: cls,
-        walkPhase: time * (selected ? 8.5 : 4.5),
-        walkAmt: selected ? 1 : 0.45,
-        flipX: false,
-        isBack: false,
-        attackAmt: 0,
-        wieldObj,
-        wearObj,
-        hasShield: false,
-        timers: {},
-        time,
-        scale: 1.05,
-      });
+  triggerStartGame() {
+    if (!this.selectedClassId || this.titleLaunching) return;
+    const name = this.els.heroNameInput.value.trim() || 'Adventurer';
+    const diff = Number(this.els.diffSelect.value) || 0;
+    const balance = this.els.balanceSelect?.value || 'classic';
+    this.cb.onRequestLaunch(this.selectedClassId, name, diff, balance);
+  }
+
+  refreshContinueButton() {
+    const summary = UlarnGame.getSaveSummary();
+    if (!summary) {
+      this.els.continueRow?.classList.add('hidden');
+      this.els.continueBtn?.classList.remove('continue-accent');
+      return;
     }
+    this.els.continueRow?.classList.remove('hidden');
+    this.els.continueBtn.textContent = `▶ Continue · ${summary.name} (Lv ${summary.level} ${summary.cls} · ${summary.floor})`;
+    this.els.continueBtn.classList.toggle('continue-accent', !this.selectedClassId);
+  }
+
+  updateTitleTooltip(hit, clientX, clientY) {
+    const tip = this.els.titleTooltip;
+    if (!tip) return;
+    if (!hit || (hit.type !== 'graveyard' && hit.type !== 'archway')) {
+      this.hideTitleTooltip();
+      return;
+    }
+    if (hit.type === 'archway') {
+      tip.textContent = hit.canEnter
+        ? 'Enter the Caverns of Ularn'
+        : 'Select a Hero first to enter Town';
+    } else if (hit.isSignpost || !hit.entry) {
+      tip.textContent = 'Hall of Fame — Click to view runs';
+    } else {
+      const sc = hit.entry;
+      const prefix = sc.won ? '🏆 ' : '';
+      const floorSuffix = sc.won ? '' : ` (${sc.floor})`;
+      tip.textContent = `${prefix}${sc.name} (${sc.cls}) · ${Number(sc.score || 0).toLocaleString()} pts — ${sc.reason}${floorSuffix}`;
+    }
+    tip.classList.remove('hidden');
+    const pad = 10;
+    const w = tip.offsetWidth || 220;
+    const h = tip.offsetHeight || 36;
+    const left = Math.max(pad, Math.min(window.innerWidth - w - pad, clientX + 14));
+    const top = Math.max(pad, Math.min(window.innerHeight - h - pad, clientY - h - 10));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
+  hideTitleTooltip() {
+    this.els.titleTooltip?.classList.add('hidden');
   }
 
   bindHudButtons() {
@@ -200,9 +293,9 @@ export class UIController {
     document.getElementById('btn-save').addEventListener('click', () => { this.game.saveGame(); this.sync(); });
     document.getElementById('btn-help').addEventListener('click', () => this.toggleDrawer('help'));
     document.getElementById('btn-scores').addEventListener('click', () => this.toggleDrawer('scores'));
-    document.getElementById('btn-mute').addEventListener('click', (e) => {
+    document.getElementById('btn-mute').addEventListener('click', () => {
       const muted = this.cb.onToggleMute();
-      e.currentTarget.textContent = muted ? '🔇' : '🔊';
+      this.syncMuteButtons(muted);
     });
     document.getElementById('btn-walls').addEventListener('click', () => {
       this.cb.onCycleWallMode();
@@ -299,6 +392,7 @@ export class UIController {
   sync() {
     const g = this.game;
     const isTitle = g.state === 'title';
+    document.body.classList.toggle('on-title-screen', isTitle);
     this.els.titleOverlay.classList.toggle('hidden', !isTitle);
     this.els.hud.classList.toggle('hidden', isTitle);
     if (isTitle) {
@@ -311,6 +405,7 @@ export class UIController {
       this.els.bottomLeftPanel?.classList.remove('log-toast-active');
       this.closeMobilePopovers();
       this.refreshContinueButton();
+      this.renderDrawer();
       return;
     }
 
@@ -470,9 +565,8 @@ export class UIController {
         </div>
       `;
       document.getElementById('endgame-restart-btn').addEventListener('click', () => {
-        g.state = 'title';
         this.els.endgameOverlay.classList.add('hidden');
-        this.sync();
+        this.cb.onReturnToTitle();
       });
     } else {
       this.els.endgameOverlay.classList.add('hidden');

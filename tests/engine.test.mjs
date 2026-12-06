@@ -1517,3 +1517,38 @@ test('Elf attack emits arrow monsterAttack and dart sfx with standard combat log
     assert.equal(beats[1].events[1].name, 'dart');
   }
 });
+
+test('UlarnGame.getSaveSummary returns null without save and summarizes saved character and teleFlag', () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    assert.equal(UlarnGame.getSaveSummary(), null);
+
+    const g = new UlarnGame();
+    g.startNewGame('g', 'Sir Gimli', 0, 'casual');
+    assert.equal(g.saveGame(), true);
+
+    const summary = UlarnGame.getSaveSummary();
+    assert.deepEqual(summary, {
+      name: 'Sir Gimli',
+      cls: 'Dwarf',
+      classId: 'g',
+      level: 1,
+      floor: 'Town (H)',
+      balanceMode: 'casual',
+    });
+
+    g.enterLevel(4, 20, 8, true);
+    g.stats.teleFlag = true;
+    assert.equal(g.saveGame(), true);
+    const teleSummary = UlarnGame.getSaveSummary();
+    assert.equal(teleSummary.floor, 'Floor ??');
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
