@@ -6,7 +6,6 @@ import { drawHero } from './hero/drawHero.js';
 import {
   drawStageTile,
   drawTownArchway,
-  drawDirtPad,
   drawTombstone,
   drawVictoryMonument,
   drawGraveyardSignpost,
@@ -528,10 +527,11 @@ export class TitleScene {
     const plotRx = Math.max(24, 24 * z);
     const plotRy = Math.max(18, 16 * z);
     for (const { p, idx } of plotOrder) {
+      const entry = this.plotEntries[idx] || null;
+      if (!entry) continue;
       const iso = gridToIso(p.gx, p.gy);
       const sp = this.worldToScreen(iso.x, iso.y, w, h);
-      const entry = this.plotEntries[idx] || null;
-      const cyOff = entry ? 8 * z : 0;
+      const cyOff = 8 * z;
       const dx = (sx - sp.x) / plotRx;
       const dy = (sy - (sp.y - cyOff)) / plotRy;
       if (dx * dx + dy * dy <= 1) {
@@ -690,16 +690,16 @@ export class TitleScene {
     }
 
     for (let i = 0; i < GRAVEYARD_PLOTS.length; i++) {
-      const p = GRAVEYARD_PLOTS[i];
       const entry = this.plotEntries[i] || null;
+      if (!entry) continue;
+      const p = GRAVEYARD_PLOTS[i];
       const iso = gridToIso(p.gx, p.gy);
       const hovered = this.hovered?.type === 'graveyard' && !this.hovered.isSignpost && this.hovered.plotIndex === i;
       drawables.push({
         depth: p.gx + p.gy,
         order: 1,
         draw: () => {
-          if (!entry) drawDirtPad(ctx, iso.x, iso.y, hovered);
-          else if (entry.won) drawVictoryMonument(ctx, iso.x, iso.y, entry, hovered, i);
+          if (entry.won) drawVictoryMonument(ctx, iso.x, iso.y, entry, hovered, i);
           else drawTombstone(ctx, iso.x, iso.y, entry, hovered, i);
         },
       });
