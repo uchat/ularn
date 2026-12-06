@@ -1,8 +1,7 @@
 import { CHARACTER_CLASSES } from '../engine/constants.js';
 import { UlarnGame } from '../engine/game.js';
 import { gridToIso, isoToGrid } from './isoMath.js';
-import { drawFloorTile } from './tiles/terrain.js';
-import { drawHome } from './tiles/buildings.js';
+import { drawFloorTile, drawWallTile } from './tiles/terrain.js';
 import { drawHero } from './hero/drawHero.js';
 import {
   drawStageTile,
@@ -13,33 +12,32 @@ import {
   drawGraveyardSignpost,
 } from './tiles/titleProps.js';
 
-const GRID_W = 12;
+const GRID_W = 11;
 const GRID_H = 9;
 
-const HOME_POS = { gx: 0.8, gy: 4.5 };
-const ARCHWAY_POS = { gx: 5.0, gy: 0.8 };
-const ARCHWAY_EXIT = { gx: 5.0, gy: -0.2 };
-const STAGE_POS = { gx: 6.4, gy: 6.6 };
-const SIGNPOST_POS = { gx: 7.7, gy: 1.4 };
+const ARCHWAY_POS = { gx: 4.0, gy: 0.0 };
+const ARCHWAY_EXIT = { gx: 4.0, gy: -0.9 };
+const STAGE_POS = { gx: 5.3, gy: 5.9 };
+const SIGNPOST_POS = { gx: 6.6, gy: 1.3 };
 
 const HERO_SLOTS = [
-  { gx: 2.3, gy: 7.2 }, // Ogre
-  { gx: 4.1, gy: 7.7 }, // Wizard
-  { gx: 2.0, gy: 5.0 }, // Klingon
-  { gx: 3.3, gy: 4.3 }, // Elf
-  { gx: 4.4, gy: 3.4 }, // Rogue
-  { gx: 5.3, gy: 2.5 }, // Geek
-  { gx: 6.8, gy: 3.0 }, // Dwarf
-  { gx: 7.0, gy: 4.5 }, // Rambo
+  { gx: 1.5, gy: 6.1 }, // Ogre
+  { gx: 3.1, gy: 6.3 }, // Wizard
+  { gx: 1.4, gy: 3.8 }, // Klingon
+  { gx: 2.5, gy: 3.2 }, // Elf
+  { gx: 3.4, gy: 2.3 }, // Rogue
+  { gx: 4.3, gy: 1.8 }, // Geek
+  { gx: 6.1, gy: 2.8 }, // Dwarf
+  { gx: 5.7, gy: 4.1 }, // Rambo
 ];
 
 const GRAVEYARD_PLOTS = [
-  { gx: 8.8, gy: 2.0 },
-  { gx: 10.1, gy: 1.7 },
-  { gx: 8.6, gy: 3.4 },
-  { gx: 9.7, gy: 3.3 },
-  { gx: 9.4, gy: 4.7 },
-  { gx: 10.5, gy: 4.7 },
+  { gx: 7.5, gy: 1.6 },
+  { gx: 8.6, gy: 1.5 },
+  { gx: 7.3, gy: 3.0 },
+  { gx: 8.4, gy: 2.9 },
+  { gx: 7.6, gy: 4.4 },
+  { gx: 8.6, gy: 4.3 },
 ];
 
 function clamp(v, lo, hi) {
@@ -50,10 +48,22 @@ function easeInOutQuad(t) {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
+function isPerimeterWall(gx, gy) {
+  if (gx === 4 && gy === 0) return false; // Town Archway opening
+  return gx === 0 || gx === GRID_W - 1 || gy === 0 || gy === GRID_H - 1;
+}
+
+function getWallCutAmt(gx, gy) {
+  const isSideCorner =
+    (gx === 0 && gy === GRID_H - 1) ||
+    (gx === GRID_W - 1 && gy === 0);
+  if (isSideCorner) return 0.55;
+  if (gy === GRID_H - 1 || gx === GRID_W - 1) return 1.0; // Front cutaway stub walls
+  return 0; // Full-height back walls
+}
+
 function isGrassTile(gx, gy) {
-  if (gx === 5 && gy === 0) return false; // Cobblestone threshold out through Town Archway
-  if (gx === 0 || gx === GRID_W - 1 || gy === 0 || gy === GRID_H - 1) return true;
-  if (gx >= 8 && gy >= 1 && gy <= 7) return true;
+  if (gx >= 7 && gx <= GRID_W - 2 && gy >= 1 && gy <= GRID_H - 2) return true;
   return false;
 }
 
@@ -77,7 +87,7 @@ export class TitleScene {
     this.onLaunchComplete = null;
     this.lastStepSfxTime = -10;
 
-    this.cam = { x: 55, y: 140, zoom: 1.0 };
+    this.cam = { x: 32, y: 132, zoom: 1.0 };
     this.camInitialized = false;
 
     this.plotEntries = [];
@@ -297,13 +307,13 @@ export class TitleScene {
     const safeH = Math.max(150, safeBottom - safeTop);
     const safeW = Math.max(240, w - padX * 2);
 
-    // Courtyard world-space bounding box covering Home, 8 heroes, stage, archway, and 6 graveyard plots
-    const boundsW = 524;
-    const boundsH = 264;
-    const centerX = 52;
-    const centerY = 142;
+    // Courtyard world-space bounding box covering walled 11x9 plaza, archway, heroes, stage, and graveyard
+    const boundsW = 660;
+    const boundsH = 368;
+    const centerX = 32;
+    const centerY = 132;
 
-    const zoom = clamp(Math.min(safeW / boundsW, safeH / boundsH), 0.48, 1.52);
+    const zoom = clamp(Math.min(safeW / boundsW, safeH / boundsH), 0.44, 1.45);
     const bandMidY = (safeTop + safeBottom) / 2;
     const camY = centerY + (h / 2 - bandMidY) / zoom;
 
@@ -571,18 +581,26 @@ export class TitleScene {
       }
     }
 
-    // Pass 2: Depth-sorted buildings, props, graveyard, and heroes
+    // Pass 2: Depth-sorted dungeon perimeter walls, archway, stage, graveyard, and heroes
     const drawables = [];
     const hasStagedHero = Boolean(this.selectedClassId);
     const stageHovered = this.hovered?.type === 'stage';
 
-    {
-      const iso = gridToIso(HOME_POS.gx, HOME_POS.gy);
-      drawables.push({
-        depth: HOME_POS.gx + HOME_POS.gy,
-        order: 1,
-        draw: () => drawHome(ctx, iso.x, iso.y, this.time),
-      });
+    for (let gx = 0; gx < GRID_W; gx++) {
+      for (let gy = 0; gy < GRID_H; gy++) {
+        if (!isPerimeterWall(gx, gy)) continue;
+        const iso = gridToIso(gx, gy);
+        const cutAmt = getWallCutAmt(gx, gy);
+        drawables.push({
+          depth: gx + gy,
+          order: 0,
+          draw: () => drawWallTile(ctx, iso.x, iso.y, gx, gy, 'dungeon', this.time, {
+            cutAmt,
+            alpha: 1,
+            dimmed: false,
+          }),
+        });
+      }
     }
 
     {
