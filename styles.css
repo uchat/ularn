@@ -239,8 +239,12 @@ html, body {
 
 .title-setup-fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 7px 8px;
+}
+
+.title-setup-fields > .field:first-child {
+  grid-column: 1 / -1;
 }
 
 .field {
@@ -261,6 +265,29 @@ html, body {
   color: var(--text);
   padding: 6px 8px;
   font-size: 12.5px;
+}
+
+.hero-name-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.hero-name-row input {
+  flex: 1;
+}
+
+.random-name-btn {
+  width: 34px;
+  height: auto;
+  border-radius: 8px;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.random-name-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .title-setup-actions {
@@ -858,9 +885,10 @@ kbd {
     gap: 6px;
     border-radius: 10px;
   }
-  .title-setup-fields { gap: 5px; }
+  .title-setup-fields { gap: 5px 6px; }
   .field { font-size: 10px; gap: 2px; }
   .field input, .field select { padding: 5px 6px; font-size: 11.5px; }
+  .random-name-btn { width: 30px; font-size: 13px; }
   .primary-btn, .secondary-btn { padding: 8px 12px; font-size: 12.5px; }
   .endgame-card {
     padding: 18px 16px;

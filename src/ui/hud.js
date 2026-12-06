@@ -3,6 +3,7 @@ import {
   COLLEGE_COURSES, MCDOPE_ITEMS, MONSTERS, TIMELIMIT,
 } from '../engine/constants.js';
 import { UlarnGame } from '../engine/game.js';
+import { pickRandomHeroName } from './heroNames.js';
 
 export class UIController {
   constructor(game, renderer, callbacks) {
@@ -35,6 +36,7 @@ export class UIController {
       btnTitleScores: document.getElementById('btn-title-scores'),
       titleTooltip: document.getElementById('title-tooltip'),
       heroNameInput: document.getElementById('hero-name-input'),
+      btnRandomName: document.getElementById('btn-random-name'),
       diffSelect: document.getElementById('difficulty-select'),
       balanceSelect: document.getElementById('balance-mode-select'),
       startBtn: document.getElementById('start-game-btn'),
@@ -129,6 +131,10 @@ export class UIController {
       this.hideTitleTooltip();
       this.toggleDrawer('scores');
     });
+    this.els.btnRandomName?.addEventListener('click', () => {
+      if (this.titleLaunching || !this.els.heroNameInput) return;
+      this.els.heroNameInput.value = pickRandomHeroName(this.els.heroNameInput.value);
+    });
 
     this.els.startBtn.addEventListener('click', () => {
       this.triggerStartGame();
@@ -221,6 +227,7 @@ export class UIController {
   setTitleLaunching(launching) {
     this.titleLaunching = launching;
     if (this.els.heroNameInput) this.els.heroNameInput.disabled = launching;
+    if (this.els.btnRandomName) this.els.btnRandomName.disabled = launching;
     if (this.els.diffSelect) this.els.diffSelect.disabled = launching;
     if (this.els.balanceSelect) this.els.balanceSelect.disabled = launching;
     if (this.els.continueBtn) this.els.continueBtn.disabled = launching;

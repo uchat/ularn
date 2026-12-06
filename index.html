@@ -56,10 +56,13 @@
 
       <section id="title-hud-setup" class="hud-panel title-hud-setup">
         <div class="title-setup-fields">
-          <label class="field">
-            <span>Hero Name</span>
-            <input id="hero-name-input" type="text" value="Adventurer" maxlength="24" />
-          </label>
+          <div class="field">
+            <label for="hero-name-input">Hero Name</label>
+            <div class="hero-name-row">
+              <input id="hero-name-input" type="text" value="Adventurer" maxlength="24" />
+              <button id="btn-random-name" type="button" class="icon-btn random-name-btn" title="Random Hero Name" aria-label="Random Hero Name">🎲</button>
+            </div>
+          </div>
           <label class="field">
             <span>Difficulty</span>
             <select id="difficulty-select">
