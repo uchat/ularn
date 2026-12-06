@@ -2,6 +2,7 @@ import { UlarnGame } from './engine/game.js';
 import { findPath } from './engine/pathfinding.js';
 import { deltaToDirIndex } from './render/isoMath.js';
 import { IsoRenderer } from './render/renderer.js';
+import { TitleScene } from './render/titleScene.js';
 import { UIController } from './ui/hud.js';
 import { showBuildingGallery } from './ui/buildingGallery.js';
 import { showMonsterGallery } from './ui/monsterGallery.js';
@@ -18,6 +19,14 @@ const minimap = document.getElementById('minimap-canvas');
 
 const game = new UlarnGame();
 const renderer = new IsoRenderer(canvas, minimap);
+const titleScene = new TitleScene(canvas, {
+  onSelectHero(cls) {
+    ui.showTitleHeroStats(cls);
+  },
+  onSfx(name) {
+    sound.play(name);
+  },
+});
 
 /** Print current diagnostic stats to the browser console and return them. */
 globalThis.showStats = function showStats() {
@@ -113,27 +122,67 @@ function flushEventsAndSync() {
   ui.sync();
 }
 
+function startNewRun(classId, name, difficulty, balanceMode) {
+  walkQueue = [];
+  pendingBeats = [];
+  deathDialogTimer = 0;
+  ui.deferEndgameDialog = false;
+  ui.activeDrawer = null;
+  ui.hideTitleTooltip();
+  ui.setTitleLaunching(false);
+  ui.resetStatTracking();
+  canvas.style.cursor = '';
+  game.startNewGame(classId, name, difficulty, balanceMode);
+  renderer.snapCameraToPlayer(game);
+  flushEventsAndSync();
+}
+
 const ui = new UIController(game, renderer, {
+  onCycleHero(delta) {
+    titleScene.cycleHero(delta);
+  },
+  onRequestLaunch(classId, name, difficulty, balanceMode) {
+    if (titleScene.isLaunching || !classId) return;
+    ui.activeDrawer = null;
+    ui.renderDrawer();
+    ui.hideTitleTooltip();
+    ui.setTitleLaunching(true);
+    const started = titleScene.startLaunch(() => {
+      startNewRun(classId, name, difficulty, balanceMode);
+    });
+    if (!started) ui.setTitleLaunching(false);
+  },
   onNewGame(classId, name, difficulty, balanceMode) {
-    walkQueue = [];
-    pendingBeats = [];
-    deathDialogTimer = 0;
-    ui.deferEndgameDialog = false;
-    ui.resetStatTracking();
-    game.startNewGame(classId, name, difficulty, balanceMode);
-    renderer.snapCameraToPlayer(game);
-    flushEventsAndSync();
+    startNewRun(classId, name, difficulty, balanceMode);
   },
   onLoadGame() {
+    if (titleScene.isLaunching) return;
     if (game.loadGame()) {
       walkQueue = [];
       pendingBeats = [];
       deathDialogTimer = 0;
       ui.deferEndgameDialog = false;
+      ui.activeDrawer = null;
+      ui.hideTitleTooltip();
+      ui.setTitleLaunching(false);
       ui.resetStatTracking();
+      canvas.style.cursor = '';
       renderer.snapCameraToPlayer(game);
       flushEventsAndSync();
     }
+  },
+  onReturnToTitle() {
+    walkQueue = [];
+    pendingBeats = [];
+    deathDialogTimer = 0;
+    ui.deferEndgameDialog = false;
+    ui.activeDrawer = null;
+    ui.hideTitleTooltip();
+    game.state = 'title';
+    canvas.style.cursor = 'default';
+    titleScene.resetForTitle();
+    ui.resetTitleSelection();
+    ui.sync();
   },
   onWait() {
     flushPendingBeats();
@@ -236,6 +285,32 @@ const DIR_KEYS = {
 };
 
 window.addEventListener('keydown', (ev) => {
+  if (game.state === 'title') {
+    if (ev.key === 'Escape' && ui.activeDrawer) {
+      ui.closeAllOverlays();
+      return;
+    }
+    if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || ev.target.tagName === 'TEXTAREA')) {
+      return;
+    }
+    if (ui.activeDrawer || titleScene.isLaunching) return;
+    if (ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      titleScene.cycleHero(-1);
+      return;
+    }
+    if (ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      titleScene.cycleHero(1);
+      return;
+    }
+    if (ev.key === 'Enter' && titleScene.selectedClassId) {
+      ev.preventDefault();
+      ui.triggerStartGame();
+    }
+    return;
+  }
+
   if (game.state !== 'playing') return;
   if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || ev.target.tagName === 'TEXTAREA')) {
     return;
@@ -379,7 +454,47 @@ canvas.addEventListener('mousedown', (ev) => {
   }
 });
 
+canvas.addEventListener('click', (ev) => {
+  if (game.state !== 'title' || ui.activeDrawer || titleScene.isLaunching) return;
+  const hit = titleScene.handleClick(ev.clientX, ev.clientY);
+  if (hit?.type === 'hero') {
+    ui.hideTitleTooltip();
+    titleScene.selectHero(hit.classId);
+  } else if (hit?.type === 'graveyard') {
+    ui.hideTitleTooltip();
+    ui.toggleDrawer('scores');
+  }
+});
+
+canvas.addEventListener('mouseleave', () => {
+  if (game.state === 'title') {
+    titleScene.clearHover();
+    canvas.style.cursor = 'default';
+    ui.hideTitleTooltip();
+  }
+});
+
 window.addEventListener('mousemove', (ev) => {
+  if (game.state === 'title') {
+    if (ui.activeDrawer || titleScene.isLaunching) {
+      titleScene.clearHover();
+      canvas.style.cursor = 'default';
+      ui.hideTitleTooltip();
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+    if (!inside) {
+      titleScene.clearHover();
+      canvas.style.cursor = 'default';
+      ui.hideTitleTooltip();
+      return;
+    }
+    const hit = titleScene.handlePointerMove(ev.clientX, ev.clientY);
+    canvas.style.cursor = hit && (hit.type === 'hero' || hit.type === 'graveyard') ? 'pointer' : 'default';
+    ui.updateTitleTooltip(hit, ev.clientX, ev.clientY);
+    return;
+  }
   if (game.state !== 'playing') return;
   if (isDragging) {
     const dx = (ev.clientX - dragStart.x) / renderer.cam.zoom;
@@ -415,7 +530,8 @@ function frame(ts) {
   lastTs = ts;
 
   if (game.state === 'title') {
-    ui.animateTitlePreviews(ts / 1000);
+    titleScene.update(dt);
+    titleScene.render();
   } else {
     // Play out staggered combat beats before advancing queued auto-walk
     if (pendingBeats.length > 0) {
@@ -468,5 +584,7 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 
+titleScene.refreshGraveyard();
+canvas.style.cursor = 'default';
 ui.sync();
 requestAnimationFrame(frame);

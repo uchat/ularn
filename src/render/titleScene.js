@@ -1,0 +1,692 @@
+import { CHARACTER_CLASSES } from '../engine/constants.js';
+import { UlarnGame } from '../engine/game.js';
+import { gridToIso, isoToGrid } from './isoMath.js';
+import { drawFloorTile } from './tiles/terrain.js';
+import { drawHome } from './tiles/buildings.js';
+import { drawHero } from './hero/drawHero.js';
+import {
+  drawStageTile,
+  drawTownArchway,
+  drawDirtPad,
+  drawTombstone,
+  drawVictoryMonument,
+  drawGraveyardSignpost,
+} from './tiles/titleProps.js';
+
+const GRID_W = 12;
+const GRID_H = 9;
+
+const HOME_POS = { gx: 0.8, gy: 4.5 };
+const ARCHWAY_POS = { gx: 5.0, gy: 0.8 };
+const ARCHWAY_EXIT = { gx: 5.0, gy: -0.2 };
+const STAGE_POS = { gx: 6.4, gy: 6.6 };
+const SIGNPOST_POS = { gx: 7.7, gy: 1.4 };
+
+const HERO_SLOTS = [
+  { gx: 2.3, gy: 7.2 }, // Ogre
+  { gx: 4.1, gy: 7.7 }, // Wizard
+  { gx: 2.0, gy: 5.0 }, // Klingon
+  { gx: 3.3, gy: 4.3 }, // Elf
+  { gx: 4.4, gy: 3.4 }, // Rogue
+  { gx: 5.3, gy: 2.5 }, // Geek
+  { gx: 6.8, gy: 3.0 }, // Dwarf
+  { gx: 7.0, gy: 4.5 }, // Rambo
+];
+
+const GRAVEYARD_PLOTS = [
+  { gx: 8.8, gy: 2.0 },
+  { gx: 10.1, gy: 1.7 },
+  { gx: 8.6, gy: 3.4 },
+  { gx: 9.7, gy: 3.3 },
+  { gx: 9.4, gy: 4.7 },
+  { gx: 10.5, gy: 4.7 },
+];
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function easeInOutQuad(t) {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+function isGrassTile(gx, gy) {
+  if (gx === 5 && gy === 0) return false; // Cobblestone threshold out through Town Archway
+  if (gx === 0 || gx === GRID_W - 1 || gy === 0 || gy === GRID_H - 1) return true;
+  if (gx >= 8 && gy >= 1 && gy <= 7) return true;
+  return false;
+}
+
+/**
+ * Interactive isometric Town Courtyard diorama rendered directly on #game-canvas
+ * while game.state === 'title'.
+ */
+export class TitleScene {
+  constructor(canvas, callbacks = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.cb = callbacks;
+
+    this.time = 0;
+    this.selectedClassId = null;
+    this.hovered = null;
+    this.isLaunching = false;
+    this.launchTimer = 0;
+    this.launchDuration = 0.62;
+    this.fadeAlpha = 0;
+    this.onLaunchComplete = null;
+    this.lastStepSfxTime = -10;
+
+    this.cam = { x: 55, y: 140, zoom: 1.0 };
+    this.camInitialized = false;
+
+    this.plotEntries = [];
+    this.heroes = CHARACTER_CLASSES.map((cls, idx) => {
+      const slot = HERO_SLOTS[idx] || { gx: 3 + idx * 0.6, gy: 4 };
+      const startItems = cls.startItems();
+      const gear = {
+        wieldObj: cls.wield >= 0 && startItems[cls.wield] ? startItems[cls.wield].id : 0,
+        wearObj: cls.wear >= 0 && startItems[cls.wear] ? startItems[cls.wear].id : 0,
+        hasShield: false,
+      };
+      const iso = gridToIso(slot.gx, slot.gy);
+      return {
+        cls,
+        gear,
+        slotGx: slot.gx,
+        slotGy: slot.gy,
+        gx: slot.gx,
+        gy: slot.gy,
+        state: 'idle_lineup',
+        walkPhase: idx * 0.9,
+        walkAmt: 0,
+        isBack: false,
+        flipX: false,
+        attackAmt: 0,
+        fromWx: iso.x,
+        fromWy: iso.y,
+        ctrlWx: iso.x,
+        ctrlWy: iso.y,
+        toWx: iso.x,
+        toWy: iso.y,
+        pathProgress: 1,
+        pathDuration: 0.45,
+        stageLift: 0,
+        stepSfxTimer: 0,
+      };
+    });
+
+    this.refreshGraveyard();
+  }
+
+  /**
+   * Populate the 6 graveyard plots from localStorage scores, reserving up to 2 spots
+   * for victories so winning runs are not pushed off-screen by later deaths.
+   */
+  refreshGraveyard() {
+    const scores = UlarnGame.loadScores().slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+    const wins = scores.filter((s) => s.won);
+    const deaths = scores.filter((s) => !s.won);
+
+    const reservedWins = wins.slice(0, 2);
+    const chosenDeaths = deaths.slice(0, GRAVEYARD_PLOTS.length - reservedWins.length);
+    const extraWins = wins.slice(reservedWins.length, GRAVEYARD_PLOTS.length - chosenDeaths.length);
+    this.plotEntries = [...reservedWins, ...extraWins, ...chosenDeaths].slice(0, GRAVEYARD_PLOTS.length);
+  }
+
+  /**
+   * Reset stage selection and hero positions when entering/returning to the title screen.
+   */
+  resetForTitle() {
+    this.selectedClassId = null;
+    this.hovered = null;
+    this.isLaunching = false;
+    this.launchTimer = 0;
+    this.fadeAlpha = 0;
+    this.onLaunchComplete = null;
+    this.camInitialized = false;
+
+    for (const h of this.heroes) {
+      const iso = gridToIso(h.slotGx, h.slotGy);
+      h.gx = h.slotGx;
+      h.gy = h.slotGy;
+      h.state = 'idle_lineup';
+      h.walkAmt = 0;
+      h.isBack = false;
+      h.flipX = false;
+      h.attackAmt = 0;
+      h.fromWx = h.ctrlWx = h.toWx = iso.x;
+      h.fromWy = h.ctrlWy = h.toWy = iso.y;
+      h.pathProgress = 1;
+      h.stageLift = 0;
+      h.stepSfxTimer = 0;
+    }
+
+    this.refreshGraveyard();
+  }
+
+  beginPath(actor, toGx, toGy, nextState, { duration = 0.55, curveAmp = 24, isBack = false } = {}) {
+    const fromIso = gridToIso(actor.gx, actor.gy);
+    const toIso = gridToIso(toGx, toGy);
+    const dx = toIso.x - fromIso.x;
+    const dy = toIso.y - fromIso.y;
+    const dist = Math.hypot(dx, dy);
+
+    let ctrlWx = (fromIso.x + toIso.x) / 2;
+    let ctrlWy = (fromIso.y + toIso.y) / 2;
+    if (dist > 4 && curveAmp !== 0) {
+      // Keep-right lateral offset in iso world space so crossing walkers pass cleanly
+      const scale = Math.min(1, dist / 90);
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      ctrlWx += nx * curveAmp * scale;
+      ctrlWy += ny * curveAmp * scale;
+    }
+
+    actor.fromWx = fromIso.x;
+    actor.fromWy = fromIso.y;
+    actor.ctrlWx = ctrlWx;
+    actor.ctrlWy = ctrlWy;
+    actor.toWx = toIso.x;
+    actor.toWy = toIso.y;
+    actor.pathProgress = 0;
+    actor.pathDuration = Math.max(0.24, duration * clamp(dist / 145, 0.55, 1.25));
+    actor.state = nextState;
+    actor.isBack = isBack;
+    actor.stepSfxTimer = 0.08;
+    if (Math.abs(dx) > 2) actor.flipX = dx < 0;
+  }
+
+  selectHero(classId) {
+    if (this.isLaunching) return;
+    const nextHero = this.heroes.find((h) => h.cls.id === classId);
+    if (!nextHero) return;
+
+    if (this.selectedClassId === classId) {
+      if (nextHero.state === 'on_stage') {
+        nextHero.attackAmt = 0.01;
+        this.cb.onSfx?.('miss');
+      }
+      return;
+    }
+
+    // Return any currently staged or incoming hero simultaneously to its lineup slot
+    for (const h of this.heroes) {
+      if (h.cls.id !== classId && (h.state === 'on_stage' || h.state === 'walking_to_stage')) {
+        h.attackAmt = 0;
+        this.beginPath(h, h.slotGx, h.slotGy, 'walking_to_lineup', {
+          duration: 0.56,
+          curveAmp: 24,
+          isBack: true,
+        });
+      }
+    }
+
+    nextHero.attackAmt = 0;
+    this.beginPath(nextHero, STAGE_POS.gx, STAGE_POS.gy, 'walking_to_stage', {
+      duration: 0.54,
+      curveAmp: 24,
+      isBack: false,
+    });
+
+    this.selectedClassId = classId;
+    this.cb.onSelectHero?.(nextHero.cls);
+  }
+
+  cycleHero(delta = 1) {
+    if (this.isLaunching) return;
+    const count = this.heroes.length;
+    if (!this.selectedClassId) {
+      const firstIdx = delta >= 0 ? 0 : count - 1;
+      this.selectHero(this.heroes[firstIdx].cls.id);
+      return;
+    }
+    const currIdx = this.heroes.findIndex((h) => h.cls.id === this.selectedClassId);
+    const nextIdx = (currIdx + delta + count) % count;
+    this.selectHero(this.heroes[nextIdx].cls.id);
+  }
+
+  startLaunch(onComplete) {
+    if (this.isLaunching || !this.selectedClassId) return false;
+    const hero = this.heroes.find((h) => h.cls.id === this.selectedClassId);
+    if (!hero) return false;
+
+    this.isLaunching = true;
+    this.launchTimer = 0;
+    this.launchDuration = 0.62;
+    this.fadeAlpha = 0;
+    this.hovered = null;
+    this.onLaunchComplete = onComplete;
+
+    hero.attackAmt = 0;
+    this.beginPath(hero, ARCHWAY_EXIT.gx, ARCHWAY_EXIT.gy, 'departing', {
+      duration: 0.54,
+      curveAmp: 10,
+      isBack: true,
+    });
+    hero.pathDuration = 0.54;
+    return true;
+  }
+
+  clearHover() {
+    this.hovered = null;
+  }
+
+  computeTargetCamera(w, h) {
+    const padX = 16;
+    let safeTop = 14;
+    let safeBottom = h - 14;
+
+    if (typeof document !== 'undefined') {
+      const topEl = document.getElementById('title-hud-top');
+      if (topEl) {
+        const r = topEl.getBoundingClientRect();
+        if (r.height > 0) safeTop = Math.min(h * 0.44, r.bottom + 8);
+      }
+
+      const bottomIds = ['title-hud-stats', 'title-hud-setup'];
+      for (const id of bottomIds) {
+        const el = document.getElementById(id);
+        if (el && !el.classList.contains('hidden')) {
+          const r = el.getBoundingClientRect();
+          if (r.height > 0) safeBottom = Math.min(safeBottom, r.top - 8);
+        }
+      }
+    }
+
+    const safeH = Math.max(150, safeBottom - safeTop);
+    const safeW = Math.max(240, w - padX * 2);
+
+    // Courtyard world-space bounding box covering Home, 8 heroes, stage, archway, and 6 graveyard plots
+    const boundsW = 524;
+    const boundsH = 264;
+    const centerX = 52;
+    const centerY = 142;
+
+    const zoom = clamp(Math.min(safeW / boundsW, safeH / boundsH), 0.48, 1.52);
+    const bandMidY = (safeTop + safeBottom) / 2;
+    const camY = centerY + (h / 2 - bandMidY) / zoom;
+
+    return { x: centerX, y: camY, zoom };
+  }
+
+  updateCamera(dt) {
+    const w = this.canvas.clientWidth || window.innerWidth || 1280;
+    const h = this.canvas.clientHeight || window.innerHeight || 800;
+    const target = this.computeTargetCamera(w, h);
+    if (!this.camInitialized) {
+      this.cam.x = target.x;
+      this.cam.y = target.y;
+      this.cam.zoom = target.zoom;
+      this.camInitialized = true;
+      return;
+    }
+    const rate = 1 - Math.exp(-dt * 10);
+    this.cam.x += (target.x - this.cam.x) * rate;
+    this.cam.y += (target.y - this.cam.y) * rate;
+    this.cam.zoom += (target.zoom - this.cam.zoom) * rate;
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.updateCamera(dt);
+
+    for (const h of this.heroes) {
+      const walking = h.state === 'walking_to_stage' || h.state === 'walking_to_lineup' || h.state === 'departing';
+      if (walking) {
+        h.pathProgress = Math.min(1, h.pathProgress + dt / h.pathDuration);
+        const e = easeInOutQuad(h.pathProgress);
+        const omt = 1 - e;
+        const wx = omt * omt * h.fromWx + 2 * omt * e * h.ctrlWx + e * e * h.toWx;
+        const wy = omt * omt * h.fromWy + 2 * omt * e * h.ctrlWy + e * e * h.toWy;
+        const g = isoToGrid(wx, wy);
+        h.gx = g.x;
+        h.gy = g.y;
+
+        // Instantaneous screen-X velocity for facing direction
+        const vx = 2 * omt * (h.ctrlWx - h.fromWx) + 2 * e * (h.toWx - h.ctrlWx);
+        if (Math.abs(vx) > 2) h.flipX = vx < 0;
+
+        h.walkPhase += dt * (h.state === 'departing' ? 20 : 17);
+        h.walkAmt = Math.min(1, h.walkAmt + dt * 12);
+
+        h.stepSfxTimer -= dt;
+        if (h.stepSfxTimer <= 0) {
+          h.stepSfxTimer = 0.21;
+          if (this.time - this.lastStepSfxTime >= 0.15) {
+            this.lastStepSfxTime = this.time;
+            this.cb.onSfx?.('step');
+          }
+        }
+
+        if (h.pathProgress >= 1) {
+          if (h.state === 'walking_to_stage') {
+            h.state = 'on_stage';
+            h.gx = STAGE_POS.gx;
+            h.gy = STAGE_POS.gy;
+            h.walkAmt = 0;
+            h.isBack = false;
+            h.flipX = false;
+          } else if (h.state === 'walking_to_lineup') {
+            h.state = 'idle_lineup';
+            h.gx = h.slotGx;
+            h.gy = h.slotGy;
+            h.walkAmt = 0;
+            h.isBack = false;
+            h.flipX = false;
+          }
+        }
+      } else {
+        h.walkAmt = Math.max(0, h.walkAmt - dt * 10);
+        if (h.walkAmt > 0.04) h.walkPhase += dt * 10;
+      }
+
+      if (h.attackAmt > 0) {
+        h.attackAmt += dt * 4.5;
+        if (h.attackAmt >= 1) h.attackAmt = 0;
+      }
+
+      const targetLift =
+        h.state === 'on_stage' ||
+        (h.state === 'walking_to_stage' && h.pathProgress > 0.72) ||
+        (h.state === 'departing' && h.pathProgress < 0.22)
+          ? 6
+          : 0;
+      h.stageLift += (targetLift - h.stageLift) * (1 - Math.exp(-dt * 14));
+    }
+
+    if (this.isLaunching) {
+      this.launchTimer += dt;
+      const fadeStart = this.launchDuration - 0.18;
+      if (this.launchTimer > fadeStart) {
+        this.fadeAlpha = clamp((this.launchTimer - fadeStart) / 0.18, 0, 1);
+      }
+      if (this.launchTimer >= this.launchDuration) {
+        const done = this.onLaunchComplete;
+        this.isLaunching = false;
+        this.onLaunchComplete = null;
+        this.fadeAlpha = 0;
+        done?.();
+      }
+    }
+  }
+
+  worldToScreen(wx, wy, w, h) {
+    return {
+      x: (wx - this.cam.x) * this.cam.zoom + w / 2,
+      y: (wy - this.cam.y) * this.cam.zoom + h / 2,
+    };
+  }
+
+  hitTest(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const w = rect.width;
+    const h = rect.height;
+    const z = this.cam.zoom;
+
+    // 1. Check heroes front-to-back
+    const sortedHeroes = this.heroes
+      .slice()
+      .sort((a, b) => (b.gx + b.gy) - (a.gx + a.gy));
+    const heroRx = Math.max(24, 22 * z);
+    const heroRy = Math.max(30, 28 * z);
+    for (const hero of sortedHeroes) {
+      const iso = gridToIso(hero.gx, hero.gy);
+      const sp = this.worldToScreen(iso.x, iso.y - hero.stageLift, w, h);
+      const dx = (sx - sp.x) / heroRx;
+      const dy = (sy - (sp.y - 14 * z)) / heroRy;
+      if (dx * dx + dy * dy <= 1) {
+        return { type: 'hero', classId: hero.cls.id, hero };
+      }
+    }
+
+    // 2. Check graveyard signpost
+    {
+      const iso = gridToIso(SIGNPOST_POS.gx, SIGNPOST_POS.gy);
+      const sp = this.worldToScreen(iso.x, iso.y, w, h);
+      const rx = Math.max(24, 24 * z);
+      const ry = Math.max(22, 20 * z);
+      const dx = (sx - sp.x) / rx;
+      const dy = (sy - (sp.y - 8 * z)) / ry;
+      if (dx * dx + dy * dy <= 1) {
+        return { type: 'graveyard', isSignpost: true, plotIndex: -1, entry: null };
+      }
+    }
+
+    // 3. Check 6 graveyard plots front-to-back
+    const plotOrder = GRAVEYARD_PLOTS
+      .map((p, idx) => ({ p, idx }))
+      .sort((a, b) => (b.p.gx + b.p.gy) - (a.p.gx + a.p.gy));
+    const plotRx = Math.max(24, 24 * z);
+    const plotRy = Math.max(18, 16 * z);
+    for (const { p, idx } of plotOrder) {
+      const iso = gridToIso(p.gx, p.gy);
+      const sp = this.worldToScreen(iso.x, iso.y, w, h);
+      const entry = this.plotEntries[idx] || null;
+      const cyOff = entry ? 8 * z : 0;
+      const dx = (sx - sp.x) / plotRx;
+      const dy = (sy - (sp.y - cyOff)) / plotRy;
+      if (dx * dx + dy * dy <= 1) {
+        return { type: 'graveyard', isSignpost: false, plotIndex: idx, entry };
+      }
+    }
+
+    // 4. Check stage tile
+    {
+      const iso = gridToIso(STAGE_POS.gx, STAGE_POS.gy);
+      const sp = this.worldToScreen(iso.x, iso.y, w, h);
+      const rx = Math.max(30, 32 * z);
+      const ry = Math.max(18, 18 * z);
+      const dx = (sx - sp.x) / rx;
+      const dy = (sy - (sp.y - 6 * z)) / ry;
+      if (dx * dx + dy * dy <= 1) {
+        return { type: 'stage' };
+      }
+    }
+
+    return null;
+  }
+
+  handlePointerMove(clientX, clientY) {
+    if (this.isLaunching) {
+      this.hovered = null;
+      return null;
+    }
+    this.hovered = this.hitTest(clientX, clientY);
+    return this.hovered;
+  }
+
+  handleClick(clientX, clientY) {
+    if (this.isLaunching) return null;
+    return this.hitTest(clientX, clientY);
+  }
+
+  drawHeroLabel(ctx, x, y, name, selected, hovered) {
+    ctx.save();
+    ctx.font = selected || hovered
+      ? 'bold 9.5px "Segoe UI", system-ui, sans-serif'
+      : '600 9px "Segoe UI", system-ui, sans-serif';
+    const w = ctx.measureText(name).width + 10;
+    ctx.fillStyle = selected
+      ? 'rgba(180, 83, 9, 0.88)'
+      : hovered
+        ? 'rgba(30, 41, 59, 0.92)'
+        : 'rgba(11, 17, 30, 0.72)';
+    ctx.strokeStyle = selected
+      ? 'rgba(250, 204, 21, 0.9)'
+      : hovered
+        ? 'rgba(250, 204, 21, 0.65)'
+        : 'rgba(148, 163, 184, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y, w, 13, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = selected ? '#fef08a' : hovered ? '#fef3c7' : '#cbd5e1';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, x, y + 6.5);
+    ctx.restore();
+  }
+
+  render() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (!w || !h) return;
+
+    if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
+      this.canvas.width = Math.floor(w * dpr);
+      this.canvas.height = Math.floor(h * dpr);
+    }
+
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    // Town atmospheric backdrop
+    const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, Math.max(w, h) * 0.75);
+    bgGrad.addColorStop(0, '#1e3a2f');
+    bgGrad.addColorStop(1, '#0c1821');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(this.cam.zoom, this.cam.zoom);
+    ctx.translate(-this.cam.x, -this.cam.y);
+
+    // Pass 1: Isometric Town grass & cobblestone plaza floor
+    for (let sum = 0; sum <= GRID_W + GRID_H - 2; sum++) {
+      const xStart = Math.max(0, sum - (GRID_H - 1));
+      const xEnd = Math.min(GRID_W - 1, sum);
+      for (let gx = xStart; gx <= xEnd; gx++) {
+        const gy = sum - gx;
+        const iso = gridToIso(gx, gy);
+        const groundType = isGrassTile(gx, gy) ? 0 : 1;
+        drawFloorTile(ctx, iso.x, iso.y, gx, gy, 'town', groundType, this.time);
+      }
+    }
+
+    // Pass 2: Depth-sorted buildings, props, graveyard, and heroes
+    const drawables = [];
+    const hasStagedHero = Boolean(this.selectedClassId);
+    const stageHovered = this.hovered?.type === 'stage';
+
+    {
+      const iso = gridToIso(HOME_POS.gx, HOME_POS.gy);
+      drawables.push({
+        depth: HOME_POS.gx + HOME_POS.gy,
+        order: 1,
+        draw: () => drawHome(ctx, iso.x, iso.y, this.time),
+      });
+    }
+
+    {
+      const iso = gridToIso(ARCHWAY_POS.gx, ARCHWAY_POS.gy);
+      drawables.push({
+        depth: ARCHWAY_POS.gx + ARCHWAY_POS.gy,
+        order: 2,
+        draw: () => drawTownArchway(ctx, iso.x, iso.y, this.time),
+      });
+    }
+
+    {
+      const iso = gridToIso(STAGE_POS.gx, STAGE_POS.gy);
+      drawables.push({
+        depth: STAGE_POS.gx + STAGE_POS.gy,
+        order: 0,
+        draw: () => drawStageTile(ctx, iso.x, iso.y, {
+          hasHero: hasStagedHero,
+          hovered: stageHovered,
+          time: this.time,
+        }),
+      });
+    }
+
+    {
+      const iso = gridToIso(SIGNPOST_POS.gx, SIGNPOST_POS.gy);
+      const hovered = this.hovered?.type === 'graveyard' && this.hovered.isSignpost;
+      drawables.push({
+        depth: SIGNPOST_POS.gx + SIGNPOST_POS.gy,
+        order: 1,
+        draw: () => drawGraveyardSignpost(ctx, iso.x, iso.y, hovered),
+      });
+    }
+
+    for (let i = 0; i < GRAVEYARD_PLOTS.length; i++) {
+      const p = GRAVEYARD_PLOTS[i];
+      const entry = this.plotEntries[i] || null;
+      const iso = gridToIso(p.gx, p.gy);
+      const hovered = this.hovered?.type === 'graveyard' && !this.hovered.isSignpost && this.hovered.plotIndex === i;
+      drawables.push({
+        depth: p.gx + p.gy,
+        order: 1,
+        draw: () => {
+          if (!entry) drawDirtPad(ctx, iso.x, iso.y, hovered);
+          else if (entry.won) drawVictoryMonument(ctx, iso.x, iso.y, entry, hovered, i);
+          else drawTombstone(ctx, iso.x, iso.y, entry, hovered, i);
+        },
+      });
+    }
+
+    for (const hero of this.heroes) {
+      const iso = gridToIso(hero.gx, hero.gy);
+      const selected = hero.cls.id === this.selectedClassId;
+      const hovered = this.hovered?.type === 'hero' && this.hovered.classId === hero.cls.id;
+      const isDeparting = hero.state === 'departing';
+      drawables.push({
+        depth: hero.gx + hero.gy,
+        order: 2,
+        draw: () => {
+          const hy = iso.y - hero.stageLift;
+
+          // Subtle hover/lineup selection ring on the ground
+          if ((hovered || selected) && hero.state === 'idle_lineup') {
+            ctx.save();
+            ctx.strokeStyle = hovered ? 'rgba(250, 204, 21, 0.8)' : 'rgba(250, 204, 21, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(iso.x, hy + 2, 16, 7.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          drawHero(ctx, iso.x, hy, {
+            classDef: hero.cls,
+            walkPhase: hero.walkPhase,
+            walkAmt: hero.walkAmt,
+            flipX: hero.flipX,
+            isBack: hero.isBack,
+            attackAmt: hero.attackAmt,
+            wieldObj: hero.gear.wieldObj,
+            wearObj: hero.gear.wearObj,
+            hasShield: hero.gear.hasShield,
+            timers: {},
+            time: this.time,
+            scale: selected && hero.state === 'on_stage' ? 1.06 : 1,
+          });
+
+          if (!isDeparting) {
+            this.drawHeroLabel(ctx, iso.x, hy + 6, hero.cls.name, selected, hovered);
+          }
+        },
+      });
+    }
+
+    drawables.sort((a, b) => (a.depth !== b.depth ? a.depth - b.depth : a.order - b.order));
+    for (const d of drawables) d.draw();
+
+    ctx.restore();
+
+    if (this.fadeAlpha > 0) {
+      ctx.fillStyle = `rgba(7, 11, 20, ${this.fadeAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    ctx.restore();
+  }
+}

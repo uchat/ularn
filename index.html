@@ -10,52 +10,80 @@
   <!-- Full-viewport Isometric Canvas -->
   <canvas id="game-canvas"></canvas>
 
-  <!-- Title & Character Creation Screen -->
-  <div id="title-overlay" class="overlay-screen">
-    <div class="title-card">
-      <div class="title-header">
-        <div class="title-crest">⚔️</div>
-        <div>
-          <h1>THE CAVERNS OF ULARN</h1>
-          <p class="subtitle">Classic 1987 Roguelike Reimagined in Animated Isometric 2.5D</p>
+  <!-- Title & Character Creation Floating HUD -->
+  <div id="title-overlay" class="title-hud-layer">
+    <header id="title-hud-top" class="hud-panel title-hud-top">
+      <div class="title-top-main">
+        <div class="title-header">
+          <div class="title-crest">⚔️</div>
+          <div>
+            <h1>THE CAVERNS OF ULARN</h1>
+            <p class="subtitle">Classic 1987 Roguelike Reimagined in Animated Isometric 2.5D</p>
+          </div>
         </div>
+        <p class="quest-blurb">
+          Your daughter has contracted <b>dianthroritis</b> and has only <b>400 mobuls</b> to live.
+          Descend through 15 dungeon levels and 5 volcanic depths to recover the <b>Potion of Cure Dianthroritis</b> and bring it home!
+        </p>
       </div>
-
-      <p class="quest-blurb">
-        Your daughter has contracted <b>dianthroritis</b> and has only <b>400 mobuls</b> to live.
-        Descend through 15 dungeon levels and 5 volcanic depths to recover the <b>Potion of Cure Dianthroritis</b> and bring it home!
-      </p>
-
-      <div class="setup-row">
-        <label class="field">
-          <span>Hero Name</span>
-          <input id="hero-name-input" type="text" value="Adventurer" maxlength="24" />
-        </label>
-        <label class="field">
-          <span>Difficulty</span>
-          <select id="difficulty-select">
-            <option value="0">0 — Classic Normal</option>
-            <option value="1">1 — Hard</option>
-            <option value="2">2 — Brutal</option>
-            <option value="3">3 — Nightmare</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>Balance Mode</span>
-          <select id="balance-mode-select">
-            <option value="classic">Classic (1987 Authentic)</option>
-            <option value="casual">Casual (Balanced)</option>
-          </select>
-        </label>
+      <div class="title-top-utils">
+        <button id="btn-title-mute" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="btn-title-scores" class="icon-btn" title="Hall of Fame" aria-label="Hall of Fame">🏆</button>
       </div>
+    </header>
 
-      <div class="section-label">Choose Your Character Class</div>
-      <div id="class-grid" class="class-grid"></div>
+    <div id="title-tooltip" class="title-tooltip hidden" role="tooltip"></div>
 
-      <div class="title-actions">
-        <button id="start-game-btn" class="primary-btn">Enter the Caverns of Ularn</button>
-        <button id="continue-game-btn" class="secondary-btn" style="display:none;">Continue Saved Game</button>
-      </div>
+    <div class="title-hud-bottom">
+      <section id="title-hud-stats" class="hud-panel title-hud-stats hidden" aria-live="polite">
+        <div class="title-stats-header">
+          <button id="btn-hero-prev" class="icon-btn title-cycle-btn" type="button" title="Previous Hero (←)" aria-label="Previous Hero">‹</button>
+          <div class="title-stats-ident">
+            <div class="title-stats-top">
+              <span id="title-hero-class" class="class-pill">Geek</span>
+              <span id="title-hero-vitals" class="title-hero-vitals">HP 10 · SP 1</span>
+            </div>
+            <div id="title-hero-tagline" class="title-hero-tagline">Balanced all-rounder</div>
+          </div>
+          <button id="btn-hero-next" class="icon-btn title-cycle-btn" type="button" title="Next Hero (→)" aria-label="Next Hero">›</button>
+        </div>
+        <div id="title-hero-attrs" class="title-hero-attrs"></div>
+        <div class="title-hero-loadout">
+          <div id="title-hero-gear"></div>
+          <div id="title-hero-spells"></div>
+        </div>
+      </section>
+
+      <section id="title-hud-setup" class="hud-panel title-hud-setup">
+        <div class="title-setup-fields">
+          <label class="field">
+            <span>Hero Name</span>
+            <input id="hero-name-input" type="text" value="Adventurer" maxlength="24" />
+          </label>
+          <label class="field">
+            <span>Difficulty</span>
+            <select id="difficulty-select">
+              <option value="0">0 — Classic Normal</option>
+              <option value="1">1 — Hard</option>
+              <option value="2">2 — Brutal</option>
+              <option value="3">3 — Nightmare</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Balance Mode</span>
+            <select id="balance-mode-select">
+              <option value="classic">Classic (1987 Authentic)</option>
+              <option value="casual">Casual (Balanced)</option>
+            </select>
+          </label>
+        </div>
+        <div class="title-setup-actions">
+          <button id="start-game-btn" type="button" class="primary-btn" disabled>Select a Hero</button>
+          <div id="continue-row" class="continue-row hidden">
+            <button id="continue-game-btn" type="button" class="secondary-btn continue-btn">Continue Saved Game</button>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -135,14 +163,14 @@
       <div id="stats-strip" class="stats-strip"></div>
     </div>
 
-    <!-- Collapsible Side Drawer (Inventory / Spells / Help / Scores) -->
-    <div id="drawer-panel" class="drawer-panel hidden"></div>
-
     <!-- Service Modals (Store / Bank / College / Home / Trading / LRS / Pad) -->
     <div id="modal-backdrop" class="modal-backdrop hidden">
       <div id="modal-content" class="modal-card"></div>
     </div>
   </div>
+
+  <!-- Collapsible Side Drawer (Inventory / Spells / Help / Scores) -->
+  <div id="drawer-panel" class="drawer-panel hidden"></div>
 
   <!-- Victory / Death Overlay -->
   <div id="endgame-overlay" class="overlay-screen hidden">

@@ -3354,6 +3354,27 @@ export class UlarnGame {
     }
   }
 
+  static getSaveSummary() {
+    try {
+      const raw = globalThis.localStorage?.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
+      const cls = CHARACTER_CLASSES.find((c) => c.id === p.classId) || CHARACTER_CLASSES[5];
+      const levelIdx = Number.isInteger(p.level) ? p.level : 0;
+      const floor = p.stats?.teleFlag ? 'Floor ??' : (LEVEL_NAMES[levelIdx] || 'Town (H)');
+      return {
+        name: p.playerName || 'Adventurer',
+        cls: cls.name,
+        classId: cls.id,
+        level: Number(p.stats?.level) || 1,
+        floor,
+        balanceMode: p.balanceMode === 'casual' ? 'casual' : 'classic',
+      };
+    } catch {
+      return null;
+    }
+  }
+
   loadGame() {
     try {
       const raw = globalThis.localStorage?.getItem(SAVE_KEY);
