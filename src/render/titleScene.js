@@ -86,6 +86,7 @@ export class TitleScene {
     this.fadeAlpha = 0;
     this.onLaunchComplete = null;
     this.lastStepSfxTime = -10;
+    this.particles = [];
 
     this.cam = { x: 32, y: 132, zoom: 1.0 };
     this.camInitialized = false;
@@ -123,6 +124,7 @@ export class TitleScene {
         pathDuration: 0.45,
         stageLift: 0,
         stepSfxTimer: 0,
+        dustTimer: 0,
       };
     });
 
@@ -155,6 +157,7 @@ export class TitleScene {
     this.fadeAlpha = 0;
     this.onLaunchComplete = null;
     this.camInitialized = false;
+    this.particles = [];
 
     for (const h of this.heroes) {
       const iso = gridToIso(h.slotGx, h.slotGy);
@@ -170,9 +173,26 @@ export class TitleScene {
       h.pathProgress = 1;
       h.stageLift = 0;
       h.stepSfxTimer = 0;
+      h.dustTimer = 0;
     }
 
     this.refreshGraveyard();
+  }
+
+  spawnDust(gx, gy, lift = 0, color = '#d6d3d1', count = 3) {
+    const iso = gridToIso(gx, gy);
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        wx: iso.x + (Math.random() - 0.5) * 12,
+        wy: iso.y - lift + (Math.random() - 0.5) * 6,
+        vx: (Math.random() - 0.5) * 22,
+        vy: -8 - Math.random() * 14,
+        size: 2.5 + Math.random() * 2.5,
+        color,
+        life: 0.32 + Math.random() * 0.2,
+        maxLife: 0.52,
+      });
+    }
   }
 
   beginPath(actor, toGx, toGy, nextState, { duration = 0.55, curveAmp = 24, isBack = false } = {}) {
@@ -204,6 +224,8 @@ export class TitleScene {
     actor.state = nextState;
     actor.isBack = isBack;
     actor.stepSfxTimer = 0.08;
+    actor.dustTimer = 0.11;
+    this.spawnDust(actor.gx, actor.gy, actor.stageLift, '#d6d3d1', 3);
     if (Math.abs(dx) > 2) actor.flipX = dx < 0;
   }
 
@@ -369,6 +391,12 @@ export class TitleScene {
           }
         }
 
+        h.dustTimer -= dt;
+        if (h.dustTimer <= 0) {
+          h.dustTimer = 0.11;
+          this.spawnDust(h.gx, h.gy, h.stageLift, '#d6d3d1', 3);
+        }
+
         if (h.pathProgress >= 1) {
           if (h.state === 'walking_to_stage') {
             h.state = 'on_stage';
@@ -418,6 +446,15 @@ export class TitleScene {
         this.fadeAlpha = 0;
         done?.();
       }
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.wx += p.vx * dt;
+      p.wy += p.vy * dt;
+      p.vy += 45 * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
     }
   }
 
@@ -697,6 +734,16 @@ export class TitleScene {
 
     drawables.sort((a, b) => (a.depth !== b.depth ? a.depth - b.depth : a.order - b.order));
     for (const d of drawables) d.draw();
+
+    for (const p of this.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.wx, p.wy, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.restore();
 
