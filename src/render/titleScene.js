@@ -44,8 +44,9 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function easeInOutQuad(t) {
-  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+function easeGentleWalk(t) {
+  const smooth = t * t * (3 - 2 * t);
+  return t * 0.55 + smooth * 0.45;
 }
 
 function isPerimeterWall(gx, gy) {
@@ -82,7 +83,7 @@ export class TitleScene {
     this.hovered = null;
     this.isLaunching = false;
     this.launchTimer = 0;
-    this.launchDuration = 0.62;
+    this.launchDuration = 0.76;
     this.fadeAlpha = 0;
     this.onLaunchComplete = null;
     this.lastStepSfxTime = -10;
@@ -195,7 +196,7 @@ export class TitleScene {
     }
   }
 
-  beginPath(actor, toGx, toGy, nextState, { duration = 0.55, curveAmp = 24, isBack = false } = {}) {
+  beginPath(actor, toGx, toGy, nextState, { speed = 215, duration = null, curveAmp = 24, isBack = false } = {}) {
     const fromIso = gridToIso(actor.gx, actor.gy);
     const toIso = gridToIso(toGx, toGy);
     const dx = toIso.x - fromIso.x;
@@ -220,11 +221,11 @@ export class TitleScene {
     actor.toWx = toIso.x;
     actor.toWy = toIso.y;
     actor.pathProgress = 0;
-    actor.pathDuration = Math.max(0.24, duration * clamp(dist / 145, 0.55, 1.25));
+    actor.pathDuration = duration ?? clamp(dist / speed, 0.32, 0.92);
     actor.state = nextState;
     actor.isBack = isBack;
     actor.stepSfxTimer = 0.08;
-    actor.dustTimer = 0.11;
+    actor.dustTimer = 0.13;
     this.spawnDust(actor.gx, actor.gy, actor.stageLift, '#d6d3d1', 3);
     if (Math.abs(dx) > 2) actor.flipX = dx < 0;
   }
@@ -247,7 +248,7 @@ export class TitleScene {
       if (h.cls.id !== classId && (h.state === 'on_stage' || h.state === 'walking_to_stage')) {
         h.attackAmt = 0;
         this.beginPath(h, h.slotGx, h.slotGy, 'walking_to_lineup', {
-          duration: 0.56,
+          speed: 215,
           curveAmp: 24,
           isBack: true,
         });
@@ -256,7 +257,7 @@ export class TitleScene {
 
     nextHero.attackAmt = 0;
     this.beginPath(nextHero, STAGE_POS.gx, STAGE_POS.gy, 'walking_to_stage', {
-      duration: 0.54,
+      speed: 215,
       curveAmp: 24,
       isBack: false,
     });
@@ -285,18 +286,17 @@ export class TitleScene {
 
     this.isLaunching = true;
     this.launchTimer = 0;
-    this.launchDuration = 0.62;
+    this.launchDuration = 0.76;
     this.fadeAlpha = 0;
     this.hovered = null;
     this.onLaunchComplete = onComplete;
 
     hero.attackAmt = 0;
     this.beginPath(hero, ARCHWAY_EXIT.gx, ARCHWAY_EXIT.gy, 'departing', {
-      duration: 0.54,
+      duration: 0.70,
       curveAmp: 10,
       isBack: true,
     });
-    hero.pathDuration = 0.54;
     return true;
   }
 
@@ -367,7 +367,7 @@ export class TitleScene {
       const walking = h.state === 'walking_to_stage' || h.state === 'walking_to_lineup' || h.state === 'departing';
       if (walking) {
         h.pathProgress = Math.min(1, h.pathProgress + dt / h.pathDuration);
-        const e = easeInOutQuad(h.pathProgress);
+        const e = easeGentleWalk(h.pathProgress);
         const omt = 1 - e;
         const wx = omt * omt * h.fromWx + 2 * omt * e * h.ctrlWx + e * e * h.toWx;
         const wy = omt * omt * h.fromWy + 2 * omt * e * h.ctrlWy + e * e * h.toWy;
@@ -379,12 +379,12 @@ export class TitleScene {
         const vx = 2 * omt * (h.ctrlWx - h.fromWx) + 2 * e * (h.toWx - h.ctrlWx);
         if (Math.abs(vx) > 2) h.flipX = vx < 0;
 
-        h.walkPhase += dt * (h.state === 'departing' ? 20 : 17);
+        h.walkPhase += dt * (h.state === 'departing' ? 18 : 15);
         h.walkAmt = Math.min(1, h.walkAmt + dt * 12);
 
         h.stepSfxTimer -= dt;
         if (h.stepSfxTimer <= 0) {
-          h.stepSfxTimer = 0.21;
+          h.stepSfxTimer = 0.23;
           if (this.time - this.lastStepSfxTime >= 0.15) {
             this.lastStepSfxTime = this.time;
             this.cb.onSfx?.('step');
@@ -393,7 +393,7 @@ export class TitleScene {
 
         h.dustTimer -= dt;
         if (h.dustTimer <= 0) {
-          h.dustTimer = 0.11;
+          h.dustTimer = 0.13;
           this.spawnDust(h.gx, h.gy, h.stageLift, '#d6d3d1', 3);
         }
 
@@ -435,9 +435,9 @@ export class TitleScene {
 
     if (this.isLaunching) {
       this.launchTimer += dt;
-      const fadeStart = this.launchDuration - 0.18;
+      const fadeStart = this.launchDuration - 0.20;
       if (this.launchTimer > fadeStart) {
-        this.fadeAlpha = clamp((this.launchTimer - fadeStart) / 0.18, 0, 1);
+        this.fadeAlpha = clamp((this.launchTimer - fadeStart) / 0.20, 0, 1);
       }
       if (this.launchTimer >= this.launchDuration) {
         const done = this.onLaunchComplete;
