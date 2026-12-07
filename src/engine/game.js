@@ -1976,6 +1976,13 @@ export class UlarnGame {
         for (const it of this.iven) if (it && it.obj === OBJ.OAMULET) bonus += 1 + it.arg;
         this.timers.invis += (bonus << 7) + 12;
         this.addLog('You fade from sight!', 'magic');
+        for (let i = this.events.length - 1; i >= 0; i--) {
+          if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+            this.events.splice(i, 1);
+            break;
+          }
+        }
+        this.emit('sfx', { name: 'invis' });
         break;
       }
       case 14: // bal

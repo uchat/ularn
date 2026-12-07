@@ -1,6 +1,6 @@
 import { UlarnGame } from '../engine/game.js';
-import { DIR_OFF, MONSTERS, MON_ID, OBJ } from '../engine/constants.js';
-import { IsoRenderer } from '../render/renderer.js';
+import { DIR_OFF, MONSTERS, MON_ID, OBJ, SPELLS } from '../engine/constants.js';
+import { IsoRenderer, HERO_BUFF_SPELL_FX } from '../render/renderer.js';
 import { sound } from '../audio.js';
 
 const HERO_X = 20;
@@ -93,6 +93,8 @@ function formatEventTag(ev) {
       return ev.style ? `projectile(${ev.style})` : 'projectile';
     case 'aoe':
       return ev.style ? `aoe(${ev.style})` : 'aoe';
+    case 'spellCast':
+      return ev.code ? `spellCast(${ev.code})` : 'spellCast';
     case 'heal':
       return `heal(${ev.target}${ev.amount > 0 ? ` +${ev.amount}` : ''}${ev.source ? ` ${ev.source}` : ''})`;
     case 'monsterAppear':
@@ -562,6 +564,28 @@ function ensureFxDialog() {
       sandboxGame.omniSpell(19, 34, 'gasps in your poison cloud!', '#84cc16', { style: 'cloudkill' });
       flushSandboxEvents('Cloud Kill (ckl)', eventBar);
     }),
+    makeBtn('Invisibility (inv)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.invis = 20;
+      sandboxGame.emit('spellCast', { code: 'inv', name: 'Invisibility', color: '#e2e8f0', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.emit('sfx', { name: 'invis' });
+      flushSandboxEvents('Invisibility (inv)', eventBar);
+    }),
+    (() => {
+      const heroBuffCodes = Object.keys(HERO_BUFF_SPELL_FX);
+      let heroBuffIdx = Math.max(0, heroBuffCodes.indexOf('str'));
+      const btn = makeBtn(`Hero Buff (${heroBuffCodes[heroBuffIdx]})`, () => {
+        const code = heroBuffCodes[heroBuffIdx];
+        const sp = SPELLS.find((s) => s.code === code) || { name: code, color: '#fde047' };
+        prepareStage({ monId: selectedMonId });
+        sandboxGame.emit('sfx', { name: 'spell' });
+        sandboxGame.emit('spellCast', { code, name: sp.name, color: sp.color, fromX: HERO_X, fromY: HERO_Y });
+        flushSandboxEvents(`Hero Buff (${sp.name} / ${code})`, eventBar);
+        heroBuffIdx = (heroBuffIdx + 1) % heroBuffCodes.length;
+        btn.textContent = `Hero Buff (${heroBuffCodes[heroBuffIdx]})`;
+      });
+      return btn;
+    })(),
     makeBtn('Demon Backfire', () => {
       const { mx, my } = prepareStage({ monId: 0 });
       sandboxGame.emit('monsterBreath', {

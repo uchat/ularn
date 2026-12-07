@@ -9,6 +9,20 @@ import { drawFloorTile, drawWallTile, drawPropOrBuilding, drawDungeonExit } from
 import { drawHero } from './hero/drawHero.js';
 import { drawMonster, isHugeMonster } from './monsters/drawMonster.js';
 
+export const HERO_BUFF_SPELL_FX = {
+  pro: { palette: ['#38bdf8', '#7dd3fc', '#bae6fd', '#e0f2fe', '#ffffff', '#0ea5e9'], ringStroke: '#7dd3fc', ringFill: 'rgba(56, 189, 248, 0.22)' },
+  dex: { palette: ['#2dd4bf', '#5eead4', '#99f6e4', '#ccfbf1', '#ffffff', '#14b8a6'], ringStroke: '#5eead4', ringFill: 'rgba(45, 212, 191, 0.22)' },
+  chm: { palette: ['#f472b6', '#f9a8d4', '#fbcfe8', '#fdf2f8', '#ffffff', '#ec4899'], ringStroke: '#f9a8d4', ringFill: 'rgba(244, 114, 182, 0.22)' },
+  str: { palette: ['#f97316', '#fb923c', '#fdba74', '#fde047', '#ffffff', '#ea580c'], ringStroke: '#fb923c', ringFill: 'rgba(249, 115, 22, 0.22)' },
+  enl: { palette: ['#fde047', '#fef08a', '#fef9c3', '#ffffff', '#facc15', '#fbbf24'], ringStroke: '#fef08a', ringFill: 'rgba(253, 224, 71, 0.22)' },
+  cbl: { palette: ['#fef08a', '#fef9c3', '#e0f2fe', '#ffffff', '#fde68a', '#bae6fd'], ringStroke: '#fef9c3', ringFill: 'rgba(254, 249, 195, 0.22)' },
+  can: { palette: ['#a855f7', '#c084fc', '#d8b4fe', '#e9d5ff', '#ffffff', '#9333ea'], ringStroke: '#c084fc', ringFill: 'rgba(168, 85, 247, 0.22)' },
+  has: { palette: ['#facc15', '#fde047', '#fef08a', '#fbbf24', '#ffffff', '#f59e0b'], ringStroke: '#fde047', ringFill: 'rgba(250, 204, 21, 0.22)' },
+  glo: { palette: ['#facc15', '#fde047', '#fef08a', '#ffffff', '#fbbf24', '#fef9c3'], ringStroke: '#fde047', ringFill: 'rgba(250, 204, 21, 0.26)' },
+  wtw: { palette: ['#67e8f9', '#a5f3fc', '#c4b5fd', '#e0f2fe', '#ffffff', '#38bdf8'], ringStroke: '#a5f3fc', ringFill: 'rgba(103, 232, 249, 0.22)' },
+  per: { palette: ['#fbbf24', '#fde68a', '#fef3c7', '#ffffff', '#facc15', '#f59e0b'], ringStroke: '#fde68a', ringFill: 'rgba(251, 191, 36, 0.26)' },
+};
+
 export class IsoRenderer {
   constructor(canvas, minimapCanvas) {
     this.canvas = canvas;
@@ -50,6 +64,7 @@ export class IsoRenderer {
     this.projectiles = [];
     this.aoeRings = [];
     this.cloudKills = [];
+    this.invisVeils = [];
     this.glitterBursts = [];
     this.floatingTexts = [];
     this.hoveredTile = null;
@@ -187,6 +202,7 @@ export class IsoRenderer {
         this.projectiles = [];
         this.aoeRings = [];
         this.cloudKills = [];
+        this.invisVeils = [];
         this.glitterBursts = [];
         this.wallAnim.fill(0);
       } else if (ev.type === 'playerMove') {
@@ -377,6 +393,12 @@ export class IsoRenderer {
         this.spawnSpellFizzle(ev);
       } else if (ev.type === 'polymorph') {
         this.spawnPolymorph(ev);
+      } else if (ev.type === 'spellCast') {
+        if (ev.code === 'inv') {
+          this.spawnInvisVeil(ev.fromX ?? game.px, ev.fromY ?? game.py);
+        } else if (HERO_BUFF_SPELL_FX[ev.code]) {
+          this.spawnHeroBuffGlitter(ev, game);
+        }
       } else if (ev.type === 'aoe') {
         if (ev.style === 'cloudkill') {
           this.spawnCloudKill(ev.x, ev.y, game);
@@ -754,6 +776,22 @@ export class IsoRenderer {
         subtle ? 0.85 : 1.05,
       );
     }
+  }
+
+  /** Spawn rising sparkles and ground ring when casting a direct hero buff spell. */
+  spawnHeroBuffGlitter(ev, game) {
+    const cfg = HERO_BUFF_SPELL_FX[ev.code];
+    if (!cfg) return;
+    this.spawnGlitterBurst({
+      target: 'hero',
+      gx: ev.fromX ?? game.px,
+      gy: ev.fromY ?? game.py,
+      isHuge: false,
+      subtle: false,
+      palette: cfg.palette,
+      ringStroke: cfg.ringStroke,
+      ringFill: cfg.ringFill,
+    });
   }
 
   /** Spawn crimson/ember teleporter-style sparkles when a monster materializes or teleports in. */
@@ -1390,6 +1428,27 @@ export class IsoRenderer {
     }
   }
 
+  /** Spawn a quick silver/ice-blue shimmer veil and dashed rings when casting Invisibility. */
+  spawnInvisVeil(gx, gy) {
+    this.invisVeils.push({ gx, gy, elapsed: 0, duration: 0.58 });
+    const iso = gridToIso(gx, gy);
+    const cols = ['#ffffff', '#e2e8f0', '#bae6fd'];
+    for (let i = 0; i < 10; i++) {
+      const life = 0.42 + Math.random() * 0.26;
+      this.particles.push({
+        wx: iso.x + (Math.random() - 0.5) * 24,
+        wy: iso.y - 6 - Math.random() * 26,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -14 - Math.random() * 14,
+        gravity: -6,
+        size: 1.4 + Math.random() * 0.9,
+        color: cols[i % cols.length],
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
   update(dt, game) {
     this.time += dt;
     const pa = this.playerAnim;
@@ -1536,6 +1595,10 @@ export class IsoRenderer {
     for (let i = this.cloudKills.length - 1; i >= 0; i--) {
       this.cloudKills[i].elapsed += dt;
       if (this.cloudKills[i].elapsed >= this.cloudKills[i].duration) this.cloudKills.splice(i, 1);
+    }
+    for (let i = this.invisVeils.length - 1; i >= 0; i--) {
+      this.invisVeils[i].elapsed += dt;
+      if (this.invisVeils[i].elapsed >= this.invisVeils[i].duration) this.invisVeils.splice(i, 1);
     }
     for (let i = this.glitterBursts.length - 1; i >= 0; i--) {
       const gb = this.glitterBursts[i];
@@ -1946,6 +2009,43 @@ export class IsoRenderer {
           ctx.stroke();
         }
       }
+      ctx.restore();
+    }
+
+    for (const iv of this.invisVeils) {
+      const iso = gridToIso(this.playerAnim.gx, this.playerAnim.gy);
+      const p = iv.elapsed / iv.duration;
+      ctx.save();
+
+      const outerRx = 12 + p * 24;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = Math.max(0, (1 - p) * 0.85);
+      ctx.beginPath();
+      ctx.ellipse(iso.x, iso.y + 1, outerRx, outerRx * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const innerRx = 28 - p * 9.5;
+      ctx.setLineDash([3, 4]);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.85;
+      ctx.beginPath();
+      ctx.ellipse(iso.x, iso.y + 1, innerRx, innerRx * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (p < 0.75) {
+        const sp = p / 0.75;
+        const bandY = iso.y - 40 + sp * 40;
+        ctx.setLineDash([]);
+        ctx.globalAlpha = Math.sin(sp * Math.PI) * 0.65;
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(iso.x - 14, bandY - 2.5, 28, 5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(iso.x - 12, bandY - 0.8, 24, 1.6);
+      }
+
       ctx.restore();
     }
 

@@ -4,9 +4,10 @@ import { UlarnGame } from '../src/engine/game.js';
 import { fillMonst } from '../src/engine/levelgen.js';
 import { findPath } from '../src/engine/pathfinding.js';
 import {
-  CHARACTER_CLASSES, OBJ, MON_ID, MONSTERS, DBOTTOM, VBOTTOM, MAXX, MAXY,
+  CHARACTER_CLASSES, OBJ, MON_ID, MONSTERS, SPELLS, DBOTTOM, VBOTTOM, MAXX, MAXY,
   WEAPON_IDS, POWERFUL_WEAPON_IDS, TOWN_FOUNTAIN_MAX_USES,
 } from '../src/engine/constants.js';
+import { HERO_BUFF_SPELL_FX } from '../src/render/renderer.js';
 import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
 import { getMonsterDiaryInfo, getMonsterDiaryEntries } from '../src/engine/monsterDiary.js';
 import { splitTurnEvents, PLAYER_TO_MONSTER_DELAY, MONSTER_STAGGER_DELAY } from '../src/render/turnSequencer.js';
@@ -3203,4 +3204,149 @@ test('Cloud Kill (ckl) emits cloudkill aoe style and sfx while keeping Flood and
   assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'cloudkill'));
   assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
   assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});
+
+test('Invisibility (inv) emits spellCast(inv) and invis sfx while setting timers.invis', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'ShadeMage', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.wizard = true;
+  g.stats.level = 20;
+  g.stats.int = 99;
+  g.stats.spells = 20;
+  g.stats.spellMax = 20;
+
+  const lv = g.currentLevel;
+  for (let x = 15; x <= 25; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+
+  // 1. Casting inv (spellIdx 13) sets timers.invis, emits spellCast(inv) and sfx('invis') without sfx('spell')
+  let castEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.timers.invis = 0;
+    g.stats.spells = 20;
+    g.consumeEvents();
+    g.executeSpell(13, 0);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      castEvents = evs;
+      break;
+    }
+  }
+  assert.ok(castEvents, 'Expected inv cast to succeed within 20 attempts');
+  assert.ok(g.timers.invis > 0, 'Expected timers.invis to be set');
+  const invCast = castEvents.find((e) => e.type === 'spellCast');
+  assert.ok(invCast, 'Expected spellCast event for inv');
+  assert.equal(invCast.code, 'inv');
+  assert.equal(invCast.color, '#e2e8f0');
+  assert.ok(castEvents.some((e) => e.type === 'sfx' && e.name === 'invis'), 'Expected invis sfx');
+  assert.ok(!castEvents.some((e) => e.type === 'sfx' && e.name === 'spell'), 'Expected generic spell sfx to be replaced');
+
+  // 2. Casting inv during timeStop emits spellFizzle + fizzle sfx, no invis sfx, and leaves timers.invis === 0
+  g.timers.invis = 0;
+  g.timers.timeStop = 5;
+  g.stats.spells = 20;
+  g.consumeEvents();
+  g.executeSpell(13, 0);
+  const stoppedEvents = g.consumeEvents();
+  assert.equal(g.timers.invis, 0);
+  assert.ok(stoppedEvents.some((e) => e.type === 'spellFizzle' && e.reason === 'timeStop'));
+  assert.ok(stoppedEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.ok(!stoppedEvents.some((e) => e.type === 'sfx' && e.name === 'invis'));
+  g.timers.timeStop = 0;
+
+  // 3. splitTurnEvents sequences spellCast(inv) & sfx('invis') in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'inv', name: 'Invisibility', color: '#e2e8f0', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'invis' },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'spellCast' && e.code === 'inv'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'invis'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});
+
+test('direct hero buff spells define theme colors and map cleanly to HERO_BUFF_SPELL_FX', () => {
+  const expectedCodes = ['can', 'cbl', 'chm', 'dex', 'enl', 'glo', 'has', 'per', 'pro', 'str', 'wtw'];
+  assert.deepEqual(Object.keys(HERO_BUFF_SPELL_FX).sort(), expectedCodes);
+
+  for (const code of expectedCodes) {
+    const sp = SPELLS.find((s) => s.code === code);
+    assert.ok(sp, `Expected spell "${code}" in SPELLS`);
+    assert.equal(typeof sp.color, 'string');
+    assert.ok(sp.color.length > 0);
+    const fx = HERO_BUFF_SPELL_FX[code];
+    assert.ok(Array.isArray(fx.palette) && fx.palette.length > 0);
+    assert.equal(typeof fx.ringStroke, 'string');
+    assert.equal(typeof fx.ringFill, 'string');
+  }
+
+  const g = new UlarnGame();
+  g.startNewGame('b', 'BuffMage', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.wizard = true;
+  g.stats.level = 20;
+  g.stats.int = 99;
+  g.stats.spells = 20;
+  g.stats.spellMax = 20;
+
+  const lv = g.currentLevel;
+  for (let x = 15; x <= 25; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+
+  // Casting str (spellIdx 7) emits spellCast(str, #f97316) with no floatingText and sequences in Beat 1
+  let castEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.stats.spells = 20;
+    g.consumeEvents();
+    g.executeSpell(7, 0);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      castEvents = evs;
+      break;
+    }
+  }
+  assert.ok(castEvents, 'Expected str cast to succeed within 20 attempts');
+  const strCast = castEvents.find((e) => e.type === 'spellCast');
+  assert.ok(strCast);
+  assert.equal(strCast.code, 'str');
+  assert.equal(strCast.color, '#f97316');
+  assert.ok(!castEvents.some((e) => e.type === 'floatingText'));
+
+  const beats = splitTurnEvents([
+    ...castEvents,
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'spellCast' && e.code === 'str'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+
+  // Fizzle during timeStop carries str's theme color and emits no spellCast
+  g.timers.timeStop = 5;
+  g.stats.spells = 20;
+  g.consumeEvents();
+  g.executeSpell(7, 0);
+  const stoppedEvents = g.consumeEvents();
+  const fizzleEv = stoppedEvents.find((e) => e.type === 'spellFizzle');
+  assert.ok(fizzleEv);
+  assert.equal(fizzleEv.color, '#f97316');
+  assert.ok(!stoppedEvents.some((e) => e.type === 'spellCast'));
 });

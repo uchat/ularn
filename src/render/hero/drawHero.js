@@ -649,7 +649,26 @@ export function drawHero(ctx, sx, sy, opts) {
     ctx.ellipse(0, 1, 18 + Math.sin(time * 5) * 1.5, 9, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (timers.invis > 0 && deathAmt <= 0) ctx.globalAlpha = 0.42;
+  if (!skipGround && deathAmt <= 0 && timers.invis > 0) {
+    const hasSolidAura = timers.protection > 0 || timers.altPro > 0 || timers.globe > 0;
+    const rx = hasSolidAura ? 22 : 18.5;
+    const ry = rx * 0.5;
+    const fadingSoon = timers.invis <= 5;
+    const ringAlpha = fadingSoon
+      ? (0.42 + 0.48 * (0.5 + 0.5 * Math.sin(time * 14)))
+      : (0.72 + 0.14 * Math.sin(time * 3.5));
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.lineDashOffset = -time * (fadingSoon ? 22 : 11);
+    ctx.strokeStyle = fadingSoon
+      ? `rgba(186, 230, 253, ${ringAlpha.toFixed(2)})`
+      : `rgba(226, 232, 240, ${ringAlpha.toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   const aliveWalk = deathAmt > 0 ? 0 : walkAmt;
   const stride = Math.sin(walkPhase) * 6.5 * aliveWalk;
@@ -1342,7 +1361,9 @@ export function drawHero(ctx, sx, sy, opts) {
 
   ctx.restore();
 
-  if (hurtFlash > 0 && !skipGround && typeof document !== 'undefined') {
+  const showHurt = hurtFlash > 0;
+  const showInvisSheen = !showHurt && timers.invis > 0 && deathAmt <= 0;
+  if ((showHurt || showInvisSheen) && !skipGround && typeof document !== 'undefined') {
     if (!hurtFlashCanvas) {
       hurtFlashCanvas = document.createElement('canvas');
       hurtFlashCanvas.width = 256;
@@ -1354,14 +1375,16 @@ export function drawHero(ctx, sx, sy, opts) {
     sctx.clearRect(0, 0, 128, 128);
     drawHero(sctx, 64, 96, { ...opts, hurtFlash: 0, skipGround: true, scale: 1 });
     sctx.globalCompositeOperation = 'source-atop';
-    sctx.fillStyle = hurtFlashColor;
+    sctx.fillStyle = showHurt ? hurtFlashColor : '#e0f2fe';
     sctx.fillRect(0, 0, 128, 128);
     sctx.restore();
 
     ctx.save();
     ctx.translate(sx, sy);
     ctx.scale(scale, scale);
-    ctx.globalAlpha = Math.min(0.92, hurtFlash / 0.16);
+    ctx.globalAlpha = showHurt
+      ? Math.min(0.92, hurtFlash / 0.16)
+      : (0.24 + 0.04 * Math.sin(time * 3.6));
     ctx.drawImage(hurtFlashCanvas, -64, -96, 128, 128);
     ctx.restore();
   }
