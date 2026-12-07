@@ -135,7 +135,12 @@ export class MonsterDiaryView {
     this.rafId = requestAnimationFrame(renderFrame);
   }
 
-  render(panel, game, onClose) {
+  render(panel, game, onClose, opts = {}) {
+    const {
+      anchorMonId = null,
+      ensureExpandedVisible = false,
+      resetScroll = false,
+    } = opts;
     const entries = getMonsterDiaryEntries(game.monsterDiary, this.sortBy, game.genocided);
     if (this.expandedId !== null && !entries.some((e) => e.id === this.expandedId)) {
       this.expandedId = null;
@@ -146,6 +151,19 @@ export class MonsterDiaryView {
     if (panel.dataset.drawer === 'diary' && this.lastRenderKey === renderKey) {
       return;
     }
+
+    const prevBody = panel.dataset.drawer === 'diary' && !resetScroll
+      ? panel.querySelector('.drawer-body')
+      : null;
+    const prevScrollTop = prevBody ? prevBody.scrollTop : 0;
+    let anchorOffset = null;
+    if (anchorMonId !== null && prevBody) {
+      const prevCard = prevBody.querySelector(`.diary-card[data-mon-id="${anchorMonId}"]`);
+      if (prevCard) {
+        anchorOffset = prevCard.getBoundingClientRect().top - prevBody.getBoundingClientRect().top;
+      }
+    }
+
     this.lastRenderKey = renderKey;
     panel.dataset.drawer = 'diary';
     this.stopAnimation();
@@ -179,7 +197,7 @@ export class MonsterDiaryView {
         btn.addEventListener('click', () => {
           if (this.sortBy === opt.id) return;
           this.sortBy = opt.id;
-          this.render(panel, game, onClose);
+          this.render(panel, game, onClose, { resetScroll: true });
         });
         sortBar.appendChild(btn);
       }
@@ -204,6 +222,7 @@ export class MonsterDiaryView {
 
       const card = document.createElement('div');
       card.className = `diary-card${expanded ? ' expanded' : ''}`;
+      card.dataset.monId = String(entry.id);
 
       const headBtn = document.createElement('button');
       headBtn.type = 'button';
@@ -211,7 +230,10 @@ export class MonsterDiaryView {
       headBtn.setAttribute('aria-expanded', String(expanded));
       headBtn.addEventListener('click', () => {
         this.expandedId = expanded ? null : entry.id;
-        this.render(panel, game, onClose);
+        this.render(panel, game, onClose, {
+          anchorMonId: entry.id,
+          ensureExpandedVisible: !expanded,
+        });
       });
 
       const thumb = document.createElement('canvas');
@@ -321,6 +343,35 @@ export class MonsterDiaryView {
 
     body.appendChild(list);
     panel.append(header, body);
+
+    if (anchorMonId !== null) {
+      const newCard = body.querySelector(`.diary-card[data-mon-id="${anchorMonId}"]`);
+      if (newCard) {
+        if (anchorOffset !== null) {
+          const cardTopInBody = body.scrollTop + (newCard.getBoundingClientRect().top - body.getBoundingClientRect().top);
+          body.scrollTop = Math.max(0, cardTopInBody - anchorOffset);
+        } else if (prevBody) {
+          body.scrollTop = prevScrollTop;
+        }
+        if (ensureExpandedVisible) {
+          const pad = 8;
+          const bodyRect = body.getBoundingClientRect();
+          const cardRect = newCard.getBoundingClientRect();
+          if (cardRect.bottom > bodyRect.bottom - pad) {
+            const overflow = cardRect.bottom - (bodyRect.bottom - pad);
+            const maxDown = Math.max(0, cardRect.top - (bodyRect.top + pad));
+            body.scrollTop += Math.min(overflow, maxDown);
+          } else if (cardRect.top < bodyRect.top + pad) {
+            body.scrollTop = Math.max(0, body.scrollTop - ((bodyRect.top + pad) - cardRect.top));
+          }
+        }
+      } else if (prevBody) {
+        body.scrollTop = prevScrollTop;
+      }
+    } else if (prevBody) {
+      body.scrollTop = prevScrollTop;
+    }
+
     if (this.activePortrait) {
       this.startPortraitLoop();
     }
