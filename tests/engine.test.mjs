@@ -11,6 +11,11 @@ import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
 import { splitTurnEvents, PLAYER_TO_MONSTER_DELAY, MONSTER_STAGGER_DELAY } from '../src/render/turnSequencer.js';
 import { is_debug } from '../src/debug.js';
 import { DEBUG_TOOLBAR_ITEMS, initDebugToolbar } from '../src/ui/debugToolbar.js';
+import { FEATURES } from '../src/features.js';
+import {
+  HoldRepeatController, captureHoldPreState,
+  HOLD_INITIAL_DELAY, HOLD_REPEAT_INTERVAL, HOLD_INDICATOR_MIN_TIME,
+} from '../src/holdRepeat.js';
 
 test('isometric projection round-trip accuracy', () => {
   for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
@@ -2492,4 +2497,334 @@ test('town fountain allows up to 5 combined drink/wash uses then stays dead all 
     Math.random = origRandom;
     globalThis.localStorage = prevStorage;
   }
+});
+
+test('FEATURES exposes centralized hold-repeat toggle switches with expected defaults', () => {
+  assert.equal(FEATURES.holdRepeatAttack, true);
+  assert.equal(FEATURES.holdRepeatSelfWait, false);
+  assert.equal(FEATURES.holdRepeatVisualFeedback, false);
+});
+
+test('HoldRepeatController repeats attacks on surviving monster and stops on kill without stepping onto tile', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'Tester', 0);
+  g.enterLevel(1, 20, 8, true);
+  const lv = g.currentLevel;
+  for (let dx = -5; dx <= 5; dx++) {
+    for (let dy = -3; dy <= 3; dy++) {
+      if (lv.mon[20 + dx]) lv.mon[20 + dx][8 + dy] = 0;
+    }
+  }
+  const tx = 21, ty = 8;
+  lv.item[tx][ty] = 0;
+  lv.mon[tx][ty] = MON_ID.LEMMING;
+  lv.hitp[tx][ty] = 1;
+  g.consumeEvents();
+
+  const ctrl = new HoldRepeatController({
+    holdRepeatAttack: true,
+    holdRepeatSelfWait: false,
+    holdRepeatVisualFeedback: false,
+  });
+
+  const pre = captureHoldPreState(g);
+  const armed = ctrl.startAttack({
+    pointerId: 1,
+    pointerType: 'mouse',
+    clientX: 100,
+    clientY: 100,
+    tileX: tx,
+    tileY: ty,
+    dir: 2,
+    monId: MON_ID.LEMMING,
+    preState: pre,
+    events: [],
+    game: g,
+  });
+  assert.equal(armed, true);
+  assert.equal(ctrl.isActive, true);
+
+  let attacks = 0;
+  const executeTurn = (active) => {
+    attacks++;
+    // Keep hit deterministically missing for 2 swings, then kill on the 3rd
+    if (attacks < 3) {
+      return [];
+    }
+    lv.mon[tx][ty] = 0;
+    lv.hitp[tx][ty] = 0;
+    return [{ type: 'playerAttack', hit: true, killed: true }];
+  };
+
+  // Before initial delay elapses, no repeat turn fires
+  assert.equal(ctrl.update(HOLD_INITIAL_DELAY * 0.5, { game: g, canStep: true, executeTurn }), false);
+  assert.equal(attacks, 0);
+
+  // While combat beats are still playing (canStep=false), countdown pauses without canceling
+  assert.equal(ctrl.update(HOLD_INITIAL_DELAY, { game: g, canStep: false, executeTurn }), false);
+  assert.equal(attacks, 0);
+  assert.equal(ctrl.isActive, true);
+
+  // Initial delay completes -> 1st repeat swing
+  assert.equal(ctrl.update(HOLD_INITIAL_DELAY, { game: g, canStep: true, executeTurn }), true);
+  assert.equal(attacks, 1);
+  assert.equal(ctrl.isActive, true);
+
+  // Subsequent interval -> 2nd repeat swing
+  assert.equal(ctrl.update(HOLD_REPEAT_INTERVAL, { game: g, canStep: true, executeTurn }), true);
+  assert.equal(attacks, 2);
+  assert.equal(ctrl.isActive, true);
+
+  // 3rd repeat swing kills monster -> hold automatically cancels and hero stays at (20, 8)
+  assert.equal(ctrl.update(HOLD_REPEAT_INTERVAL, { game: g, canStep: true, executeTurn }), true);
+  assert.equal(attacks, 3);
+  assert.equal(ctrl.isActive, false);
+  assert.equal(g.px, 20);
+  assert.equal(g.py, 8);
+});
+
+test('HoldRepeatController attack safety stops on metamorph, low/heavy HP loss, dulling, specials, and drag/tile exit', () => {
+  const setup = () => {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'Tester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    lv.item[21][8] = 0;
+    lv.mon[21][8] = MON_ID.ORC;
+    lv.hitp[21][8] = 10;
+    g.stats.hpMax = 20;
+    g.stats.hp = 20;
+    const ctrl = new HoldRepeatController({
+      holdRepeatAttack: true,
+      holdRepeatSelfWait: false,
+      holdRepeatVisualFeedback: false,
+    });
+    ctrl.startAttack({
+      pointerId: 7,
+      pointerType: 'mouse',
+      clientX: 200,
+      clientY: 200,
+      tileX: 21,
+      tileY: 8,
+      dir: 2,
+      monId: MON_ID.ORC,
+      preState: captureHoldPreState(g),
+      events: [],
+      game: g,
+    });
+    return { g, lv, ctrl };
+  };
+
+  // (a) Monster ID changes (e.g., metamorph)
+  {
+    const { g, lv, ctrl } = setup();
+    ctrl.update(HOLD_INITIAL_DELAY, {
+      game: g,
+      executeTurn: () => {
+        lv.mon[21][8] = MON_ID.BRONZEDRAGON;
+        return [];
+      },
+    });
+    assert.equal(ctrl.isActive, false);
+  }
+
+  // (b1) Heavy single-turn HP loss (>= 25% of hpMax)
+  {
+    const { g, ctrl } = setup();
+    ctrl.update(HOLD_INITIAL_DELAY, {
+      game: g,
+      executeTurn: () => {
+        g.stats.hp = 15; // lost 5 of 20 (25%)
+        return [];
+      },
+    });
+    assert.equal(ctrl.isActive, false);
+  }
+
+  // (b2) Low HP (<= 30% of hpMax)
+  {
+    const { g, ctrl } = setup();
+    g.stats.hp = 8;
+    ctrl.update(HOLD_INITIAL_DELAY, {
+      game: g,
+      executeTurn: () => {
+        g.stats.hp = 6; // lost 2 (< 25%), but now at 30% of 20
+        return [];
+      },
+    });
+    assert.equal(ctrl.isActive, false);
+  }
+
+  // (c) Weapon dulling (wieldArg decreased)
+  {
+    const { g, ctrl } = setup();
+    ctrl.update(HOLD_INITIAL_DELAY, {
+      game: g,
+      executeTurn: () => {
+        g.iven[g.wield].arg -= 1;
+        return [];
+      },
+    });
+    assert.equal(ctrl.isActive, false);
+  }
+
+  // (d) Special monster attack events
+  for (const evType of ['playerDebuff', 'monsterTheft', 'monsterPsionics', 'monsterBreath']) {
+    const { g, ctrl } = setup();
+    ctrl.update(HOLD_INITIAL_DELAY, {
+      game: g,
+      executeTurn: () => [{ type: evType }],
+    });
+    assert.equal(ctrl.isActive, false, `Should stop on ${evType}`);
+  }
+
+  // (e) Pointer drag / tile exit: mouse cancels on tile exit; touch tolerates <= 10px wobble
+  {
+    const { ctrl } = setup();
+    ctrl.onPointerMove(7, 202, 202, { x: 22, y: 8 });
+    assert.equal(ctrl.isActive, false, 'Mouse hold cancels when moving onto another tile');
+  }
+  {
+    const { g, ctrl } = setup();
+    ctrl.startAttack({
+      pointerId: 9,
+      pointerType: 'touch',
+      clientX: 200,
+      clientY: 200,
+      tileX: 21,
+      tileY: 8,
+      dir: 2,
+      monId: MON_ID.ORC,
+      preState: captureHoldPreState(g),
+      events: [],
+      game: g,
+    });
+    ctrl.onPointerMove(9, 206, 204, { x: 22, y: 8 }); // dist ~7.2px <= 10px slop
+    assert.equal(ctrl.isActive, true, 'Touch hold tolerates small finger wobble');
+    ctrl.onPointerMove(9, 215, 204, { x: 22, y: 8 }); // dist ~15.5px > 10px slop on different tile
+    assert.equal(ctrl.isActive, false, 'Touch hold cancels when finger leaves tile past slop');
+  }
+});
+
+test('HoldRepeatController holdRepeatSelfWait toggle gates self-tile waiting and stops on damage', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'Tester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.stats.hpMax = 20;
+  g.stats.hp = 15;
+
+  // Disabled when holdRepeatSelfWait is false
+  const disabledCtrl = new HoldRepeatController({
+    holdRepeatAttack: true,
+    holdRepeatSelfWait: false,
+    holdRepeatVisualFeedback: false,
+  });
+  assert.equal(disabledCtrl.startWait({
+    pointerId: 1,
+    tileX: 20,
+    tileY: 8,
+    preState: captureHoldPreState(g),
+    events: [],
+    game: g,
+  }), false);
+  assert.equal(disabledCtrl.isActive, false);
+
+  // Enabled when holdRepeatSelfWait is true
+  const enabledCtrl = new HoldRepeatController({
+    holdRepeatAttack: true,
+    holdRepeatSelfWait: true,
+    holdRepeatVisualFeedback: false,
+  });
+  assert.equal(enabledCtrl.startWait({
+    pointerId: 2,
+    tileX: 20,
+    tileY: 8,
+    preState: captureHoldPreState(g),
+    events: [],
+    game: g,
+  }), true);
+  assert.equal(enabledCtrl.isActive, true);
+
+  let waits = 0;
+  enabledCtrl.update(HOLD_INITIAL_DELAY, {
+    game: g,
+    executeTurn: () => {
+      waits++;
+      return [];
+    },
+  });
+  assert.equal(waits, 1);
+  assert.equal(enabledCtrl.isActive, true);
+
+  // Stops immediately if player takes damage while waiting
+  enabledCtrl.update(HOLD_REPEAT_INTERVAL, {
+    game: g,
+    executeTurn: () => {
+      waits++;
+      g.stats.hp -= 1;
+      return [{ type: 'monsterAttack', hit: true, dmg: 1 }];
+    },
+  });
+  assert.equal(waits, 2);
+  assert.equal(enabledCtrl.isActive, false);
+});
+
+test('HoldRepeatController holdRepeatVisualFeedback toggle gates indicator and tracks charge-up vs repeat', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'Tester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.currentLevel.mon[21][8] = MON_ID.LEMMING;
+
+  const features = {
+    holdRepeatAttack: true,
+    holdRepeatSelfWait: false,
+    holdRepeatVisualFeedback: false,
+  };
+  const ctrl = new HoldRepeatController(features);
+  ctrl.startAttack({
+    pointerId: 3,
+    tileX: 21,
+    tileY: 8,
+    dir: 2,
+    monId: MON_ID.LEMMING,
+    preState: captureHoldPreState(g),
+    events: [],
+    game: g,
+  });
+
+  // Hidden when switch is off
+  ctrl.update(HOLD_INDICATOR_MIN_TIME + 0.05, { game: g, executeTurn: () => [] });
+  assert.equal(ctrl.getIndicator(), null);
+
+  // Visible when switch is on, but suppressed before HOLD_INDICATOR_MIN_TIME
+  features.holdRepeatVisualFeedback = true;
+  ctrl.startAttack({
+    pointerId: 4,
+    tileX: 21,
+    tileY: 8,
+    dir: 2,
+    monId: MON_ID.LEMMING,
+    preState: captureHoldPreState(g),
+    events: [],
+    game: g,
+  });
+  ctrl.update(HOLD_INDICATOR_MIN_TIME * 0.5, { game: g, executeTurn: () => [] });
+  assert.equal(ctrl.getIndicator(), null);
+
+  // Charging state after HOLD_INDICATOR_MIN_TIME
+  ctrl.update(HOLD_INDICATOR_MIN_TIME, { game: g, executeTurn: () => [] });
+  const charging = ctrl.getIndicator();
+  assert.ok(charging);
+  assert.equal(charging.x, 21);
+  assert.equal(charging.y, 8);
+  assert.equal(charging.mode, 'attack');
+  assert.equal(charging.repeating, false);
+  assert.ok(charging.progress > 0 && charging.progress < 1);
+
+  // Repeating state once initial delay completes
+  ctrl.update(HOLD_INITIAL_DELAY, { game: g, executeTurn: () => [] });
+  const repeating = ctrl.getIndicator();
+  assert.ok(repeating);
+  assert.equal(repeating.repeating, true);
+  assert.equal(repeating.progress, 1);
 });

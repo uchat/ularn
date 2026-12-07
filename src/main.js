@@ -15,6 +15,8 @@ import { splitTurnEvents } from './render/turnSequencer.js';
 import { MAXX, MAXY } from './engine/constants.js';
 import { is_debug as checkIsDebug } from './debug.js';
 import { initDebugToolbar } from './ui/debugToolbar.js';
+import { FEATURES } from './features.js';
+import { HoldRepeatController, captureHoldPreState } from './holdRepeat.js';
 
 const canvas = document.getElementById('game-canvas');
 const minimap = document.getElementById('minimap-canvas');
@@ -98,6 +100,12 @@ let walkQueue = [];
 let walkStepTimer = 0;
 let deathDialogTimer = 0;
 let pendingBeats = [];
+const holdRepeat = new HoldRepeatController(FEATURES);
+
+function cancelHoldRepeat(pointerId = null) {
+  holdRepeat.cancel(pointerId);
+  if (!holdRepeat.isActive) renderer.holdIndicator = null;
+}
 
 function applyBeatEvents(events) {
   for (const ev of events) {
@@ -105,6 +113,7 @@ function applyBeatEvents(events) {
     if (ev.type === 'playerDied') {
       walkQueue = [];
       renderer.previewPath = [];
+      cancelHoldRepeat();
       ui.deferEndgameDialog = true;
       deathDialogTimer = 1.7; // ~0.65s fall animation + ~1.05s dramatic pause
     }
@@ -127,23 +136,26 @@ function flushEventsAndSync() {
   if (beats.length <= 1) {
     if (beats.length === 1) applyBeatEvents(beats[0].events);
     ui.sync();
-    return;
+    return events;
   }
 
   // Defer Game Over dialog immediately if a later beat in this turn is lethal
   if (beats.slice(1).some((b) => b.events.some((ev) => ev.type === 'playerDied'))) {
     walkQueue = [];
     renderer.previewPath = [];
+    cancelHoldRepeat();
     ui.deferEndgameDialog = true;
   }
   applyBeatEvents(beats[0].events);
   pendingBeats.push(...beats.slice(1));
   ui.sync();
+  return events;
 }
 
 function startNewRun(classId, name, difficulty, balanceMode) {
   walkQueue = [];
   pendingBeats = [];
+  cancelHoldRepeat();
   deathDialogTimer = 0;
   ui.deferEndgameDialog = false;
   ui.activeDrawer = null;
@@ -181,6 +193,7 @@ const ui = new UIController(game, renderer, {
     if (game.loadGame()) {
       walkQueue = [];
       pendingBeats = [];
+      cancelHoldRepeat();
       deathDialogTimer = 0;
       ui.deferEndgameDialog = false;
       ui.activeDrawer = null;
@@ -196,6 +209,7 @@ const ui = new UIController(game, renderer, {
   onReturnToTitle() {
     walkQueue = [];
     pendingBeats = [];
+    cancelHoldRepeat();
     deathDialogTimer = 0;
     ui.deferEndgameDialog = false;
     ui.activeDrawer = null;
@@ -207,6 +221,7 @@ const ui = new UIController(game, renderer, {
     ui.sync();
   },
   onWait() {
+    cancelHoldRepeat();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -214,6 +229,7 @@ const ui = new UIController(game, renderer, {
     flushEventsAndSync();
   },
   onSearch() {
+    cancelHoldRepeat();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -221,6 +237,7 @@ const ui = new UIController(game, renderer, {
     flushEventsAndSync();
   },
   onCloseDoor() {
+    cancelHoldRepeat();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -228,6 +245,7 @@ const ui = new UIController(game, renderer, {
     flushEventsAndSync();
   },
   onTeleport() {
+    cancelHoldRepeat();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -238,6 +256,7 @@ const ui = new UIController(game, renderer, {
     return sound.toggleMute();
   },
   onResolvePrompt(key) {
+    cancelHoldRepeat();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -245,6 +264,7 @@ const ui = new UIController(game, renderer, {
     flushEventsAndSync();
   },
   onBeforeAction() {
+    cancelHoldRepeat();
     flushPendingBeats();
     return game.state === 'playing';
   },
@@ -351,6 +371,7 @@ window.addEventListener('keydown', (ev) => {
 
   // Fast-forward any pending combat beats when the player issues a new gameplay command
   if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (DIR_KEYS[ev.key] || game.pendingPrompt || 'icC^.Z'.includes(ev.key))) {
+    cancelHoldRepeat();
     flushPendingBeats();
     if (game.state !== 'playing') return;
   }
@@ -409,22 +430,30 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
-// ==================== MOUSE CLICK-TO-WALK, PAN & ZOOM ====================
+// ==================== POINTER CLICK-TO-WALK, PRESS-AND-HOLD, PAN & ZOOM ====================
 
 let isDragging = false;
+let dragPointerId = null;
 let dragStart = { x: 0, y: 0, panX: 0, panY: 0 };
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-canvas.addEventListener('mousedown', (ev) => {
+canvas.addEventListener('pointerdown', (ev) => {
   if (game.state !== 'playing' || game.pendingModal) return;
+  if (!ev.isPrimary) {
+    cancelHoldRepeat();
+    return;
+  }
   if (ev.button === 2 || ev.button === 1) {
+    cancelHoldRepeat();
     isDragging = true;
+    dragPointerId = ev.pointerId;
     dragStart = { x: ev.clientX, y: ev.clientY, panX: renderer.cam.panOffsetX, panY: renderer.cam.panOffsetY };
     return;
   }
   if (ev.button !== 0) return;
 
+  cancelHoldRepeat();
   flushPendingBeats();
   if (game.state !== 'playing') return;
 
@@ -442,15 +471,28 @@ canvas.addEventListener('mousedown', (ev) => {
     return;
   }
 
-  // Click on player's own tile -> wait or re-trigger prompt
+  // Click on player's own tile -> wait (or re-trigger prompt), with optional hold-to-wait
   if (tile.x === game.px && tile.y === game.py) {
     walkQueue = [];
     if (game.currentLevel.item[game.px][game.py]) {
       game.lookForObject();
+      flushEventsAndSync();
     } else {
+      const preState = captureHoldPreState(game);
       game.waitTurn();
+      const events = flushEventsAndSync();
+      holdRepeat.startWait({
+        pointerId: ev.pointerId,
+        pointerType: ev.pointerType,
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+        tileX: tile.x,
+        tileY: tile.y,
+        preState,
+        events,
+        game,
+      });
     }
-    flushEventsAndSync();
     return;
   }
 
@@ -458,13 +500,30 @@ canvas.addEventListener('mousedown', (ev) => {
   renderer.cam.panOffsetX = 0;
   renderer.cam.panOffsetY = 0;
 
-  // Adjacent tile -> immediate single step / melee attack
+  // Adjacent tile -> immediate single step / melee attack (+ press-and-hold on monster)
   if (Math.abs(tile.x - game.px) <= 1 && Math.abs(tile.y - game.py) <= 1) {
     walkQueue = [];
     const dir = deltaToDirIndex(tile.x - game.px, tile.y - game.py);
     if (dir > 0) {
+      const monId = game.currentLevel.mon[tile.x][tile.y];
+      const preState = monId > 0 ? captureHoldPreState(game) : null;
       game.moveDir(dir);
-      flushEventsAndSync();
+      const events = flushEventsAndSync();
+      if (monId > 0 && preState) {
+        holdRepeat.startAttack({
+          pointerId: ev.pointerId,
+          pointerType: ev.pointerType,
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+          tileX: tile.x,
+          tileY: tile.y,
+          dir,
+          monId,
+          preState,
+          events,
+          game,
+        });
+      }
     }
     return;
   }
@@ -501,8 +560,9 @@ canvas.addEventListener('mouseleave', () => {
   }
 });
 
-window.addEventListener('mousemove', (ev) => {
+window.addEventListener('pointermove', (ev) => {
   if (game.state === 'title') {
+    if (ev.pointerType === 'touch') return;
     if (ui.activeDrawer || ui.isTitleInfoOpen() || titleScene.isLaunching) {
       titleScene.clearHover();
       canvas.style.cursor = 'default';
@@ -524,7 +584,7 @@ window.addEventListener('mousemove', (ev) => {
     return;
   }
   if (game.state !== 'playing') return;
-  if (isDragging) {
+  if (isDragging && ev.pointerId === dragPointerId) {
     const dx = (ev.clientX - dragStart.x) / renderer.cam.zoom;
     const dy = (ev.clientY - dragStart.y) / renderer.cam.zoom;
     renderer.cam.panOffsetX = dragStart.panX - dx;
@@ -532,15 +592,42 @@ window.addEventListener('mousemove', (ev) => {
     return;
   }
   const rect = canvas.getBoundingClientRect();
-  if (ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
-    renderer.setHoveredTile(renderer.pickTile(ev.clientX, ev.clientY));
-  } else {
-    renderer.setHoveredTile(null);
+  const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+  const pickedTile = inside ? renderer.pickTile(ev.clientX, ev.clientY) : null;
+  holdRepeat.onPointerMove(ev.pointerId, ev.clientX, ev.clientY, pickedTile);
+  if (ev.pointerType !== 'touch') {
+    renderer.setHoveredTile(pickedTile);
   }
 });
 
-window.addEventListener('mouseup', () => {
+window.addEventListener('pointerup', (ev) => {
+  if (ev.pointerId === dragPointerId) {
+    isDragging = false;
+    dragPointerId = null;
+  }
+  cancelHoldRepeat(ev.pointerId);
+});
+
+window.addEventListener('pointercancel', (ev) => {
+  if (ev.pointerId === dragPointerId) {
+    isDragging = false;
+    dragPointerId = null;
+  }
+  cancelHoldRepeat(ev.pointerId);
+});
+
+window.addEventListener('blur', () => {
   isDragging = false;
+  dragPointerId = null;
+  cancelHoldRepeat();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    isDragging = false;
+    dragPointerId = null;
+    cancelHoldRepeat();
+  }
 });
 
 canvas.addEventListener('wheel', (ev) => {
@@ -574,6 +661,21 @@ function frame(ts) {
         ui.sync();
       }
     }
+
+    // Advance press-and-hold repeat attack / wait
+    holdRepeat.update(dt, {
+      game,
+      canStep: pendingBeats.length === 0,
+      executeTurn: (active) => {
+        if (active.mode === 'attack') {
+          game.moveDir(active.dir);
+        } else {
+          game.waitTurn();
+        }
+        return flushEventsAndSync();
+      },
+    });
+    renderer.holdIndicator = holdRepeat.getIndicator();
 
     // Advance queued click-to-walk steps smoothly synced with walk animation
     if (pendingBeats.length === 0 && walkQueue.length > 0 && game.state === 'playing' && !game.pendingModal && !game.pendingPrompt) {

@@ -34,6 +34,10 @@ html, body {
   height: 100vh;
   height: 100dvh;
   cursor: crosshair;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .hidden { display: none !important; }

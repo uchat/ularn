@@ -1031,7 +1031,7 @@ export class UIController {
         </div>
         <div class="home-story">
           <p>Welcome home, <b>${escapeHtml(g.playerName)}</b>. The doctor's diagnosis is confirmed as <b>dianthroritis</b>.</p>
-          <p>He estimates your daughter has only <b>${g.mobulsLeft} mobuls</b> remaining. Only the legendary <b>Potion of Cure Dianthroritis</b> — hidden deep within the 5th level of the Volcano (V5) — can save her.</p>
+          <p>He estimates your daughter has only <b>${g.mobulsLeft} mobuls</b> remaining. Only the legendary <b>Potion of Cure Dianthroritis</b> — hidden deep within the Volcano — can save her.</p>
           <p>Return here while carrying the potion to cure her and win the game!</p>
         </div>
       `;

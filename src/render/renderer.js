@@ -56,6 +56,7 @@ export class IsoRenderer {
     this.topLeftHudEl = typeof document !== 'undefined' ? document.querySelector('.hud-panel.top-left') : null;
     this.topRightHudEl = typeof document !== 'undefined' ? document.querySelector('.hud-panel.top-right') : null;
     this.previewPath = [];
+    this.holdIndicator = null;
     this.shakeAmt = 0;
     this.time = 0;
     this.lastStepDustPhase = 0;
@@ -1390,6 +1391,24 @@ export class IsoRenderer {
           isMon ? 'rgba(239,68,68,0.22)' : 'rgba(250,204,21,0.16)',
           isMon ? '#f87171' : '#fde047', 1.6
         );
+      }
+    }
+    if (this.holdIndicator && this.holdIndicator.x >= 0 && this.holdIndicator.x < MAXX && this.holdIndicator.y >= 0 && this.holdIndicator.y < MAXY) {
+      const { x: hx, y: hy, mode, progress, repeating } = this.holdIndicator;
+      if (lv.know[hx][hy] || game.wizard) {
+        const iso = gridToIso(hx, hy);
+        const isAttack = mode === 'attack';
+        const fill = isAttack ? 'rgba(239, 68, 68, 0.22)' : 'rgba(56, 189, 248, 0.18)';
+        const stroke = isAttack ? '#ef4444' : '#38bdf8';
+        const accent = isAttack ? '#fca5a5' : '#bae6fd';
+        if (!repeating) {
+          const scale = 1.28 - 0.30 * Math.max(0, Math.min(1, progress));
+          drawIsoDiamond(ctx, iso.x, iso.y, HALF_W * scale, HALF_H * scale, null, stroke, 1.5);
+        } else {
+          const pulse = 0.94 + 0.12 * Math.sin(this.time * 10);
+          drawIsoDiamond(ctx, iso.x, iso.y, HALF_W * pulse, HALF_H * pulse, fill, stroke, 2);
+          drawIsoDiamond(ctx, iso.x, iso.y, HALF_W * 0.72, HALF_H * 0.72, null, accent, 1.2);
+        }
       }
     }
 
