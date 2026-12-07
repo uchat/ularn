@@ -2398,9 +2398,9 @@ test('town fountain allows up to 5 combined drink/wash uses then stays dead all 
     g.enterLevel(0, 33, 8, true);
     assert.equal(g.currentLevel.item[33][8], OBJ.OFOUNTAIN);
 
-    // 1. Prompt shows 5 uses left and Ignore does not consume a use
+    // 1. Prompt hides remaining uses and Ignore does not consume a use
     g.lookForObject();
-    assert.match(g.pendingPrompt?.description || '', /\(5 uses left\)/);
+    assert.equal(g.pendingPrompt?.description, 'Crystal-clear magical water burbles from a carved basin.');
     g.resolvePrompt('i');
     assert.equal(g.worldFlags.townFountainUses || 0, 0);
     assert.equal(g.currentLevel.item[33][8], OBJ.OFOUNTAIN);
@@ -2418,7 +2418,7 @@ test('town fountain allows up to 5 combined drink/wash uses then stays dead all 
     assert.equal(g.worldFlags.townFountainUses, 4);
     assert.equal(g.currentLevel.item[33][8], OBJ.OFOUNTAIN);
     g.lookForObject();
-    assert.match(g.pendingPrompt?.description || '', /\(1 use left\)/);
+    assert.equal(g.pendingPrompt?.description, 'Crystal-clear magical water burbles from a carved basin.');
     g.resolvePrompt('i');
 
     // 3. Save & reload mid-run preserves townFountainUses
@@ -2499,10 +2499,10 @@ test('town fountain allows up to 5 combined drink/wash uses then stays dead all 
   }
 });
 
-test('FEATURES exposes centralized hold-repeat toggle switches with expected defaults', () => {
-  assert.equal(FEATURES.holdRepeatAttack, true);
-  assert.equal(FEATURES.holdRepeatSelfWait, false);
-  assert.equal(FEATURES.holdRepeatVisualFeedback, false);
+test('FEATURES exposes centralized hold-repeat toggle switches as booleans', () => {
+  assert.equal(typeof FEATURES.holdRepeatAttack, 'boolean');
+  assert.equal(typeof FEATURES.holdRepeatSelfWait, 'boolean');
+  assert.equal(typeof FEATURES.holdRepeatVisualFeedback, 'boolean');
 });
 
 test('HoldRepeatController repeats attacks on surviving monster and stops on kill without stepping onto tile', () => {

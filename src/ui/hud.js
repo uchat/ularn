@@ -845,8 +845,8 @@ export class UIController {
           <button class="close-x" id="drawer-close-btn">✕</button>
         </div>
         <div class="drawer-body help-body">
-          <p><b>Your Quest:</b> Your daughter has dianthroritis! Explore the 15-level Dungeon and 5-level Volcano to recover the <b>Potion of Cure Dianthroritis</b> (guarded on V5) and bring it Home within <b>400 mobuls</b>.</p>
-          <p><b>Movement:</b> Click any tile to walk (with automatic pathfinding), or use <b>WASD</b>, <b>Arrow Keys</b>, <b>Numpad</b>, or classic roguelike keys <b>h j k l y u b n</b>. Bump monsters to attack!</p>
+          <p><b>Your Quest:</b> Your daughter has dianthroritis! Explore the Dungeon and Volcano to recover the <b>Potion of Cure Dianthroritis</b>and bring it Home within <b>400 mobuls</b>.</p>
+          <p><b>Movement &amp; Combat:</b> Click or tap any tile to walk, or use <b>WASD</b>, <b>Arrow Keys</b>, <b>Numpad</b>, or classic roguelike keys <b>h j k l y u b n</b>. Bump monsters to attack, and <b>press &amp; hold</b> (mouse or touch) for repeated actions.</p>
           <p><b>Camera:</b> Scroll wheel to zoom, right-click & drag to peek around the map.</p>
           <p><b>Shortcuts:</b></p>
           <ul>
@@ -856,6 +856,7 @@ export class UIController {
             <li><kbd>V</kbd> Cycle Wall View (Cutaway / X-Ray / Low)</li>
             <li><kbd>S</kbd> Save Game · <kbd>Esc</kbd> Close panel / Cancel aim</li>
           </ul>
+          <p><b>More Help:</b> <a href="https://github.com/ularn/ularn/blob/master/README.spoilers" target="_blank" rel="noopener noreferrer">Hints &amp; Spoilers</a></p>
         </div>
       `;
     } else if (this.activeDrawer === 'scores') {

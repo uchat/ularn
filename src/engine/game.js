@@ -902,20 +902,14 @@ export class UlarnGame {
         ]);
         return;
 
-      case OBJ.OFOUNTAIN: {
+      case OBJ.OFOUNTAIN:
         if (this.nearByMonst()) return;
-        let fountainDesc = 'Crystal-clear magical water burbles from a carved basin.';
-        if (this.level === 0) {
-          const left = Math.max(0, TOWN_FOUNTAIN_MAX_USES - (this.worldFlags.townFountainUses || 0));
-          fountainDesc += ` (${left} ${left === 1 ? 'use' : 'uses'} left)`;
-        }
-        this.setPrompt('Bubbling Fountain', fountainDesc, [
+        this.setPrompt('Bubbling Fountain', 'Crystal-clear magical water burbles from a carved basin.', [
           { key: 'd', label: 'Drink', action: () => this.fountainDrink() },
           { key: 'w', label: 'Wash', action: () => this.fountainWash() },
           { key: 'i', label: 'Ignore', action: () => {} },
         ]);
         return;
-      }
 
       case OBJ.ODEADFOUNTAIN:
         this.addLog('There is a dried-up dead fountain here.', 'muted');
