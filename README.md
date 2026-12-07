@@ -65,8 +65,10 @@ web/
 ├── tests/
 │   └── engine.test.mjs        # Unit & integration tests for engine, levelgen, balance, and saves
 └── src/
-    ├── main.js                # Entry point, input bindings (keyboard/mouse), animation loop, console helpers
+    ├── main.js                # Entry point, pointer/keyboard input bindings, animation loop, console helpers
     ├── debug.js               # Local-machine host check (is_debug) for DevTools console helpers
+    ├── features.js            # Centralized feature toggle switches (FEATURES)
+    ├── holdRepeat.js          # Press-and-hold repeat combat/wait controller with safety-stop guards
     ├── audio.js               # Web Audio synthesized sound effects & mute toggle
     ├── engine/
     │   ├── constants.js       # Grid size (67x17), 21 levels, items, monsters, spells, classes, courses
@@ -79,6 +81,8 @@ web/
     │   ├── primitives.js      # Low-level canvas drawing primitives
     │   ├── sprites.js         # Sprite/effect helpers
     │   ├── renderer.js        # IsoRenderer: camera, cutaway walls, torchlight dimming, depth sorting
+    │   ├── titleScene.js      # Interactive Living Town Courtyard title screen & hero showcase
+    │   ├── turnSequencer.js   # Sequences Hero Beat 1 before staggered Monster Beat 2 events
     │   ├── tiles/
     │   │   ├── drawTile.js    # Tile, building, fixture & item renderer dispatcher
     │   │   ├── terrain.js     # Floor and wall tile rendering
@@ -87,7 +91,8 @@ web/
     │   │   ├── doors.js       # Wall-aligned isometric closed/open doors
     │   │   ├── buildings.js   # Town buildings & volcano entrances
     │   │   ├── fixtures.js    # Stairs, altars, fountains, thrones, traps & chests
-    │   │   └── items.js       # Gold, potions, scrolls, books, Eye & loot items
+    │   │   ├── items.js       # Gold, potions, scrolls, books, Eye & loot items
+    │   │   └── titleProps.js  # Title courtyard archway, stage dais, tombstones & victory monuments
     │   ├── hero/
     │   │   └── drawHero.js    # Animated isometric hero rendering (8 classes, Front/Back views, gear)
     │   └── monsters/
@@ -102,6 +107,7 @@ web/
         ├── fixtureGallery.js  # DevTools show_fixtures() scrollable modal gallery
         ├── fxGallery.js       # DevTools show_fx() live VFX & SFX combat sandbox
         ├── heroGallery.js     # DevTools show_heroes() modal gallery
+        ├── heroNames.js       # Random hero name pool for character creation
         ├── itemGallery.js     # DevTools show_items() scrollable modal gallery
         ├── monsterGallery.js  # DevTools show_monsters() scrollable modal gallery
         └── hud.js             # UIController: HUD bars, buffs, inventory, spells, shops, dialogs
@@ -115,6 +121,7 @@ web/
 - **`UlarnGame`** is decoupled from DOM/Canvas and communicates via an event queue (`emit()` / `consumeEvents()`) for SFX, movement animations, projectiles, AoE, and player death.
 - **Map dimensions**: `MAXX = 67`, `MAXY = 17` across 21 levels: `Town (H)` (`0`), `Dungeon 1..15` (`1..15`), and `Volcano V1..V5` (`16..20`).
 - **Time limit (`TIMELIMIT = 40000`)**: `400` mobuls (`100` turns = `1` mobul). Reaching `0` mobuls left does not instant-kill in the dungeon (Time Warp can still reduce `gtime`), but entering Home with `gtime > TIMELIMIT` ends the game.
+- **Town Fountain Limit (`TOWN_FOUNTAIN_MAX_USES = 5`)**: The Town fountain supports up to `5` combined drink/wash uses per run (persisted via `worldFlags.townFountainUses`) before permanently drying into `OBJ.ODEADFOUNTAIN`; Dungeon and Volcano fountains remain uncapped.
 - **Persistence**: `saveGame()` / `loadGame()` serialize full game state to `localStorage` under `ularn_iso_save_v1` (high scores under `ularn_iso_scores_v1`).
 
 ### Balance Modes (`classic` vs `casual`)
@@ -122,9 +129,11 @@ Controlled by `game.balanceMode` (`'classic' | 'casual'`, exposed via `game.isCa
 - **Visibility (`revealAround`)**: Classic reveals `radius = 1` (3×3); Casual reveals `radius = 2` (5×5). Active Awareness or carrying an Orb of Enlightenment (`passives.orb`) expands reveal to `radius = 3` (7×7).
 - **Combat & hazards**: Casual lowers the melee to-hit threshold, increases minimum hit chance, reduces lemming split chance (`15%` vs `40%`), speeds up HP/SP regeneration, and prevents instant death from bottomless pits/trapdoors (dealing heavy non-lethal damage if HP > 1).
 
-### Renderer & Input (`src/render/renderer.js`, `src/main.js`)
-- **Isometric 2:1 projection** with smooth walk queue (`walkQueue`) for click-to-walk pathfinding, right/middle-drag panning, and wall view modes (`cutaway`, etc.).
+### Renderer & Input (`src/render/renderer.js`, `src/main.js`, `src/holdRepeat.js`, `src/features.js`)
+- **Isometric 2:1 projection** with smooth walk queue (`walkQueue`) for click/tap-to-walk pathfinding, right/middle-drag panning, and wall view modes (`cutaway`, etc.).
 - **Torchlight dimming**: Explored tiles (`lv.know[x][y]`) beyond `sightRadius` (`4` normally, `6` with Awareness/Orb) are dimmed outside Town.
+- **Unified Pointer Events & Press-and-Hold**: Supports desktop mouse and mobile touch (`pointerdown`/`pointermove`/`pointerup`/`pointercancel`) with `HoldRepeatController` (`0.32s` initial delay, `0.16s` repeat interval) and safety-stop guards for repeated adjacent melee attacks or self-tile waiting.
+- **Centralized Feature Toggles (`src/features.js`)**: `FEATURES` exposes `holdRepeatAttack`, `holdRepeatSelfWait`, and `holdRepeatVisualFeedback` in one configuration object.
 
 ---
 

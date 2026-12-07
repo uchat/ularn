@@ -159,6 +159,7 @@ function startNewRun(classId, name, difficulty, balanceMode) {
   deathDialogTimer = 0;
   ui.deferEndgameDialog = false;
   ui.activeDrawer = null;
+  ui.resetDiaryState();
   ui.hideTitleTooltip();
   ui.setTitleLaunching(false);
   ui.resetStatTracking();
@@ -197,6 +198,7 @@ const ui = new UIController(game, renderer, {
       deathDialogTimer = 0;
       ui.deferEndgameDialog = false;
       ui.activeDrawer = null;
+      ui.resetDiaryState();
       ui.hideTitleTooltip();
       ui.setTitleLaunching(false);
       ui.resetStatTracking();
@@ -213,6 +215,7 @@ const ui = new UIController(game, renderer, {
     deathDialogTimer = 0;
     ui.deferEndgameDialog = false;
     ui.activeDrawer = null;
+    ui.resetDiaryState();
     ui.hideTitleTooltip();
     game.state = 'title';
     canvas.style.cursor = 'default';
@@ -370,7 +373,7 @@ window.addEventListener('keydown', (ev) => {
   if (game.pendingModal) return;
 
   // Fast-forward any pending combat beats when the player issues a new gameplay command
-  if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (DIR_KEYS[ev.key] || game.pendingPrompt || 'icC^.Z'.includes(ev.key))) {
+  if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (DIR_KEYS[ev.key] || game.pendingPrompt || 'icmMC^.Z'.includes(ev.key))) {
     cancelHoldRepeat();
     flushPendingBeats();
     if (game.state !== 'playing') return;
@@ -390,6 +393,7 @@ window.addEventListener('keydown', (ev) => {
   // UI drawer & utility shortcuts
   if (ev.key === 'i') { ui.toggleDrawer('inventory'); return; }
   if (ev.key === 'c') { ui.toggleDrawer('spells'); return; }
+  if (ev.key === 'm' || ev.key === 'M') { ui.toggleDrawer('diary'); return; }
   if (ev.key === 'C') { walkQueue = []; game.closeDoor(); flushEventsAndSync(); return; }
   if (ev.key === '^') { walkQueue = []; game.identifyTraps(); flushEventsAndSync(); return; }
   if (ev.key === '.') { walkQueue = []; game.waitTurn(); flushEventsAndSync(); return; }

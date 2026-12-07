@@ -46,8 +46,10 @@ export class IsoRenderer {
     this.psionicWaves = [];
     this.dartHits = [];
     this.electricShocks = [];
+    this.lightningBolts = [];
     this.projectiles = [];
     this.aoeRings = [];
+    this.cloudKills = [];
     this.glitterBursts = [];
     this.floatingTexts = [];
     this.hoveredTile = null;
@@ -181,8 +183,10 @@ export class IsoRenderer {
         this.psionicWaves = [];
         this.dartHits = [];
         this.electricShocks = [];
+        this.lightningBolts = [];
         this.projectiles = [];
         this.aoeRings = [];
+        this.cloudKills = [];
         this.glitterBursts = [];
         this.wallAnim.fill(0);
       } else if (ev.type === 'playerMove') {
@@ -364,13 +368,21 @@ export class IsoRenderer {
           maxLife: 1.5,
         });
       } else if (ev.type === 'projectile') {
-        this.projectiles.push({ path: ev.path, color: ev.color, progress: 0 });
+        if (ev.style === 'lightning') {
+          this.spawnLightningBolt(ev.path, ev.color || '#fde047');
+        } else {
+          this.projectiles.push({ path: ev.path, color: ev.color, progress: 0 });
+        }
       } else if (ev.type === 'spellFizzle') {
         this.spawnSpellFizzle(ev);
       } else if (ev.type === 'polymorph') {
         this.spawnPolymorph(ev);
       } else if (ev.type === 'aoe') {
-        this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
+        if (ev.style === 'cloudkill') {
+          this.spawnCloudKill(ev.x, ev.y, game);
+        } else {
+          this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
+        }
       } else if (ev.type === 'heal') {
         this.spawnHealGlitter(ev, game);
       } else if (ev.type === 'monsterAppear') {
@@ -1142,6 +1154,242 @@ export class IsoRenderer {
     });
   }
 
+  /** Spawn a jagged gold-yellow + white-core lightning bolt along a missile path. */
+  spawnLightningBolt(path, color = '#fde047') {
+    if (!Array.isArray(path) || path.length < 2) return;
+
+    const pts = [];
+    for (const p of path) {
+      const last = pts[pts.length - 1];
+      if (!last || last.x !== p.x || last.y !== p.y) pts.push({ x: p.x, y: p.y });
+    }
+    if (pts.length < 2) return;
+
+    const f = deltaToFacing(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    this.playerAnim.flipX = f.flipX;
+    this.playerAnim.isBack = f.isBack;
+
+    // Collapse collinear tiles into straight legs while keeping bounce/turn vertices.
+    const vertices = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const prev = vertices[vertices.length - 1];
+      const cur = pts[i];
+      const next = pts[i + 1];
+      const dx1 = cur.x - prev.x;
+      const dy1 = cur.y - prev.y;
+      const dx2 = next.x - cur.x;
+      const dy2 = next.y - cur.y;
+      const collinearSameDir = dx1 * dy2 === dy1 * dx2 && dx1 * dx2 + dy1 * dy2 > 0;
+      if (!collinearSameDir) vertices.push(cur);
+    }
+    vertices.push(pts[pts.length - 1]);
+
+    const isoVerts = vertices.map((v) => {
+      const iso = gridToIso(v.x, v.y);
+      return { x: iso.x, y: iso.y - 18 };
+    });
+
+    const legs = [];
+    const bounces = [];
+    let totalLen = 0;
+    for (let i = 0; i < isoVerts.length - 1; i++) {
+      const a = isoVerts[i];
+      const b = isoVerts[i + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.5) continue;
+      if (i > 0) bounces.push({ x: a.x, y: a.y, dist: totalLen });
+      legs.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y, len, startDist: totalLen, legIdx: legs.length });
+      totalLen += len;
+    }
+    if (legs.length === 0) return;
+
+    const forks = [];
+    const eligibleLegs = legs.filter((l) => l.len >= 28);
+    if (eligibleLegs.length > 0) {
+      const targetForks = eligibleLegs.length === 1 && eligibleLegs[0].len < 56 ? 1 : 2;
+      for (let i = 0; i < targetForks; i++) {
+        const leg = eligibleLegs[i % eligibleLegs.length];
+        const t = targetForks === 2 && eligibleLegs.length === 1
+          ? (i === 0 ? 0.34 : 0.64) + (Math.random() - 0.5) * 0.08
+          : 0.30 + Math.random() * 0.42;
+        const startX = leg.x0 + (leg.x1 - leg.x0) * t;
+        const startY = leg.y0 + (leg.y1 - leg.y0) * t;
+        const baseAngle = Math.atan2(leg.y1 - leg.y0, leg.x1 - leg.x0);
+        const side = i % 2 === 0 ? 1 : -1;
+        const forkAngle = baseAngle + side * (0.6 + Math.random() * 0.35);
+        const forkLen = 14 + Math.random() * 10;
+        forks.push({
+          anchorDist: leg.startDist + leg.len * t,
+          startX,
+          startY,
+          endX: startX + Math.cos(forkAngle) * forkLen,
+          endY: startY + Math.sin(forkAngle) * forkLen,
+          seed: Math.random() * 100,
+        });
+      }
+    }
+
+    const endPt = isoVerts[isoVerts.length - 1];
+    this.lightningBolts.push({
+      legs,
+      bounces,
+      forks,
+      endX: endPt.x,
+      endY: endPt.y,
+      totalLen,
+      progress: 0,
+      duration: 0.36,
+      seed: Math.random() * 100,
+      color,
+    });
+
+    this.shakeAmt = Math.max(this.shakeAmt, 3);
+
+    const sparkCols = ['#fde047', '#fef08a', '#ffffff'];
+    const spawnImpactSparks = (wx, wy, count) => {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 28 + Math.random() * 52;
+        const life = 0.22 + Math.random() * 0.16;
+        this.particles.push({
+          wx,
+          wy,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd * 0.65 - 16 - Math.random() * 12,
+          gravity: 95,
+          size: 1.5 + Math.random() * 1.3,
+          color: sparkCols[i % sparkCols.length],
+          life,
+          maxLife: life,
+        });
+      }
+    };
+    spawnImpactSparks(endPt.x, endPt.y, 10);
+    for (const b of bounces) spawnImpactSparks(b.x, b.y, 6);
+  }
+
+  /** Spawn a wall-aware 3x3 acid-green Cloud Kill miasma with a clear eye over the hero. */
+  spawnCloudKill(gx, gy, game) {
+    const lv = game?.currentLevel;
+    const center = gridToIso(gx, gy);
+    const openTiles = [];
+
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        const tx = gx + dx;
+        const ty = gy + dy;
+        if (tx < 0 || tx >= MAXX || ty < 0 || ty >= MAXY) continue;
+        if (lv && lv.item[tx]?.[ty] === OBJ.OWALL) continue;
+        const iso = gridToIso(tx, ty);
+        openTiles.push({
+          gx: tx,
+          gy: ty,
+          x: iso.x,
+          y: iso.y,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+    }
+
+    const bubbles = [];
+    if (openTiles.length > 0) {
+      for (const t of openTiles) {
+        const count = 2 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < count; i++) {
+          bubbles.push({
+            x: t.x + (Math.random() - 0.5) * 26,
+            y: t.y + (Math.random() - 0.5) * 12,
+            rise: 18 + Math.random() * 14,
+            r: 2.0 + Math.random() * 2.0,
+            delay: Math.random() * 0.42,
+            life: 0.55 + Math.random() * 0.35,
+            wobble: (Math.random() - 0.5) * 8,
+            phase: Math.random() * Math.PI * 2,
+            color: i % 2 === 0 ? '#bef264' : '#d9f99d',
+          });
+        }
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.random() * 0.4;
+        bubbles.push({
+          x: center.x + Math.cos(a) * 18,
+          y: center.y + Math.sin(a) * 9,
+          rise: 18 + Math.random() * 14,
+          r: 2.0 + Math.random() * 2.0,
+          delay: Math.random() * 0.42,
+          life: 0.55 + Math.random() * 0.35,
+          wobble: (Math.random() - 0.5) * 8,
+          phase: Math.random() * Math.PI * 2,
+          color: i % 2 === 0 ? '#bef264' : '#d9f99d',
+        });
+      }
+    }
+
+    this.cloudKills.push({
+      cx: center.x,
+      cy: center.y,
+      tiles: openTiles,
+      bubbles,
+      elapsed: 0,
+      duration: 1.35,
+    });
+
+    const cloudRgb = ['132, 204, 22', '101, 163, 13', '163, 230, 53', '77, 124, 15', '63, 98, 18'];
+    let colorIdx = 0;
+    const pushPuff = (wx, wy, vx, vy) => {
+      const life = 1.0 + Math.random() * 0.48;
+      this.particles.push({
+        wx,
+        wy,
+        vx,
+        vy,
+        gravity: -5,
+        drag: 2.6,
+        size: 8 + Math.random() * 5,
+        grow: 8 + Math.random() * 4,
+        soft: true,
+        alpha: 0.54,
+        rgb: cloudRgb[colorIdx++ % cloudRgb.length],
+        color: '#84cc16',
+        life,
+        maxLife: life,
+      });
+    };
+
+    if (openTiles.length > 0) {
+      for (const t of openTiles) {
+        const dx = t.x - center.x;
+        const dy = t.y - center.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const puffs = 3 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < puffs; i++) {
+          const drift = 6 + Math.random() * 9;
+          pushPuff(
+            t.x + nx * (4 + Math.random() * 6) + (Math.random() - 0.5) * 18,
+            t.y - 6 + ny * (2 + Math.random() * 4) + (Math.random() - 0.5) * 8,
+            nx * drift + (Math.random() - 0.5) * 6,
+            -4 - Math.random() * 7 + ny * drift * 0.4,
+          );
+        }
+      }
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.random() * 0.3;
+        const drift = 6 + Math.random() * 6;
+        pushPuff(
+          center.x + Math.cos(a) * 18,
+          center.y - 6 + Math.sin(a) * 9,
+          Math.cos(a) * drift,
+          -4 - Math.random() * 7 + Math.sin(a) * drift * 0.4,
+        );
+      }
+    }
+  }
+
   update(dt, game) {
     this.time += dt;
     const pa = this.playerAnim;
@@ -1272,6 +1520,11 @@ export class IsoRenderer {
       sh.progress += dt / sh.duration;
       if (sh.progress >= 1) this.electricShocks.splice(i, 1);
     }
+    for (let i = this.lightningBolts.length - 1; i >= 0; i--) {
+      const lb = this.lightningBolts[i];
+      lb.progress += dt / lb.duration;
+      if (lb.progress >= 1) this.lightningBolts.splice(i, 1);
+    }
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       this.projectiles[i].progress += dt * 4.2;
       if (this.projectiles[i].progress >= 1) this.projectiles.splice(i, 1);
@@ -1279,6 +1532,10 @@ export class IsoRenderer {
     for (let i = this.aoeRings.length - 1; i >= 0; i--) {
       this.aoeRings[i].progress += dt * 2.5;
       if (this.aoeRings[i].progress >= 1) this.aoeRings.splice(i, 1);
+    }
+    for (let i = this.cloudKills.length - 1; i >= 0; i--) {
+      this.cloudKills[i].elapsed += dt;
+      if (this.cloudKills[i].elapsed >= this.cloudKills[i].duration) this.cloudKills.splice(i, 1);
     }
     for (let i = this.glitterBursts.length - 1; i >= 0; i--) {
       const gb = this.glitterBursts[i];
@@ -1619,6 +1876,79 @@ export class IsoRenderer {
       ctx.restore();
     }
 
+    for (const ck of this.cloudKills) {
+      const p = ck.elapsed / ck.duration;
+      const expand = p < 0.22
+        ? 0.35 + 0.65 * (1 - (1 - p / 0.22) ** 2)
+        : 1 + (p - 0.22) * 0.08;
+      const alpha = p < 0.14
+        ? p / 0.14
+        : (p < 0.68 ? 1 : Math.max(0, 1 - (p - 0.68) / 0.32));
+
+      ctx.save();
+      for (const t of ck.tiles) {
+        const wob = Math.sin(ck.elapsed * 4.5 + t.phase) * 1.6;
+        const outerRx = Math.max(4, 29 * expand + wob);
+        const innerRx = Math.max(3, 20 * expand - wob * 0.5);
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = 'rgba(77, 124, 15, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(t.x, t.y, outerRx, outerRx * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(132, 204, 22, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(t.x, t.y, innerRx, innerRx * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (ck.elapsed < 0.55) {
+        const rp = ck.elapsed / 0.55;
+        const eyeRx = 16 + rp * 9;
+        ctx.globalAlpha = (1 - rp) * 0.65;
+        ctx.strokeStyle = '#a3e635';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(ck.cx, ck.cy, eyeRx, eyeRx * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      for (const b of ck.bubbles) {
+        const bt = (ck.elapsed - b.delay) / b.life;
+        if (bt <= 0 || bt >= 1) continue;
+        const bx = b.x + Math.sin(bt * Math.PI * 2 + b.phase) * b.wobble * 0.35;
+        const by = b.y - 6 - bt * b.rise;
+
+        if (bt < 0.85) {
+          const br = b.r * (0.7 + bt * 0.45);
+          ctx.globalAlpha = alpha * Math.min(1, bt * 4);
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = '#ecfccb';
+          ctx.beginPath();
+          ctx.arc(bx - br * 0.3, by - br * 0.3, Math.max(0.7, br * 0.28), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const popFrac = Math.max(0, 1 - (bt - 0.85) / 0.15);
+          ctx.globalAlpha = alpha * popFrac;
+          ctx.strokeStyle = '#d9f99d';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(bx - 3.5, by);
+          ctx.lineTo(bx + 3.5, by);
+          ctx.moveTo(bx, by - 3.5);
+          ctx.lineTo(bx, by + 3.5);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     for (const ex of this.explosions) {
       const r = 10 + ex.progress * 38;
       const alpha = Math.max(0, 1 - ex.progress);
@@ -1915,6 +2245,113 @@ export class IsoRenderer {
       //   ctx.lineWidth = 1.6;
       //   ctx.stroke();
       // }
+
+      ctx.restore();
+    }
+
+    for (const bolt of this.lightningBolts) {
+      const extendT = Math.min(1, bolt.progress / 0.18);
+      const reach = bolt.totalLen * extendT;
+      const alpha = bolt.progress < 0.62 ? 1 : Math.max(0, 1 - (bolt.progress - 0.62) / 0.38);
+      const flicker = Math.floor(bolt.progress * 9);
+      const widthScale = bolt.progress < 0.62 ? 1 : 0.45 + 0.55 * alpha;
+      const jitter = (k) => Math.sin(bolt.seed + flicker * 15.1 + k * 7.7);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const drawBoltStroke = (pts, outerWidth, innerWidth, blur) => {
+        if (pts.length < 2) return;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.strokeStyle = bolt.color;
+        ctx.lineWidth = outerWidth;
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = blur;
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = innerWidth;
+        ctx.stroke();
+      };
+
+      for (const leg of bolt.legs) {
+        if (reach <= leg.startDist) break;
+        const visLen = Math.min(leg.len, reach - leg.startDist);
+        const visFrac = visLen / leg.len;
+        const dx = (leg.x1 - leg.x0) * visFrac;
+        const dy = (leg.y1 - leg.y0) * visFrac;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const segments = Math.max(3, Math.min(14, Math.round(visLen / 20)));
+        const bias = leg.legIdx > 0 ? 4 : 0;
+        const boltPts = [];
+        for (let i = 0; i <= segments; i++) {
+          const t = i / segments;
+          const isEndpoint = i === 0 || (i === segments && visFrac >= 0.999);
+          const off = isEndpoint ? 0 : jitter(leg.legIdx * 31 + i) * 7.5 + bias;
+          boltPts.push({
+            x: leg.x0 + dx * t + nx * off,
+            y: leg.y0 + dy * t + ny * off,
+          });
+        }
+        drawBoltStroke(boltPts, 4.2 * widthScale, 1.7 * widthScale, 10);
+      }
+
+      if (bolt.progress < 0.72) {
+        for (let fi = 0; fi < bolt.forks.length; fi++) {
+          const fk = bolt.forks[fi];
+          if (reach < fk.anchorDist) continue;
+          const fdx = fk.endX - fk.startX;
+          const fdy = fk.endY - fk.startY;
+          const flen = Math.hypot(fdx, fdy) || 1;
+          const fnx = -fdy / flen;
+          const fny = fdx / flen;
+          const midOff = Math.sin(fk.seed + flicker * 11.3) * 4.5;
+          const forkPts = [
+            { x: fk.startX, y: fk.startY },
+            { x: fk.startX + fdx * 0.5 + fnx * midOff, y: fk.startY + fdy * 0.5 + fny * midOff },
+            { x: fk.endX, y: fk.endY },
+          ];
+          drawBoltStroke(forkPts, 2.2 * widthScale, 0.9 * widthScale, 6);
+        }
+      }
+
+      const drawImpactFlash = (ix, iy) => {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
+        ctx.beginPath();
+        ctx.arc(ix, iy, flicker % 2 === 0 ? 13 : 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(ix - 7, iy);
+        ctx.lineTo(ix + 7, iy);
+        ctx.moveTo(ix, iy - 7);
+        ctx.lineTo(ix, iy + 7);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ix, iy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      if (bolt.progress < 0.55) {
+        for (const b of bolt.bounces) {
+          if (reach >= b.dist) drawImpactFlash(b.x, b.y);
+        }
+      }
+      if (extendT >= 1 && bolt.progress < 0.60) {
+        drawImpactFlash(bolt.endX, bolt.endY);
+      }
 
       ctx.restore();
     }

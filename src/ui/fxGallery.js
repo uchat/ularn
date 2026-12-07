@@ -1,5 +1,5 @@
 import { UlarnGame } from '../engine/game.js';
-import { MONSTERS, MON_ID, OBJ } from '../engine/constants.js';
+import { DIR_OFF, MONSTERS, MON_ID, OBJ } from '../engine/constants.js';
 import { IsoRenderer } from '../render/renderer.js';
 import { sound } from '../audio.js';
 
@@ -89,6 +89,10 @@ function formatEventTag(ev) {
       return `playerFall(${ev.dmg > 0 ? `-${ev.dmg}` : 'safe'})`;
     case 'spellFizzle':
       return `spellFizzle(${ev.reason || 'fizzle'})`;
+    case 'projectile':
+      return ev.style ? `projectile(${ev.style})` : 'projectile';
+    case 'aoe':
+      return ev.style ? `aoe(${ev.style})` : 'aoe';
     case 'heal':
       return `heal(${ev.target}${ev.amount > 0 ? ` +${ev.amount}` : ''}${ev.source ? ` ${ev.source}` : ''})`;
     case 'monsterAppear':
@@ -529,6 +533,34 @@ function ensureFxDialog() {
       });
       sandboxGame.loseHp(18);
       flushSandboxEvents('Reflected Missile', eventBar);
+    }),
+    makeBtn('Lightning (lit)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'lit', name: 'Lightning', color: '#fde047', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.fireMissile(22, 42, 'A crackling lightning bolt strikes', dir, '#fde047', { style: 'lightning' });
+      flushSandboxEvents('Lightning (lit)', eventBar);
+    }),
+    makeBtn('Reflected Lightning', () => {
+      const { mx, my } = prepareStage({ monId: 0, fixtureAtMon: OBJ.OMIRROR });
+      sandboxGame.emit('sfx', { name: 'lightning' });
+      sandboxGame.emit('projectile', {
+        path: [{ x: HERO_X, y: HERO_Y }, { x: mx, y: my }, { x: HERO_X, y: HERO_Y }],
+        color: '#fde047',
+        style: 'lightning',
+      });
+      sandboxGame.loseHp(22);
+      flushSandboxEvents('Reflected Lightning', eventBar);
+    }),
+    makeBtn('Cloud Kill (ckl)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'ckl', name: 'Cloud Kill', color: '#84cc16', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.omniSpell(19, 34, 'gasps in your poison cloud!', '#84cc16', { style: 'cloudkill' });
+      flushSandboxEvents('Cloud Kill (ckl)', eventBar);
     }),
     makeBtn('Demon Backfire', () => {
       const { mx, my } = prepareStage({ monId: 0 });

@@ -8,6 +8,7 @@ import {
   WEAPON_IDS, POWERFUL_WEAPON_IDS, TOWN_FOUNTAIN_MAX_USES,
 } from '../src/engine/constants.js';
 import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
+import { getMonsterDiaryInfo, getMonsterDiaryEntries } from '../src/engine/monsterDiary.js';
 import { splitTurnEvents, PLAYER_TO_MONSTER_DELAY, MONSTER_STAGGER_DELAY } from '../src/render/turnSequencer.js';
 import { is_debug } from '../src/debug.js';
 import { DEBUG_TOOLBAR_ITEMS, initDebugToolbar } from '../src/ui/debugToolbar.js';
@@ -2827,4 +2828,379 @@ test('HoldRepeatController holdRepeatVisualFeedback toggle gates indicator and t
   assert.ok(repeating);
   assert.equal(repeating.repeating, true);
   assert.equal(repeating.progress, 1);
+});
+
+test('getMonsterDiaryInfo covers all 65 monsters factually with no spoiler hints', () => {
+  assert.equal(getMonsterDiaryInfo(0), null);
+  assert.equal(getMonsterDiaryInfo(-1), null);
+  assert.equal(getMonsterDiaryInfo(999), null);
+
+  const forbiddenTerms = [
+    'Cube of Undead',
+    'Eye of Larn',
+    'Fire Resistance',
+    'Dragon Slaying',
+    'Vorpal',
+    'Staff of Power',
+    'Undead Protection',
+    'Spirit Protection',
+    'Thief',
+  ];
+
+  for (let id = 1; id < MONSTERS.length; id++) {
+    const info = getMonsterDiaryInfo(id);
+    assert.ok(info, `Missing diary info for monster #${id}`);
+    assert.equal(info.id, id);
+    assert.equal(info.hp, MONSTERS[id].hp);
+    assert.equal(info.ac, MONSTERS[id].ac);
+    assert.equal(info.damage, MONSTERS[id].dam);
+    assert.equal(info.exp, MONSTERS[id].exp);
+    assert.ok(info.abilities.length > 0, `Monster #${id} should have at least one ability entry`);
+    const joined = info.abilities.map((a) => `${a.label}: ${a.detail}`).join(' ');
+    for (const term of forbiddenTerms) {
+      assert.ok(!joined.includes(term), `Diary info for #${id} should not leak hint "${term}"`);
+    }
+  }
+
+  assert.ok(getMonsterDiaryInfo(MON_ID.RUSTMONSTER).abilities.some((a) => a.label === 'Rust'));
+  assert.ok(getMonsterDiaryInfo(MON_ID.RUSTMONSTER).abilities.some((a) => a.label === 'Weapon Dulling'));
+  assert.ok(getMonsterDiaryInfo(MON_ID.TROLL).abilities.some((a) => a.label === 'Regeneration'));
+  assert.ok(getMonsterDiaryInfo(MON_ID.WRAITH).abilities.some((a) => a.label === 'Life Drain'));
+  assert.ok(getMonsterDiaryInfo(MON_ID.LEMMING).abilities.some((a) => a.label === 'Swarm'));
+  assert.ok(getMonsterDiaryInfo(MON_ID.ELF).abilities.some((a) => a.label === 'Archery'));
+  assert.ok(getMonsterDiaryInfo(MON_ID.METAMORPH).abilities.some((a) => a.label === 'Shapeshift'));
+  assert.ok(getMonsterDiaryInfo(MON_ID.DEMONPRINCE).abilities.some((a) => a.label === 'Wall Phasing'));
+  assert.ok(getMonsterDiaryInfo(MON_ID.LUCIFER).abilities.some((a) => a.label === 'Spell Reflect'));
+});
+
+test('Monster Diary records only actual combat kills, clears on new game, and persists across save/load', () => {
+  const g = new UlarnGame();
+  g.startNewGame('h', 'Slayer', 0); // Lance of Death
+  g.enterLevel(1, 20, 8, true);
+  const lv = g.currentLevel;
+
+  // Clear nearby monsters/items for deterministic checks
+  for (let x = 15; x <= 25; x++) {
+    for (let y = 3; y <= 13; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+
+  assert.deepEqual(g.monsterDiary, {});
+  assert.equal(g.monsterDiaryUnread, false);
+
+  // 1. Melee kill via hitMonster -> hitMon records entry and marks unread
+  g.stats.dex = 40;
+  lv.mon[21][8] = MON_ID.ORC;
+  lv.hitp[21][8] = MONSTERS[MON_ID.ORC].hp;
+  g.hitMonster(21, 8);
+  assert.equal(g.monsterDiary[MON_ID.ORC].kills, 1);
+  assert.equal(g.monsterDiaryUnread, true);
+
+  // Reading diary clears unread flag; killing same species again does not re-trigger unread
+  g.markMonsterDiaryRead();
+  assert.equal(g.monsterDiaryUnread, false);
+  lv.mon[21][8] = MON_ID.ORC;
+  lv.hitp[21][8] = MONSTERS[MON_ID.ORC].hp;
+  g.hitMonster(21, 8);
+  assert.equal(g.monsterDiary[MON_ID.ORC].kills, 2);
+  assert.equal(g.monsterDiaryUnread, false);
+
+  // 2. Combat spell kill via applySpellHit -> hitMon records new species
+  lv.mon[22][8] = MON_ID.KOBOLD;
+  lv.hitp[22][8] = MONSTERS[MON_ID.KOBOLD].hp;
+  const spellRes = g.applySpellHit(22, 8, 50, { emitKillSfx: false });
+  assert.equal(spellRes.killed, true);
+  assert.equal(g.monsterDiary[MON_ID.KOBOLD].kills, 1);
+  assert.equal(g.monsterDiaryUnread, true);
+  g.markMonsterDiaryRead();
+
+  // 3. Annihilation spell kill via annihilateNearby records non-demon kills
+  lv.mon[20][9] = MON_ID.GNOME;
+  lv.hitp[20][9] = MONSTERS[MON_ID.GNOME].hp;
+  g.annihilateNearby();
+  assert.equal(g.monsterDiary[MON_ID.GNOME].kills, 1);
+  assert.equal(g.monsterDiaryUnread, true);
+  g.markMonsterDiaryRead();
+
+  // 4. Non-fight deaths must NOT be recorded in Monster Diary
+  // 4a. Sphere of Annihilation (moveSpheres)
+  lv.mon[23][8] = MON_ID.YETI;
+  lv.hitp[23][8] = MONSTERS[MON_ID.YETI].hp;
+  lv.spheres.push({ x: 22, y: 8, dir: 2, life: 5 });
+  // Fix random dir wobble? Instead test both moveSpheres and monster stepping into sphere directly:
+  lv.mon[24][8] = MON_ID.ZOMBIE;
+  lv.hitp[24][8] = MONSTERS[MON_ID.ZOMBIE].hp;
+  lv.item[25][8] = OBJ.OANNIHILATION;
+  g.performMonsterMove(24, 8, 25, 8);
+  assert.equal(lv.mon[25][8], 0);
+  assert.equal(g.monsterDiary[MON_ID.ZOMBIE], undefined);
+
+  // Move sphere directly onto Yeti (force deterministic step by putting sphere adjacent with life)
+  const origRandom = Math.random;
+  Math.random = () => 0.9; // avoid rnd(10) < 3 random dir change
+  try {
+    lv.spheres = [{ x: 22, y: 8, dir: 2, life: 5 }];
+    lv.item[22][8] = OBJ.OANNIHILATION;
+    g.moveSpheres();
+  } finally {
+    Math.random = origRandom;
+  }
+  assert.equal(lv.mon[23][8], 0);
+  assert.equal(g.monsterDiary[MON_ID.YETI], undefined);
+  lv.spheres = [];
+
+  // 4b. Pit fall
+  lv.mon[18][8] = MON_ID.JACKAL;
+  lv.hitp[18][8] = MONSTERS[MON_ID.JACKAL].hp;
+  lv.item[19][8] = OBJ.OPIT;
+  g.performMonsterMove(18, 8, 19, 8);
+  assert.equal(lv.mon[19][8], 0);
+  assert.equal(g.monsterDiary[MON_ID.JACKAL], undefined);
+
+  // 4c. Arrow / dart trap kill
+  lv.mon[17][8] = MON_ID.SNAKE;
+  lv.hitp[17][8] = 1;
+  lv.item[18][9] = OBJ.OTRAPARROW;
+  g.performMonsterMove(17, 8, 18, 9);
+  assert.equal(lv.mon[18][9], 0);
+  assert.equal(g.monsterDiary[MON_ID.SNAKE], undefined);
+
+  // 4d. Leprechaun gold theft & vanish
+  g.stats.gold = 100;
+  lv.mon[21][7] = MON_ID.LEPRECHAUN;
+  lv.hitp[21][7] = MONSTERS[MON_ID.LEPRECHAUN].hp;
+  const vanished = g.specialAttack(8, 21, 7, MONSTERS[MON_ID.LEPRECHAUN]);
+  assert.equal(vanished, true);
+  assert.equal(lv.mon[21][7], 0);
+  assert.equal(g.monsterDiary[MON_ID.LEPRECHAUN], undefined);
+
+  // 4e. Genocide scroll
+  lv.mon[16][8] = MON_ID.HOBGOBLIN;
+  lv.hitp[16][8] = MONSTERS[MON_ID.HOBGOBLIN].hp;
+  g.genocideMonster(MON_ID.HOBGOBLIN);
+  assert.equal(lv.mon[16][8], 0);
+  assert.equal(g.monsterDiary[MON_ID.HOBGOBLIN], undefined);
+  assert.equal(g.monsterDiaryUnread, false);
+
+  // Sorting check: ORC (kills=2, lv=2, lastOrder=2), KOBOLD (kills=1, lv=1, lastOrder=3), GNOME (kills=1, lv=1, lastOrder=4)
+  assert.deepEqual(
+    getMonsterDiaryEntries(g.monsterDiary, 'recent').map((e) => e.id),
+    [MON_ID.GNOME, MON_ID.KOBOLD, MON_ID.ORC],
+  );
+  assert.deepEqual(
+    getMonsterDiaryEntries(g.monsterDiary, 'kills').map((e) => e.id),
+    [MON_ID.ORC, MON_ID.GNOME, MON_ID.KOBOLD],
+  );
+  assert.deepEqual(
+    getMonsterDiaryEntries(g.monsterDiary, 'level').map((e) => e.id),
+    [MON_ID.ORC, MON_ID.GNOME, MON_ID.KOBOLD],
+  );
+  assert.deepEqual(
+    getMonsterDiaryEntries(g.monsterDiary, 'name').map((e) => e.id),
+    [MON_ID.GNOME, MON_ID.KOBOLD, MON_ID.ORC],
+  );
+
+  // 5. Save / Load persistence + legacy save fallback
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    assert.equal(g.saveGame(), true);
+    const reloaded = new UlarnGame();
+    assert.equal(reloaded.loadGame(), true);
+    assert.deepEqual(reloaded.monsterDiary, g.monsterDiary);
+    assert.equal(reloaded.monsterDiarySeq, g.monsterDiarySeq);
+    assert.equal(reloaded.monsterDiaryUnread, false);
+
+    // Legacy save without monsterDiary field defaults cleanly to {}
+    const parsed = JSON.parse(store.get('ularn_iso_save_v1'));
+    delete parsed.monsterDiary;
+    delete parsed.monsterDiarySeq;
+    store.set('ularn_iso_save_v1', JSON.stringify(parsed));
+    const legacyLoaded = new UlarnGame();
+    assert.equal(legacyLoaded.loadGame(), true);
+    assert.deepEqual(legacyLoaded.monsterDiary, {});
+    assert.equal(legacyLoaded.monsterDiarySeq, 0);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+
+  // 6. Starting a new game clears the diary completely
+  g.startNewGame('f', 'Fresh', 0);
+  assert.deepEqual(g.monsterDiary, {});
+  assert.equal(g.monsterDiarySeq, 0);
+  assert.equal(g.monsterDiaryUnread, false);
+  assert.deepEqual(getMonsterDiaryEntries(g.monsterDiary), []);
+});
+
+test('Lightning (lit) emits lightning projectile style and sfx while keeping Pulverization separate', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'StormMage', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.wizard = true;
+  g.stats.level = 20;
+  g.stats.int = 99;
+  g.stats.spells = 20;
+  g.stats.spellMax = 20;
+
+  const lv = g.currentLevel;
+  for (let x = 15; x <= 26; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+  lv.item[23][8] = OBJ.OWALL;
+
+  // 1. Casting lit (spellIdx 22) emits projectile(style: 'lightning') and sfx('lightning') without sfx('spell')
+  let castEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 20;
+    g.consumeEvents();
+    g.executeSpell(22, 2); // east (+1, 0)
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      castEvents = evs;
+      break;
+    }
+  }
+  assert.ok(castEvents, 'Expected lit cast to succeed within 20 attempts');
+  const litProj = castEvents.find((e) => e.type === 'projectile');
+  assert.ok(litProj, 'Expected projectile event for lit');
+  assert.equal(litProj.style, 'lightning');
+  assert.equal(litProj.color, '#fde047');
+  assert.ok(castEvents.some((e) => e.type === 'sfx' && e.name === 'lightning'), 'Expected lightning sfx');
+  assert.ok(!castEvents.some((e) => e.type === 'sfx' && e.name === 'spell'), 'Expected generic spell sfx to be replaced');
+
+  // 2. Casting lit while confused emits spellFizzle + fizzle sfx, and neither lightning sfx nor projectile
+  g.timers.confuse = 5;
+  g.stats.spells = 20;
+  g.consumeEvents();
+  g.executeSpell(22, 2);
+  const confusedEvents = g.consumeEvents();
+  assert.ok(confusedEvents.some((e) => e.type === 'spellFizzle' && e.reason === 'confused'));
+  assert.ok(confusedEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.ok(!confusedEvents.some((e) => e.type === 'sfx' && e.name === 'lightning'));
+  assert.ok(!confusedEvents.some((e) => e.type === 'projectile'));
+  g.timers.confuse = 0;
+
+  // 3. Scroll of Pulverization (isScrollRay with spellIdx 22) does NOT emit style: 'lightning' or lightning sfx
+  g.consumeEvents();
+  g.pendingDirection = { spellIdx: 22, code: 'pulv', name: 'Pulverization', isScrollRay: true };
+  g.castSpellInDirection(2);
+  const pulvEvents = g.consumeEvents();
+  const pulvProj = pulvEvents.find((e) => e.type === 'projectile');
+  assert.ok(pulvProj, 'Expected projectile event for Pulverization');
+  assert.equal(pulvProj.style, undefined);
+  assert.equal(pulvProj.color, '#f43f5e');
+  assert.ok(!pulvEvents.some((e) => e.type === 'sfx' && e.name === 'lightning'));
+
+  // 4. splitTurnEvents sequences lightning projectile & sfx in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'lit', name: 'Lightning', color: '#fde047', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'lightning' },
+    { type: 'projectile', path: [{ x: 20, y: 8 }, { x: 22, y: 8 }], color: '#fde047', style: 'lightning' },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'projectile' && e.style === 'lightning'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'lightning'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});
+
+test('Cloud Kill (ckl) emits cloudkill aoe style and sfx while keeping Flood and Magic Fire separate', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'VenomMage', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.wizard = true;
+  g.stats.level = 20;
+  g.stats.int = 99;
+  g.stats.spells = 20;
+  g.stats.spellMax = 20;
+
+  const lv = g.currentLevel;
+  for (let x = 15; x <= 25; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+
+  // 1. Casting ckl (spellIdx 19) emits aoe(style: 'cloudkill') and sfx('cloudkill') without sfx('spell')
+  let castEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 20;
+    g.consumeEvents();
+    g.executeSpell(19, 0);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      castEvents = evs;
+      break;
+    }
+  }
+  assert.ok(castEvents, 'Expected ckl cast to succeed within 20 attempts');
+  const cklAoe = castEvents.find((e) => e.type === 'aoe');
+  assert.ok(cklAoe, 'Expected aoe event for ckl');
+  assert.equal(cklAoe.style, 'cloudkill');
+  assert.equal(cklAoe.color, '#84cc16');
+  assert.ok(castEvents.some((e) => e.type === 'sfx' && e.name === 'cloudkill'), 'Expected cloudkill sfx');
+  assert.ok(!castEvents.some((e) => e.type === 'sfx' && e.name === 'spell'), 'Expected generic spell sfx to be replaced');
+
+  // 2. Casting ckl during timeStop emits spellFizzle + fizzle sfx, and neither cloudkill sfx nor aoe
+  g.timers.timeStop = 5;
+  g.stats.spells = 20;
+  g.consumeEvents();
+  g.executeSpell(19, 0);
+  const stoppedEvents = g.consumeEvents();
+  assert.ok(stoppedEvents.some((e) => e.type === 'spellFizzle' && e.reason === 'timeStop'));
+  assert.ok(stoppedEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.ok(!stoppedEvents.some((e) => e.type === 'sfx' && e.name === 'cloudkill'));
+  assert.ok(!stoppedEvents.some((e) => e.type === 'aoe'));
+  g.timers.timeStop = 0;
+
+  // 3. omniSpell for Flood (25) and Magic Fire (31) emits aoe without style: 'cloudkill' or cloudkill sfx
+  for (const [idx, verb, color] of [
+    [25, 'struggles for air in your flood!', '#0ea5e9'],
+    [31, 'cringes in your curtain of magic fire!', '#ef4444'],
+  ]) {
+    g.consumeEvents();
+    g.omniSpell(idx, 35, verb, color);
+    const evs = g.consumeEvents();
+    const aoeEv = evs.find((e) => e.type === 'aoe');
+    assert.ok(aoeEv, `Expected aoe event for spellIdx ${idx}`);
+    assert.equal(aoeEv.style, undefined);
+    assert.equal(aoeEv.color, color);
+    assert.ok(!evs.some((e) => e.type === 'sfx' && e.name === 'cloudkill'));
+  }
+
+  // 4. splitTurnEvents sequences cloudkill aoe & sfx in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'ckl', name: 'Cloud Kill', color: '#84cc16', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'cloudkill' },
+    { type: 'aoe', x: 20, y: 8, color: '#84cc16', style: 'cloudkill' },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'aoe' && e.style === 'cloudkill'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'cloudkill'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
 });

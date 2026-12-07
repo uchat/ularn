@@ -4,13 +4,15 @@ import {
 } from '../engine/constants.js';
 import { UlarnGame } from '../engine/game.js';
 import { pickRandomHeroName } from './heroNames.js';
+import { MonsterDiaryView } from './monsterDiaryView.js';
 
 export class UIController {
   constructor(game, renderer, callbacks) {
     this.game = game;
     this.renderer = renderer;
     this.cb = callbacks;
-    this.activeDrawer = null; // 'inventory' | 'spells' | 'help' | 'scores' | null
+    this.activeDrawer = null; // 'inventory' | 'spells' | 'diary' | 'help' | 'scores' | null
+    this.diaryView = new MonsterDiaryView();
     this.selectedClassId = null;
     this.titleLaunching = false;
     this.modalMessage = '';
@@ -75,6 +77,7 @@ export class UIController {
       topRightPanel: document.querySelector('.hud-panel.top-right'),
       bottomLeftPanel: document.querySelector('.hud-panel.bottom-left'),
       bottomRightPanel: document.querySelector('.hud-panel.bottom-right'),
+      btnDiary: document.getElementById('btn-diary'),
       btnMobileMap: document.getElementById('btn-mobile-map'),
       btnMobileLog: document.getElementById('btn-mobile-log'),
       btnMobileStats: document.getElementById('btn-mobile-stats'),
@@ -344,6 +347,7 @@ export class UIController {
     document.getElementById('btn-door').addEventListener('click', () => this.cb.onCloseDoor());
     document.getElementById('btn-teleport').addEventListener('click', () => this.cb.onTeleport());
     document.getElementById('btn-save').addEventListener('click', () => { this.game.saveGame(); this.sync(); });
+    document.getElementById('btn-diary').addEventListener('click', () => this.toggleDrawer('diary'));
     document.getElementById('btn-help').addEventListener('click', () => this.toggleDrawer('help'));
     document.getElementById('btn-scores').addEventListener('click', () => this.toggleDrawer('scores'));
     document.getElementById('btn-mute').addEventListener('click', () => {
@@ -521,8 +525,17 @@ export class UIController {
     rec.removeTimer = setTimeout(cleanup, 450);
   }
 
+  resetDiaryState() {
+    this.diaryView.reset();
+  }
+
   toggleDrawer(name) {
     this.activeDrawer = this.activeDrawer === name ? null : name;
+    if (this.activeDrawer === 'diary') {
+      this.game.markMonsterDiaryRead();
+    } else {
+      this.diaryView.stopAnimation();
+    }
     if (this.activeDrawer) {
       this.closeMobilePopovers();
     }
@@ -531,6 +544,7 @@ export class UIController {
 
   closeAllOverlays() {
     this.activeDrawer = null;
+    this.diaryView.stopAnimation();
     this.closeTitleInfo();
     this.closeMobilePopovers();
     if (this.game.pendingModal) {
@@ -547,6 +561,7 @@ export class UIController {
     this.els.titleOverlay.classList.toggle('hidden', !isTitle);
     this.els.hud.classList.toggle('hidden', isTitle);
     if (isTitle) {
+      this.diaryView.stopAnimation();
       this.resetStatTracking();
       this.clearLogToasts();
       this.closeMobilePopovers();
@@ -573,6 +588,9 @@ export class UIController {
     this.els.spText.textContent = `${s.spells} / ${s.spellMax}`;
 
     this.els.goldText.textContent = `${s.gold.toLocaleString()} gp`;
+    const hasUnreadDiary = Boolean(g.monsterDiaryUnread);
+    this.els.btnDiary?.classList.toggle('has-unread', hasUnreadDiary);
+    this.els.btnMobileMap?.classList.toggle('has-unread', hasUnreadDiary);
     const mobLeft = g.mobulsLeft;
     this.els.mobulText.textContent = `${g.mobulsElapsed} / 400 mobuls (${mobLeft} left)`;
     this.els.mobulText.classList.toggle('urgent', mobLeft < 60);
@@ -733,11 +751,27 @@ export class UIController {
   renderDrawer() {
     const panel = this.els.drawerOverlay;
     if (!this.activeDrawer) {
+      this.diaryView.stopAnimation();
+      panel.dataset.drawer = '';
       panel.classList.add('hidden');
       return;
     }
     panel.classList.remove('hidden');
     const g = this.game;
+
+    if (this.activeDrawer !== 'diary') {
+      this.diaryView.stopAnimation();
+      panel.dataset.drawer = this.activeDrawer;
+    }
+
+    if (this.activeDrawer === 'diary') {
+      this.diaryView.render(panel, g, () => {
+        this.activeDrawer = null;
+        this.diaryView.stopAnimation();
+        this.sync();
+      });
+      return;
+    }
 
     if (this.activeDrawer === 'inventory') {
       const itemsHtml = [];
@@ -850,7 +884,7 @@ export class UIController {
           <p><b>Camera:</b> Scroll wheel to zoom, right-click & drag to peek around the map.</p>
           <p><b>Shortcuts:</b></p>
           <ul>
-            <li><kbd>I</kbd> Inventory & Equip · <kbd>C</kbd> Spellbook</li>
+            <li><kbd>I</kbd> Inventory & Equip · <kbd>C</kbd> Spellbook · <kbd>M</kbd> Monster Diary</li>
             <li><kbd>.</kbd> Wait 1 turn · <kbd>^</kbd> Search traps</li>
             <li><kbd>Shift+C</kbd> Close open door · <kbd>Z</kbd> Self-teleport (Lv 10+)</li>
             <li><kbd>V</kbd> Cycle Wall View (Cutaway / X-Ray / Low)</li>

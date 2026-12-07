@@ -200,6 +200,22 @@ class SoundEngine {
         this.tone(1900, 0.045, 'square', 0.05, 520, 0.155);
         this.tone(1100, 0.07, 'sawtooth', 0.05, 240, 0.21);
         break;
+      case 'lightning':
+        this.noise(0.09, 3200, 900, 0.11, 0, 1.2);
+        this.tone(2200, 0.06, 'sawtooth', 0.065, 320, 0);
+        this.tone(1800, 0.04, 'square', 0.05, 520, 0.045);
+        this.tone(1400, 0.045, 'sawtooth', 0.05, 360, 0.095);
+        this.noise(0.34, 340, 90, 0.09, 0.03, 0.9);
+        this.tone(110, 0.28, 'triangle', 0.075, 42, 0.04);
+        break;
+      case 'cloudkill':
+        this.noise(0.52, 2200, 520, 0.10, 0, 1.1);
+        this.noise(0.48, 720, 260, 0.065, 0.04, 0.9);
+        this.tone(185, 0.36, 'triangle', 0.045, 125, 0.02);
+        this.tone(520, 0.05, 'sine', 0.035, 780, 0.16);
+        this.tone(640, 0.045, 'sine', 0.03, 920, 0.29);
+        this.tone(460, 0.05, 'sine', 0.028, 700, 0.41);
+        break;
       case 'levelup':
         [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.07, null, i * 0.09));
         break;

@@ -488,6 +488,7 @@ html, body {
 }
 
 .icon-btn {
+  position: relative;
   width: 26px;
   height: 26px;
   border-radius: 6px;
@@ -500,6 +501,17 @@ html, body {
   place-items: center;
 }
 .icon-btn:hover { border-color: var(--gold); }
+.icon-btn.has-unread::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #facc15;
+  box-shadow: 0 0 0 2px rgba(11, 17, 30, 0.95);
+}
 .wall-mode-btn {
   width: auto;
   padding: 0 7px;
@@ -808,6 +820,216 @@ kbd {
   color: var(--text);
   padding: 5px 8px;
   font-size: 12.5px;
+}
+
+/* Monster Diary Drawer */
+.diary-sort-bar {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.diary-sort-btn {
+  flex: 1;
+  min-width: 60px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid var(--border-soft);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.diary-sort-btn:hover {
+  border-color: var(--gold);
+  color: var(--text);
+}
+.diary-sort-btn.active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: var(--gold);
+  color: #fde68a;
+}
+
+.diary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.diary-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.diary-card.expanded {
+  border-color: rgba(245, 158, 11, 0.48);
+  background: rgba(15, 23, 42, 0.9);
+}
+.diary-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px 6px 6px;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.diary-card-head:hover {
+  background: rgba(30, 41, 59, 0.55);
+}
+.diary-thumb {
+  flex-shrink: 0;
+  display: block;
+}
+.diary-card-main {
+  flex: 1;
+  min-width: 0;
+}
+.diary-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.diary-card-title > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diary-card-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diary-genocide-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(168, 85, 247, 0.22);
+  color: #e9d5ff;
+  border: 1px solid rgba(168, 85, 247, 0.4);
+  flex-shrink: 0;
+}
+.diary-kills-pill {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #fde68a;
+  flex-shrink: 0;
+}
+.diary-chevron {
+  font-size: 12px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.diary-card-body {
+  padding: 8px 10px 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diary-detail-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.diary-portrait {
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: rgba(7, 11, 20, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  display: block;
+}
+.diary-stats {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.diary-stat-cell {
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 6px;
+  padding: 4px 7px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.diary-stat-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+.diary-stat-val {
+  font-size: 12px;
+  color: #f8fafc;
+}
+
+.diary-abilities {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.diary-ab-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.diary-ab-tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-top: 1px;
+}
+.diary-ab-tag.kind-special {
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.35);
+}
+.diary-ab-tag.kind-trait {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.diary-ab-tag.kind-loot {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+.diary-ab-tag.kind-basic {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+.diary-ab-detail {
+  color: #cbd5e1;
+}
+.diary-detail-foot {
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  padding-top: 6px;
 }
 
 /* Service Modals */
@@ -1188,6 +1410,13 @@ kbd {
   body.on-title-screen .drawer-panel {
     top: max(10px, env(safe-area-inset-top));
     bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .diary-sort-btn {
+    padding: 6px 8px;
+    font-size: 11.5px;
+  }
+  .diary-card-head {
+    padding: 8px 10px 8px 6px;
   }
 
   /* Service Modals */

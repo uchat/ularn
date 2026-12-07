@@ -123,6 +123,9 @@ export class UlarnGame {
     // World unique creation flags
     this.worldFlags = {};
     this.genocided = new Set();
+    this.monsterDiary = {};
+    this.monsterDiarySeq = 0;
+    this.monsterDiaryUnread = false;
 
     // Inventory (26 slots)
     this.iven = new Array(IVENSIZE).fill(null);
@@ -223,6 +226,32 @@ export class UlarnGame {
   addLog(text, kind = 'normal') {
     this.log.push({ text, kind, turn: this.gtime });
     if (this.log.length > 140) this.log.shift();
+  }
+
+  /** Record a monster slain by the hero in combat (melee, spells, or Annihilation). */
+  recordMonsterKill(monId) {
+    const id = Number(monId);
+    const mon = Number.isInteger(id) && id > 0 ? MONSTERS[id] : null;
+    if (!mon || !mon.name) return false;
+    this.monsterDiarySeq++;
+    const existing = this.monsterDiary[id];
+    if (!existing) {
+      this.monsterDiary[id] = {
+        kills: 1,
+        firstOrder: this.monsterDiarySeq,
+        lastOrder: this.monsterDiarySeq,
+      };
+      this.monsterDiaryUnread = true;
+      return true;
+    }
+    existing.kills = (Number(existing.kills) || 0) + 1;
+    existing.lastOrder = this.monsterDiarySeq;
+    return false;
+  }
+
+  /** Clear the unread indicator for newly discovered diary monsters. */
+  markMonsterDiaryRead() {
+    this.monsterDiaryUnread = false;
   }
 
   itemLabel(obj, arg = 0) {
@@ -1967,7 +1996,7 @@ export class UlarnGame {
         this.addLog('You accelerate with blinding speed!', 'magic');
         break;
       case 19: // ckl
-        this.omniSpell(x, 30 + rnd(10), 'gasps in your poison cloud!', '#84cc16');
+        this.omniSpell(x, 30 + rnd(10), 'gasps in your poison cloud!', '#84cc16', { style: 'cloudkill' });
         break;
       case 20: // vpr
         this.vaporizeRock();
@@ -1976,7 +2005,7 @@ export class UlarnGame {
         this.directSpell(x, 100 + clev, 'The creature shrivels from intense dehydration!', dir);
         break;
       case 22: // lit
-        this.fireMissile(x, rnd(25) + 20 + (clev << 1), 'A crackling lightning bolt strikes', dir, '#fde047');
+        this.fireMissile(x, rnd(25) + 20 + (clev << 1), 'A crackling lightning bolt strikes', dir, '#fde047', { style: 'lightning' });
         break;
       case 23: { // drl
         const cost = Math.min(s.hp - 1, Math.floor(s.hpMax / 2));
@@ -2144,7 +2173,7 @@ export class UlarnGame {
     });
   }
 
-  fireMissile(spIdx, dmg, prefix, dir, color) {
+  fireMissile(spIdx, dmg, prefix, dir, color, { style = null } = {}) {
     if (this.timers.confuse > 0) {
       this.addLog("You can't aim while confused!", 'warn');
       this.emitSpellFizzle(this.px, this.py, { color: color || SPELLS[spIdx]?.color || '#a855f7', reason: 'confused', replaceSpellSfx: true });
@@ -2213,13 +2242,31 @@ export class UlarnGame {
       }
       power -= 3 + (this.difficulty >> 1);
     }
-    this.emit('projectile', { path, color });
+    if (style === 'lightning') {
+      for (let i = this.events.length - 1; i >= 0; i--) {
+        if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+          this.events.splice(i, 1);
+          break;
+        }
+      }
+      this.emit('sfx', { name: 'lightning' });
+    }
+    this.emit('projectile', style ? { path, color, style } : { path, color });
     if (anyKilled) this.emit('sfx', { name: 'kill' });
   }
 
-  omniSpell(spIdx, dmg, verb, color) {
+  omniSpell(spIdx, dmg, verb, color, { style = null } = {}) {
     const lv = this.currentLevel;
-    this.emit('aoe', { x: this.px, y: this.py, color });
+    if (style === 'cloudkill') {
+      for (let i = this.events.length - 1; i >= 0; i--) {
+        if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+          this.events.splice(i, 1);
+          break;
+        }
+      }
+      this.emit('sfx', { name: 'cloudkill' });
+    }
+    this.emit('aoe', style ? { x: this.px, y: this.py, color, style } : { x: this.px, y: this.py, color });
     let anyKilled = false;
     for (let x = Math.max(0, this.px - 1); x <= Math.min(MAXX - 1, this.px + 1); x++) {
       for (let y = Math.max(0, this.py - 1); y <= Math.min(MAXY - 1, this.py + 1); y++) {
@@ -2367,6 +2414,7 @@ export class UlarnGame {
           xpGain += mon.exp;
           lv.mon[x][y] = 0;
           lv.hitp[x][y] = 0;
+          this.recordMonsterKill(m);
           anyKilled = true;
           this.emit('monsterHit', { x, y, dmg: before, killed: true, color: '#e879f9', monName: mon.name });
           if (before > 0) {
@@ -2566,6 +2614,7 @@ export class UlarnGame {
     if (hp <= dmg) {
       lv.mon[x][y] = 0;
       lv.hitp[x][y] = 0;
+      this.recordMonsterKill(m);
       this.raiseXp(mon.exp);
       // Drop stolen items
       const stolen = lv.stolen[x][y];
@@ -3582,6 +3631,8 @@ export class UlarnGame {
         passives: this.passives,
         worldFlags: this.worldFlags,
         genocided: [...this.genocided],
+        monsterDiary: this.monsterDiary,
+        monsterDiarySeq: this.monsterDiarySeq,
         iven: this.iven,
         wear: this.wear,
         wield: this.wield,
@@ -3662,6 +3713,30 @@ export class UlarnGame {
       this.passives = p.passives;
       this.worldFlags = p.worldFlags || {};
       this.genocided = new Set(p.genocided || []);
+      const restoredDiary = {};
+      let maxDiaryOrder = 0;
+      if (p.monsterDiary && typeof p.monsterDiary === 'object') {
+        for (const [rawId, rec] of Object.entries(p.monsterDiary)) {
+          const id = Number(rawId);
+          const mon = Number.isInteger(id) && id > 0 ? MONSTERS[id] : null;
+          const kills = Number(rec?.kills);
+          if (!mon || !mon.name || !Number.isFinite(kills) || kills <= 0) continue;
+          const firstOrder = Number.isFinite(Number(rec?.firstOrder)) ? Number(rec.firstOrder) : 0;
+          const lastOrder = Number.isFinite(Number(rec?.lastOrder)) ? Number(rec.lastOrder) : firstOrder;
+          restoredDiary[id] = {
+            kills: Math.floor(kills),
+            firstOrder,
+            lastOrder,
+          };
+          if (lastOrder > maxDiaryOrder) maxDiaryOrder = lastOrder;
+        }
+      }
+      this.monsterDiary = restoredDiary;
+      this.monsterDiarySeq = Math.max(
+        maxDiaryOrder,
+        Number.isFinite(Number(p.monsterDiarySeq)) ? Number(p.monsterDiarySeq) : 0,
+      );
+      this.monsterDiaryUnread = false;
       this.iven = p.iven;
       this.wear = p.wear;
       this.wield = p.wield;
