@@ -1,4 +1,4 @@
-// Humanoid monsters: goblin, orc, brute, undead, leprechaun, nymph, elf, imp, gnome_king, umber_hulk, xvart, vampire, yeti
+// Humanoid monsters: goblin, orc, brute, undead, leprechaun, nymph, elf, imp, gnome_king, umber_hulk, xvart, vampire, yeti, troll
 
 export function drawHumanoid(ctx, { mon, col, bob, stride }) {
   const s = mon.kind === 'brute' ? 1.22 : (mon.kind === 'goblin' || mon.kind === 'imp') ? 0.92 : 1.0;
@@ -923,6 +923,134 @@ export function drawYeti(ctx, { col, bob, stride, time }) {
   // ctx.beginPath();
   // ctx.ellipse(fx - 3.1, fy + 1.1, 1.25, 0.75, 0, 0, Math.PI * 2);
   // ctx.ellipse(fx + 3.3, fy + 1.1, 1.25, 0.75, 0, 0, Math.PI * 2);
+  // ctx.fill();
+
+  ctx.restore();
+}
+
+export function drawTroll(ctx, { col, bob, stride, time }) {
+  const floatY = bob * 0.45;
+  const heft = Math.sin(time * 4.2) * 1.4;
+  const flash = col === '#ffffff';
+  const skin = col;
+  const skinShade = flash ? '#ffffff' : '#365314';
+  const clubCol = flash ? '#ffffff' : '#92400e';
+  // const tuskCol = flash ? '#ffffff' : '#fef9c3';
+  const eyeCol = '#fef08a';
+  const mouthCol = '#1c1917';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1. Sturdy round-capped stroke legs
+  ctx.strokeStyle = skinShade;
+  ctx.lineWidth = 6.2;
+  ctx.beginPath();
+  ctx.moveTo(5, -13 - floatY);
+  ctx.lineTo(6 + stride * 0.7, -1);
+  ctx.stroke();
+
+  ctx.strokeStyle = skin;
+  ctx.lineWidth = 6.6;
+  ctx.beginPath();
+  ctx.moveTo(-5.5, -13 - floatY);
+  ctx.lineTo(-6.5 - stride * 0.7, 0);
+  ctx.stroke();
+
+  // 2. Arms & chunky wooden club
+  const lx = -17.5 + stride * 0.4;
+  const ly = -15.5 - floatY + heft * 0.25;
+  ctx.strokeStyle = skin;
+  ctx.lineWidth = 6.2;
+  ctx.beginPath();
+  ctx.moveTo(-8.5, -26 - floatY);
+  ctx.quadraticCurveTo(-13.5, -20.5 - floatY, lx + 2.2, ly);
+  ctx.stroke();
+
+  const rx = 15.5 - stride * 0.35 + heft * 0.35;
+  const ry = -27.5 - floatY - heft * 0.35;
+
+  // Chunky wooden club gripped in raised right hand (clears HP bar at y = -49)
+  ctx.fillStyle = clubCol;
+  ctx.beginPath();
+  ctx.moveTo(rx - 1.8, ry + 3.0);
+  ctx.lineTo(rx + 1.0, ry + 3.5);
+  ctx.lineTo(rx + 6.8, ry - 12.2);
+  ctx.quadraticCurveTo(rx + 6.8, ry - 16.2, rx + 3.2, ry - 15.4);
+  ctx.lineTo(rx + 0.5, ry - 11.2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = skin;
+  ctx.lineWidth = 6.2;
+  ctx.beginPath();
+  ctx.moveTo(8.5, -25 - floatY);
+  ctx.quadraticCurveTo(14, -22.5 - floatY, rx, ry);
+  ctx.stroke();
+
+  // 3. Monolithic Yeti-shaped body, head & pointed troll ears
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.ellipse(0, -17.5 - floatY, 12.2, 10.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -29.5 - floatY, 9.6, 11.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pointed troll ears
+  ctx.beginPath();
+  ctx.moveTo(-8.2, -33.5 - floatY);
+  ctx.lineTo(-15.5, -36.0 - floatY);
+  ctx.lineTo(-8.2, -29.5 - floatY);
+  ctx.moveTo(8.2, -33.5 - floatY);
+  ctx.lineTo(15.5, -36.0 - floatY);
+  ctx.lineTo(8.2, -29.5 - floatY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle low-contrast skin spots/warts on belly
+  if (!flash) {
+    ctx.fillStyle = skinShade;
+    for (const [wx, wy, wr] of [[-4.5, -19.5, 1.2], [3.8, -16.5, 1.0], [-1.2, -12.5, 1.1]]) {
+      ctx.beginPath();
+      ctx.arc(wx, wy - floatY, wr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 4. Simplified troll face: glowing eyes, furrowed brow, grim mouth & upturned tusks
+  const fx = 1.0;
+  const fy = -31.8 - floatY;
+
+  ctx.fillStyle = eyeCol;
+  ctx.fillRect(fx - 3.6, fy - 2.0, 2.4, 2.0);
+  ctx.fillRect(fx + 1.4, fy - 2.0, 2.4, 2.0);
+
+  if (!flash) {
+    ctx.strokeStyle = skinShade;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(fx - 4.4, fy - 3.3);
+    ctx.lineTo(fx + 0.1, fy - 2.1);
+    ctx.lineTo(fx + 4.6, fy - 3.3);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = mouthCol;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(fx - 3.6, fy + 3.4);
+  ctx.lineTo(fx + 4.4, fy + 3.2);
+  ctx.stroke();
+
+  // ctx.fillStyle = tuskCol;
+  // ctx.beginPath();
+  // ctx.moveTo(fx - 3.2, fy + 3.5);
+  // ctx.lineTo(fx - 2.3, fy + 0.7);
+  // ctx.lineTo(fx - 1.3, fy + 3.5);
+  // ctx.moveTo(fx + 2.0, fy + 3.4);
+  // ctx.lineTo(fx + 3.0, fy + 0.6);
+  // ctx.lineTo(fx + 3.9, fy + 3.3);
+  // ctx.closePath();
   // ctx.fill();
 
   ctx.restore();
