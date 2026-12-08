@@ -86,7 +86,7 @@ class SoundEngine {
     if (this.muted) return;
     switch (name) {
       case 'step':
-        this.tone(110 + Math.random() * 25, 0.045, 'triangle', 0.08, 65);
+        this.tone(110 + Math.random() * 25, 0.045, 'triangle', 0.15, 65);
         break;
       case 'hit':
         this.tone(240, 0.09, 'sawtooth', 0.08, 90);
