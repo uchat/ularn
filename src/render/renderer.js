@@ -25,6 +25,21 @@ export const HERO_BUFF_SPELL_FX = {
   per: { palette: ['#fbbf24', '#fde68a', '#fef3c7', '#ffffff', '#facc15', '#f59e0b'], ringStroke: '#fde68a', ringFill: 'rgba(251, 191, 36, 0.26)' },
 };
 
+export const HERO_DRAIN_FX = {
+  drain: {
+    palette: ['#a855f7', '#c084fc', '#e879f9', '#f43f5e', '#9333ea', '#fda4af'],
+    ringStroke: '#c084fc',
+    ringFill: 'rgba(168, 85, 247, 0.24)',
+    flashColor: '#c084fc',
+  },
+  sickness: {
+    palette: ['#84cc16', '#a3e635', '#65a30d', '#bef264', '#4d7c0f', '#d9f99d'],
+    ringStroke: '#a3e635',
+    ringFill: 'rgba(132, 204, 22, 0.24)',
+    flashColor: '#a3e635',
+  },
+};
+
 export class IsoRenderer {
   constructor(canvas, minimapCanvas, features = FEATURES) {
     this.canvas = canvas;
@@ -475,6 +490,8 @@ export class IsoRenderer {
         }
       } else if (ev.type === 'heal') {
         this.spawnHealGlitter(ev, game);
+      } else if (ev.type === 'playerDrain') {
+        this.spawnDrainBurst(ev, game);
       } else if (ev.type === 'monsterAppear') {
         this.spawnMonsterAppear(ev, game);
       } else if (ev.type === 'chestExplosion') {
@@ -773,8 +790,8 @@ export class IsoRenderer {
     return Math.hypot(gx - game.px, gy - game.py) <= sightRadius + 0.8;
   }
 
-  /** Spawn rising teleporter-style sparkles and optional floor shimmer ring. */
-  spawnGlitterBurst({ target, gx, gy, isHuge = false, subtle = false, palette, ringStroke, ringFill }) {
+  /** Spawn rising teleporter-style sparkles (or inverted sinking drain motes) and floor shimmer ring. */
+  spawnGlitterBurst({ target, gx, gy, isHuge = false, subtle = false, palette, ringStroke, ringFill, direction = 'up' }) {
     const count = subtle ? 6 : (isHuge ? 12 : 9);
     const spreadX = isHuge ? 15 : 10;
     const baseHeight = isHuge ? 44 : 32;
@@ -810,6 +827,7 @@ export class IsoRenderer {
       ringStroke,
       ringFill,
       subtle,
+      direction,
       sparkles,
     });
   }
@@ -845,6 +863,25 @@ export class IsoRenderer {
         subtle ? 0.85 : 1.05,
       );
     }
+  }
+
+  /** Spawn an inverted sinking drain burst, tinted flash, and light shake on hero stat/XP/sickness drain. */
+  spawnDrainBurst(ev, game) {
+    const cfg = HERO_DRAIN_FX[ev.style] || HERO_DRAIN_FX.drain;
+    this.playerAnim.hurtFlash = 0.20;
+    this.playerAnim.hurtFlashColor = cfg.flashColor;
+    this.shakeAmt = Math.max(this.shakeAmt, 2.5);
+    this.spawnGlitterBurst({
+      target: 'hero',
+      gx: ev.x ?? game.px,
+      gy: ev.y ?? game.py,
+      isHuge: false,
+      subtle: false,
+      palette: cfg.palette,
+      ringStroke: cfg.ringStroke,
+      ringFill: cfg.ringFill,
+      direction: 'down',
+    });
   }
 
   /** Spawn rising sparkles and ground ring when casting a direct hero buff spell. */
@@ -3294,9 +3331,12 @@ export class IsoRenderer {
         iso = gridToIso(ma ? ma.gx : gb.gx, ma ? ma.gy : gb.gy);
       }
 
+      const isDown = gb.direction === 'down';
       if (gb.elapsed < gb.ringDuration) {
         const rp = gb.elapsed / gb.ringDuration;
-        const rx = gb.ringRadius * (0.75 + rp * 0.45);
+        const rx = isDown
+          ? gb.ringRadius * (1.28 - rp * 0.88)
+          : gb.ringRadius * (0.75 + rp * 0.45);
         const ry = rx * 0.5;
         ctx.save();
         ctx.globalAlpha = Math.max(0, (1 - rp) * (gb.subtle ? 0.42 : 0.72));
@@ -3316,7 +3356,9 @@ export class IsoRenderer {
         const u = (gb.elapsed - s.delay) / s.duration;
         if (u <= 0 || u >= 1) continue;
         const x = iso.x + s.ox;
-        const y = iso.y + s.oy - u * s.height;
+        const y = isDown
+          ? iso.y + s.oy - (1 - u) * s.height
+          : iso.y + s.oy - u * s.height;
         const fade = u < 0.15 ? u / 0.15 : (1 - u) / 0.85;
         const twinkle = 0.7 + 0.3 * Math.sin(this.time * 18 + s.phase);
         const alpha = Math.max(0, Math.min(1, fade * twinkle));
@@ -3326,17 +3368,30 @@ export class IsoRenderer {
         ctx.globalAlpha = alpha * 0.45;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.moveTo(x, y + 4.5);
-        ctx.lineTo(x, y);
+        if (isDown) {
+          ctx.moveTo(x, y - 5.5);
+          ctx.lineTo(x, y);
+        } else {
+          ctx.moveTo(x, y + 4.5);
+          ctx.lineTo(x, y);
+        }
         ctx.stroke();
 
         ctx.globalAlpha = alpha;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(x - arm, y);
-        ctx.lineTo(x + arm, y);
-        ctx.moveTo(x, y - arm);
-        ctx.lineTo(x, y + arm);
+        if (isDown) {
+          ctx.moveTo(x - arm * 0.85, y - arm * 0.55);
+          ctx.lineTo(x, y + arm * 0.65);
+          ctx.lineTo(x + arm * 0.85, y - arm * 0.55);
+          ctx.moveTo(x, y - arm * 0.6);
+          ctx.lineTo(x, y + arm * 0.55);
+        } else {
+          ctx.moveTo(x - arm, y);
+          ctx.lineTo(x + arm, y);
+          ctx.moveTo(x, y - arm);
+          ctx.lineTo(x, y + arm);
+        }
         ctx.stroke();
       }
       ctx.restore();

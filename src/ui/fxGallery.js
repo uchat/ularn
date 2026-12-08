@@ -97,6 +97,8 @@ function formatEventTag(ev) {
       return ev.code ? `spellCast(${ev.code})` : 'spellCast';
     case 'heal':
       return `heal(${ev.target}${ev.amount > 0 ? ` +${ev.amount}` : ''}${ev.source ? ` ${ev.source}` : ''})`;
+    case 'playerDrain':
+      return `playerDrain(${ev.style || 'drain'}${ev.source ? ` ${ev.source}` : ''})`;
     case 'monsterAppear':
       return `monsterAppear(${ev.monId ? `#${ev.monId}` : ''}${ev.source ? ` ${ev.source}` : ''})`;
     case 'floatingText':
@@ -503,6 +505,24 @@ function ensureFxDialog() {
       prepareStage({ monId: 0, fixtureAtHero: OBJ.OFOUNTAIN });
       sandboxGame.loseHp(9);
       flushSandboxEvents('Foul / Acid Fountain', eventBar);
+    }),
+    makeBtn('Fountain Blessing', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.OFOUNTAIN });
+      sandboxGame.emitHeal('hero', HERO_X, HERO_Y, 0, { source: 'fountain', showText: false });
+      sandboxGame.emit('sfx', { name: 'magic' });
+      flushSandboxEvents('Fountain Blessing', eventBar);
+    }),
+    makeBtn('Fountain Drain', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.OFOUNTAIN });
+      sandboxGame.emitPlayerDrain({ style: 'drain', source: 'fountain' });
+      sandboxGame.emit('sfx', { name: 'disenchant' });
+      flushSandboxEvents('Fountain Drain', eventBar);
+    }),
+    makeBtn('Fountain Sickness', () => {
+      prepareStage({ monId: 0, fixtureAtHero: OBJ.OFOUNTAIN });
+      sandboxGame.emitPlayerDrain({ style: 'sickness', source: 'fountain' });
+      sandboxGame.emit('sfx', { name: 'fizzle' });
+      flushSandboxEvents('Fountain Sickness', eventBar);
     }),
     makeBtn('Angry Genie', () => {
       prepareStage({ monId: 0, fixtureAtHero: OBJ.OBRASSLAMP });

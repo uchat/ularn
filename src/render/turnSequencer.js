@@ -3,7 +3,7 @@ export const MONSTER_STAGGER_DELAY = 0.08;
 export const MAX_MONSTER_BEATS = 3;
 
 const MONSTER_ATTACK_TYPES = new Set(['monsterAttack', 'monsterLunge', 'monsterTheft', 'monsterBreath', 'monsterPsionics']);
-const PLAYER_ACTION_TYPES = new Set(['playerAttack', 'playerMove', 'spellCast', 'spellFizzle', 'polymorph', 'monsterHit', 'projectile', 'aoe']);
+const PLAYER_ACTION_TYPES = new Set(['playerAttack', 'playerMove', 'spellCast', 'spellFizzle', 'polymorph', 'monsterHit', 'projectile', 'aoe', 'playerDrain']);
 
 /**
  * Split a turn's synchronous engine event list into timed playback beats so

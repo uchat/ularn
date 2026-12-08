@@ -7,7 +7,7 @@ import {
   CHARACTER_CLASSES, OBJ, MON_ID, MONSTERS, SPELLS, DBOTTOM, VBOTTOM, MAXX, MAXY,
   WEAPON_IDS, POWERFUL_WEAPON_IDS, TOWN_FOUNTAIN_MAX_USES,
 } from '../src/engine/constants.js';
-import { HERO_BUFF_SPELL_FX, IsoRenderer } from '../src/render/renderer.js';
+import { HERO_BUFF_SPELL_FX, HERO_DRAIN_FX, IsoRenderer } from '../src/render/renderer.js';
 import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
 import { getMonsterDiaryInfo, getMonsterDiaryEntries } from '../src/engine/monsterDiary.js';
 import { splitTurnEvents, PLAYER_TO_MONSTER_DELAY, MONSTER_STAGGER_DELAY } from '../src/render/turnSequencer.js';
@@ -4006,4 +4006,154 @@ test('clampTitlePanOffset allows panning to Ogre and rightmost graveyard plot wh
   const tooLow = clampTitlePanOffset(targetX, targetCenterY, -5000, -5000);
   assert.equal(targetX + tooLow.panOffsetX, TITLE_PAN_BOUNDS.minX);
   assert.equal(targetCenterY + tooLow.panOffsetY, TITLE_PAN_BOUNDS.minY);
+});
+
+test('fountainStatChange emits hero heal + magic SFX on positive results and playerDrain + disenchant SFX on negative results without floatingText', () => {
+  const withStubbedRandom = (values, fn) => {
+    const orig = Math.random;
+    let i = 0;
+    Math.random = () => values[Math.min(i++, values.length - 1)];
+    try {
+      return fn();
+    } finally {
+      Math.random = orig;
+    }
+  };
+
+  const g = new UlarnGame();
+  g.startNewGame('f', 'FountainFx', 0);
+  g.enterLevel(1, 20, 8, true);
+
+  // Positive attribute (roll = 5 -> DEX), max HP (roll = 7), max Spells (roll = 8), XP without level-up (roll = 9)
+  for (const [rollVal, amtVal] of [[0.45], [0.67, 0.5], [0.78, 0.5], [0.90, 0.0]]) {
+    g.stats.xp = 0;
+    g.stats.level = 1;
+    g.consumeEvents();
+    withStubbedRandom(amtVal !== undefined ? [rollVal, amtVal] : [rollVal], () => g.fountainStatChange(1));
+    const evs = g.consumeEvents();
+    const healEv = evs.find((e) => e.type === 'heal');
+    assert.ok(healEv, `Expected heal event for roll ${rollVal}`);
+    assert.equal(healEv.target, 'hero');
+    assert.equal(healEv.source, 'fountain');
+    assert.equal(healEv.showText, false);
+    assert.ok(evs.some((e) => e.type === 'sfx' && e.name === 'magic'), `Expected magic sfx for roll ${rollVal}`);
+    assert.equal(evs.some((e) => e.type === 'floatingText'), false);
+  }
+
+  // Positive XP crossing a level emits levelup SFX without duplicate magic SFX
+  g.stats.level = 1;
+  g.stats.xp = 9;
+  g.consumeEvents();
+  withStubbedRandom([0.90, 0.0], () => g.fountainStatChange(1));
+  const lvlEvs = g.consumeEvents();
+  assert.ok(lvlEvs.some((e) => e.type === 'heal' && e.target === 'hero' && e.source === 'fountain' && e.showText === false));
+  assert.ok(lvlEvs.some((e) => e.type === 'sfx' && e.name === 'levelup'));
+  assert.equal(lvlEvs.some((e) => e.type === 'sfx' && e.name === 'magic'), false);
+  assert.ok(lvlEvs.some((e) => e.type === 'floatingText' && e.text === 'LEVEL 2!'));
+
+  // Negative attribute (>3), max HP loss, max Spells loss, XP loss
+  g.stats.dex = 10;
+  g.stats.hpMax = 30;
+  g.stats.hp = 30;
+  g.stats.spellMax = 10;
+  g.stats.spells = 10;
+  g.stats.xp = 500;
+  for (const [rollVal, amtVal] of [[0.45], [0.67, 0.5], [0.78, 0.5], [0.90, 0.0]]) {
+    g.consumeEvents();
+    withStubbedRandom(amtVal !== undefined ? [rollVal, amtVal] : [rollVal], () => g.fountainStatChange(-1));
+    const evs = g.consumeEvents();
+    const drainEv = evs.find((e) => e.type === 'playerDrain');
+    assert.ok(drainEv, `Expected playerDrain event for negative roll ${rollVal}`);
+    assert.equal(drainEv.style, 'drain');
+    assert.equal(drainEv.source, 'fountain');
+    assert.ok(evs.some((e) => e.type === 'sfx' && e.name === 'disenchant'), `Expected disenchant sfx for roll ${rollVal}`);
+    assert.equal(evs.some((e) => e.type === 'floatingText'), false);
+  }
+
+  // Stat already at floor 3 -> unchanged, FX-free and SFX-free
+  g.stats.str = 3;
+  g.consumeEvents();
+  withStubbedRandom([0.0], () => g.fountainStatChange(-1));
+  const floorEvs = g.consumeEvents();
+  assert.equal(floorEvs.some((e) => e.type === 'playerDrain' || e.type === 'sfx' || e.type === 'floatingText'), false);
+});
+
+test('fountainDrink emits sickness playerDrain + fizzle, Giant Strength heal + potion, and leaves refreshing drink FX-free', () => {
+  const withStubbedRandom = (values, fn) => {
+    const orig = Math.random;
+    let i = 0;
+    Math.random = () => values[Math.min(i++, values.length - 1)];
+    try {
+      return fn();
+    } finally {
+      Math.random = orig;
+    }
+  };
+
+  const g = new UlarnGame();
+  g.startNewGame('f', 'DrinkFx', 0);
+  g.enterLevel(1, 20, 8, true);
+
+  // Sickness (rnd(1501) >= 4, x = 12 in [11, 14))
+  g.consumeEvents();
+  withStubbedRandom([0.01, 0.11, 0.5, 0.9], () => g.fountainDrink());
+  const sickEvs = g.consumeEvents();
+  const sickDrain = sickEvs.find((e) => e.type === 'playerDrain');
+  assert.ok(sickDrain, 'Expected playerDrain for fountain sickness');
+  assert.equal(sickDrain.style, 'sickness');
+  assert.equal(sickDrain.source, 'fountain');
+  assert.ok(sickEvs.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.equal(sickEvs.some((e) => e.type === 'floatingText'), false);
+
+  // Giant Strength (x = 15 in [14, 17))
+  g.consumeEvents();
+  withStubbedRandom([0.01, 0.14, 0.9], () => g.fountainDrink());
+  const strEvs = g.consumeEvents();
+  assert.ok(strEvs.some((e) => e.type === 'heal' && e.target === 'hero' && e.source === 'fountain' && e.showText === false));
+  assert.ok(strEvs.some((e) => e.type === 'sfx' && e.name === 'potion'));
+  assert.equal(strEvs.some((e) => e.type === 'floatingText'), false);
+
+  // Neutral refreshing drink (x = 20 in [17, 45)) -> FX-free & SFX-free
+  g.consumeEvents();
+  withStubbedRandom([0.01, 0.19, 0.9], () => g.fountainDrink());
+  const refreshEvs = g.consumeEvents();
+  assert.equal(refreshEvs.some((e) => e.type === 'heal' || e.type === 'playerDrain' || e.type === 'sfx' || e.type === 'floatingText'), false);
+});
+
+test('IsoRenderer spawns inverted drain burst without floatingTexts and splitTurnEvents places playerDrain in Beat 1', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'DrainRenderTester', 0);
+  g.enterLevel(1, 20, 8, true);
+
+  const mockCanvas = { getContext: () => ({}) };
+  const renderer = new IsoRenderer(mockCanvas, null, { ...FEATURES, heroHealFloatingText: true });
+
+  renderer.processGameEvents([
+    { type: 'playerDrain', x: g.px, y: g.py, style: 'drain', source: 'fountain' },
+  ], g);
+  assert.equal(renderer.glitterBursts.length, 1);
+  assert.equal(renderer.glitterBursts[0].direction, 'down');
+  assert.equal(renderer.playerAnim.hurtFlash, 0.20);
+  assert.equal(renderer.playerAnim.hurtFlashColor, HERO_DRAIN_FX.drain.flashColor);
+  assert.equal(renderer.shakeAmt, 2.5);
+  assert.equal(renderer.floatingTexts.length, 0);
+
+  renderer.processGameEvents([
+    { type: 'playerDrain', x: g.px, y: g.py, style: 'sickness', source: 'fountain' },
+  ], g);
+  assert.equal(renderer.glitterBursts.length, 2);
+  assert.equal(renderer.glitterBursts[1].direction, 'down');
+  assert.equal(renderer.playerAnim.hurtFlashColor, HERO_DRAIN_FX.sickness.flashColor);
+  assert.equal(renderer.floatingTexts.length, 0);
+
+  const beats = splitTurnEvents([
+    { type: 'playerDrain', x: 20, y: 8, style: 'drain', source: 'fountain' },
+    { type: 'sfx', name: 'disenchant' },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8 },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'playerDrain'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
 });

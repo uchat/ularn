@@ -1333,7 +1333,11 @@ export class UlarnGame {
     }
     const x = rnd(100);
     if (x === 1) {
+      const prevLv = this.stats.level;
       this.raiseLevel();
+      if (this.stats.level > prevLv) {
+        this.emitHeal('hero', this.px, this.py, 0, { source: 'fountain', showText: false });
+      }
     } else if (x < 11) {
       const dmg = rnd((this.level << 2) + 2);
       this.addLog(`Bleah! The water tasted foul — you lose ${dmg} HP!`, 'danger');
@@ -1342,8 +1346,11 @@ export class UlarnGame {
     } else if (x < 14) {
       this.applySickness(200 + rnd(200), 'foul fountain water');
       this.addLog('The water makes you violently ill!', 'danger');
+      this.emitPlayerDrain({ style: 'sickness', source: 'fountain' });
+      this.emit('sfx', { name: 'fizzle' });
     } else if (x < 17) {
       this.quaffPotion(17); // giant strength
+      this.emitHeal('hero', this.px, this.py, 0, { source: 'fountain', showText: false });
     } else if (x < 45) {
       this.addLog('Refreshing, though nothing magical happens.', 'muted');
     } else {
@@ -1403,9 +1410,13 @@ export class UlarnGame {
       if (how > 0) {
         s[key]++;
         this.addLog(`Your ${labels[roll - 1]} increased by 1!`, 'magic');
+        this.emitHeal('hero', this.px, this.py, 0, { source: 'fountain', showText: false });
+        this.emit('sfx', { name: 'magic' });
       } else if (s[key] > 3) {
         s[key]--;
         this.addLog(`Your ${labels[roll - 1]} decreased by 1!`, 'warn');
+        this.emitPlayerDrain({ style: 'drain', source: 'fountain' });
+        this.emit('sfx', { name: 'disenchant' });
       } else {
         this.addLog(`Your ${labels[roll - 1]} remained unchanged.`, 'muted');
       }
@@ -1415,17 +1426,44 @@ export class UlarnGame {
         s.hpMax += amt;
         s.hp += amt;
         this.addLog(`You gain ${amt} max HP!`, 'magic');
-        this.emitHeal('hero', this.px, this.py, amt, { source: 'fountain' });
+        this.emitHeal('hero', this.px, this.py, amt, { source: 'fountain', showText: false });
+        this.emit('sfx', { name: 'magic' });
+      } else {
+        this.loseMaxHp(amt);
+        this.addLog(`You lose ${amt} max HP!`, 'warn');
+        this.emitPlayerDrain({ style: 'drain', source: 'fountain' });
+        this.emit('sfx', { name: 'disenchant' });
       }
-      else { this.loseMaxHp(amt); this.addLog(`You lose ${amt} max HP!`, 'warn'); }
     } else if (roll === 8) {
       const amt = rnd(this.level + 1);
-      if (how > 0) { s.spellMax += amt; s.spells += amt; this.addLog(`You gain ${amt} max Spells!`, 'magic'); }
-      else { this.loseMaxSpells(amt); this.addLog(`You lose ${amt} max Spells!`, 'warn'); }
+      if (how > 0) {
+        s.spellMax += amt;
+        s.spells += amt;
+        this.addLog(`You gain ${amt} max Spells!`, 'magic');
+        this.emitHeal('hero', this.px, this.py, 0, { source: 'fountain', showText: false });
+        this.emit('sfx', { name: 'magic' });
+      } else {
+        this.loseMaxSpells(amt);
+        this.addLog(`You lose ${amt} max Spells!`, 'warn');
+        this.emitPlayerDrain({ style: 'drain', source: 'fountain' });
+        this.emit('sfx', { name: 'disenchant' });
+      }
     } else {
       const amt = 5 * rnd((this.level + 1) * (this.level + 1));
-      if (how > 0) { this.addLog(`You gain ${amt} XP!`, 'magic'); this.raiseXp(amt); }
-      else { this.addLog(`You lose ${amt} XP!`, 'warn'); this.loseXp(amt); }
+      if (how > 0) {
+        const prevLv = s.level;
+        this.addLog(`You gain ${amt} XP!`, 'magic');
+        this.raiseXp(amt);
+        this.emitHeal('hero', this.px, this.py, 0, { source: 'fountain', showText: false });
+        if (s.level === prevLv) {
+          this.emit('sfx', { name: 'magic' });
+        }
+      } else {
+        this.addLog(`You lose ${amt} XP!`, 'warn');
+        this.loseXp(amt);
+        this.emitPlayerDrain({ style: 'drain', source: 'fountain' });
+        this.emit('sfx', { name: 'disenchant' });
+      }
     }
     this.recalc();
   }
@@ -3551,6 +3589,15 @@ export class UlarnGame {
       ...(monId ? { monId } : {}),
       ...(subtle ? { subtle: true } : {}),
       ...(showText === false ? { showText: false } : {}),
+    });
+  }
+
+  emitPlayerDrain({ style = 'drain', source = 'fountain' } = {}) {
+    this.emit('playerDrain', {
+      x: this.px,
+      y: this.py,
+      style,
+      source,
     });
   }
 
