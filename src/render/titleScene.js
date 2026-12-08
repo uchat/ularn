@@ -43,6 +43,22 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
+export const TITLE_PAN_BOUNDS = {
+  minX: -180,
+  maxX: 250,
+  minY: 55,
+  maxY: 220,
+};
+
+export function clampTitlePanOffset(targetX, targetCenterY, panOffsetX, panOffsetY) {
+  const clampedX = clamp(targetX + panOffsetX, TITLE_PAN_BOUNDS.minX, TITLE_PAN_BOUNDS.maxX);
+  const clampedY = clamp(targetCenterY + panOffsetY, TITLE_PAN_BOUNDS.minY, TITLE_PAN_BOUNDS.maxY);
+  return {
+    panOffsetX: clampedX - targetX,
+    panOffsetY: clampedY - targetCenterY,
+  };
+}
+
 function easeGentleWalk(t) {
   const smooth = t * t * (3 - 2 * t);
   return t * 0.55 + smooth * 0.45;
@@ -88,7 +104,7 @@ export class TitleScene {
     this.lastStepSfxTime = -10;
     this.particles = [];
 
-    this.cam = { x: 32, y: 132, zoom: 1.0 };
+    this.cam = { x: 32, y: 132, zoom: 1.0, panOffsetX: 0, panOffsetY: 0 };
     this.camInitialized = false;
 
     this.plotEntries = [];
@@ -156,6 +172,8 @@ export class TitleScene {
     this.launchTimer = 0;
     this.fadeAlpha = 0;
     this.onLaunchComplete = null;
+    this.cam.panOffsetX = 0;
+    this.cam.panOffsetY = 0;
     this.camInitialized = false;
     this.particles = [];
 
@@ -262,10 +280,12 @@ export class TitleScene {
     });
 
     this.selectedClassId = classId;
+    this.recenterCamera();
   }
 
   cycleHero(delta = 1) {
     if (this.isLaunching) return;
+    this.recenterCamera();
     const count = this.heroes.length;
     if (!this.selectedClassId) {
       const firstIdx = delta >= 0 ? 0 : count - 1;
@@ -288,6 +308,7 @@ export class TitleScene {
     this.fadeAlpha = 0;
     this.hovered = null;
     this.onLaunchComplete = onComplete;
+    this.recenterCamera();
 
     hero.attackAmt = 0;
     this.beginPath(hero, ARCHWAY_EXIT.gx, ARCHWAY_EXIT.gy, 'departing', {
@@ -339,23 +360,59 @@ export class TitleScene {
     const bandMidY = (safeTop + safeBottom) / 2;
     const camY = centerY + (h / 2 - bandMidY) / zoom;
 
-    return { x: centerX, y: camY, zoom };
+    return { x: centerX, y: camY, zoom, centerY };
+  }
+
+  setPanOffset(panX, panY, immediate = false) {
+    const w = this.canvas.clientWidth || window.innerWidth || 1280;
+    const h = this.canvas.clientHeight || window.innerHeight || 800;
+    const target = this.computeTargetCamera(w, h);
+    const clamped = clampTitlePanOffset(target.x, target.centerY, panX, panY);
+    this.cam.panOffsetX = clamped.panOffsetX;
+    this.cam.panOffsetY = clamped.panOffsetY;
+    if (immediate) {
+      this.cam.x = target.x + clamped.panOffsetX;
+      this.cam.y = target.y + clamped.panOffsetY;
+    }
+  }
+
+  applyTouchPan(dx, dy) {
+    this.setPanOffset(
+      this.cam.panOffsetX - dx / this.cam.zoom,
+      this.cam.panOffsetY - dy / this.cam.zoom,
+      true,
+    );
+  }
+
+  recenterCamera() {
+    this.cam.panOffsetX = 0;
+    this.cam.panOffsetY = 0;
   }
 
   updateCamera(dt) {
     const w = this.canvas.clientWidth || window.innerWidth || 1280;
     const h = this.canvas.clientHeight || window.innerHeight || 800;
     const target = this.computeTargetCamera(w, h);
+    const clamped = clampTitlePanOffset(
+      target.x,
+      target.centerY,
+      this.cam.panOffsetX,
+      this.cam.panOffsetY,
+    );
+    this.cam.panOffsetX = clamped.panOffsetX;
+    this.cam.panOffsetY = clamped.panOffsetY;
+    const tx = target.x + clamped.panOffsetX;
+    const ty = target.y + clamped.panOffsetY;
     if (!this.camInitialized) {
-      this.cam.x = target.x;
-      this.cam.y = target.y;
+      this.cam.x = tx;
+      this.cam.y = ty;
       this.cam.zoom = target.zoom;
       this.camInitialized = true;
       return;
     }
     const rate = 1 - Math.exp(-dt * 10);
-    this.cam.x += (target.x - this.cam.x) * rate;
-    this.cam.y += (target.y - this.cam.y) * rate;
+    this.cam.x += (tx - this.cam.x) * rate;
+    this.cam.y += (ty - this.cam.y) * rate;
     this.cam.zoom += (target.zoom - this.cam.zoom) * rate;
   }
 

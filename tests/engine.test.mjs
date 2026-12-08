@@ -22,6 +22,7 @@ import {
   TouchGestureController, clampPanOffset,
   TOUCH_PAN_THRESHOLD_PX, TOUCH_HOLD_DELAY,
 } from '../src/touchGestures.js';
+import { clampTitlePanOffset, TITLE_PAN_BOUNDS } from '../src/render/titleScene.js';
 
 test('isometric projection round-trip accuracy', () => {
   for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
@@ -3979,4 +3980,30 @@ test('clampPanOffset preserves in-bounds offsets and clamps far-off offsets into
   const clampedGrid = isoToGrid(anchor.x + far.panOffsetX, anchor.y + far.panOffsetY);
   assert.ok(clampedGrid.x >= -2 - 1e-6 && clampedGrid.x <= MAXX + 1 + 1e-6);
   assert.ok(clampedGrid.y >= -2 - 1e-6 && clampedGrid.y <= MAXY + 1 + 1e-6);
+});
+
+test('clampTitlePanOffset allows panning to Ogre and rightmost graveyard plot while clamping extremes', () => {
+  const targetX = -8;
+  const targetCenterY = 114;
+
+  // Centering on rightmost graveyard plot (gx=8.6, gy=1.5 -> wx=227.2) and Ogre (wx=-147.2)
+  const rightPlotPan = 227.2 - targetX;
+  assert.deepEqual(
+    clampTitlePanOffset(targetX, targetCenterY, rightPlotPan, 0),
+    { panOffsetX: rightPlotPan, panOffsetY: 0 },
+  );
+  const ogrePan = -147.2 - targetX;
+  assert.deepEqual(
+    clampTitlePanOffset(targetX, targetCenterY, ogrePan, 0),
+    { panOffsetX: ogrePan, panOffsetY: 0 },
+  );
+
+  // Far out-of-bounds offsets clamp cleanly to TITLE_PAN_BOUNDS
+  const tooHigh = clampTitlePanOffset(targetX, targetCenterY, 5000, 5000);
+  assert.equal(targetX + tooHigh.panOffsetX, TITLE_PAN_BOUNDS.maxX);
+  assert.equal(targetCenterY + tooHigh.panOffsetY, TITLE_PAN_BOUNDS.maxY);
+
+  const tooLow = clampTitlePanOffset(targetX, targetCenterY, -5000, -5000);
+  assert.equal(targetX + tooLow.panOffsetX, TITLE_PAN_BOUNDS.minX);
+  assert.equal(targetCenterY + tooLow.panOffsetY, TITLE_PAN_BOUNDS.minY);
 });

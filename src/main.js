@@ -168,6 +168,9 @@ function flushEventsAndSync() {
 function startNewRun(classId, name, difficulty, balanceMode) {
   walkQueue = [];
   pendingBeats = [];
+  isDragging = false;
+  dragPointerId = null;
+  dragMode = null;
   cancelHoldRepeat();
   cancelTouchGestures();
   deathDialogTimer = 0;
@@ -208,6 +211,9 @@ const ui = new UIController(game, renderer, {
     if (game.loadGame()) {
       walkQueue = [];
       pendingBeats = [];
+      isDragging = false;
+      dragPointerId = null;
+      dragMode = null;
       cancelHoldRepeat();
       cancelTouchGestures();
       deathDialogTimer = 0;
@@ -226,6 +232,9 @@ const ui = new UIController(game, renderer, {
   onReturnToTitle() {
     walkQueue = [];
     pendingBeats = [];
+    isDragging = false;
+    dragPointerId = null;
+    dragMode = null;
     cancelHoldRepeat();
     cancelTouchGestures();
     deathDialogTimer = 0;
@@ -461,7 +470,9 @@ window.addEventListener('keydown', (ev) => {
 
 let isDragging = false;
 let dragPointerId = null;
+let dragMode = null; // 'game' | 'title' | null
 let dragStart = { x: 0, y: 0, panX: 0, panY: 0 };
+let suppressTitleClickUntil = 0;
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -591,7 +602,47 @@ function computeTouchHoldCandidate(tile) {
   return null;
 }
 
+function handleTitleTap(clientX, clientY) {
+  const hit = titleScene.handleClick(clientX, clientY);
+  if (hit?.type === 'hero') {
+    ui.hideTitleTooltip();
+    titleScene.selectHero(hit.classId);
+  } else if (hit?.type === 'graveyard') {
+    ui.hideTitleTooltip();
+    ui.toggleDrawer('scores');
+  } else if (hit?.type === 'archway' && hit.canEnter) {
+    ui.hideTitleTooltip();
+    ui.triggerStartGame();
+  }
+}
+
 canvas.addEventListener('pointerdown', (ev) => {
+  if (game.state === 'title') {
+    if (ui.activeDrawer || ui.isTitleInfoOpen() || titleScene.isLaunching) return;
+    if (ev.pointerType === 'touch') {
+      touchGestures.onPointerDown({
+        pointerId: ev.pointerId,
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+        tile: null,
+        holdCandidate: null,
+      });
+      return;
+    }
+    if ((ev.button === 2 || ev.button === 1) && ev.isPrimary) {
+      isDragging = true;
+      dragMode = 'title';
+      dragPointerId = ev.pointerId;
+      dragStart = {
+        x: ev.clientX,
+        y: ev.clientY,
+        panX: titleScene.cam.panOffsetX,
+        panY: titleScene.cam.panOffsetY,
+      };
+    }
+    return;
+  }
+
   if (game.state !== 'playing' || game.pendingModal) return;
 
   if (ev.pointerType === 'touch') {
@@ -616,6 +667,7 @@ canvas.addEventListener('pointerdown', (ev) => {
   if (ev.button === 2 || ev.button === 1) {
     cancelHoldRepeat();
     isDragging = true;
+    dragMode = 'game';
     dragPointerId = ev.pointerId;
     dragStart = { x: ev.clientX, y: ev.clientY, panX: renderer.cam.panOffsetX, panY: renderer.cam.panOffsetY };
     return;
@@ -634,18 +686,9 @@ canvas.addEventListener('pointerdown', (ev) => {
 });
 
 canvas.addEventListener('click', (ev) => {
+  if (performance.now() < suppressTitleClickUntil) return;
   if (game.state !== 'title' || ui.activeDrawer || ui.isTitleInfoOpen() || titleScene.isLaunching) return;
-  const hit = titleScene.handleClick(ev.clientX, ev.clientY);
-  if (hit?.type === 'hero') {
-    ui.hideTitleTooltip();
-    titleScene.selectHero(hit.classId);
-  } else if (hit?.type === 'graveyard') {
-    ui.hideTitleTooltip();
-    ui.toggleDrawer('scores');
-  } else if (hit?.type === 'archway' && hit.canEnter) {
-    ui.hideTitleTooltip();
-    ui.triggerStartGame();
-  }
+  handleTitleTap(ev.clientX, ev.clientY);
 });
 
 canvas.addEventListener('mouseleave', () => {
@@ -658,7 +701,32 @@ canvas.addEventListener('mouseleave', () => {
 
 window.addEventListener('pointermove', (ev) => {
   if (game.state === 'title') {
-    if (ev.pointerType === 'touch') return;
+    if (ev.pointerType === 'touch') {
+      if (ui.activeDrawer || ui.isTitleInfoOpen() || titleScene.isLaunching) {
+        cancelTouchGestures();
+        return;
+      }
+      const res = touchGestures.onPointerMove({
+        pointerId: ev.pointerId,
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+      });
+      if (res?.type === 'panMove') {
+        ui.hideTitleTooltip();
+        titleScene.applyTouchPan(res.dx, res.dy);
+      } else if (res?.type === 'pinchMove') {
+        ui.hideTitleTooltip();
+        titleScene.applyTouchPan(res.midX - res.prevMidX, res.midY - res.prevMidY);
+      }
+      return;
+    }
+    if (isDragging && dragMode === 'title' && ev.pointerId === dragPointerId) {
+      const dx = (ev.clientX - dragStart.x) / titleScene.cam.zoom;
+      const dy = (ev.clientY - dragStart.y) / titleScene.cam.zoom;
+      ui.hideTitleTooltip();
+      titleScene.setPanOffset(dragStart.panX - dx, dragStart.panY - dy);
+      return;
+    }
     if (ui.activeDrawer || ui.isTitleInfoOpen() || titleScene.isLaunching) {
       titleScene.clearHover();
       canvas.style.cursor = 'default';
@@ -705,7 +773,7 @@ window.addEventListener('pointermove', (ev) => {
     }
     return;
   }
-  if (isDragging && ev.pointerId === dragPointerId) {
+  if (isDragging && dragMode === 'game' && ev.pointerId === dragPointerId) {
     const dx = (ev.clientX - dragStart.x) / renderer.cam.zoom;
     const dy = (ev.clientY - dragStart.y) / renderer.cam.zoom;
     renderer.setPanOffset(dragStart.panX - dx, dragStart.panY - dy);
@@ -721,6 +789,13 @@ window.addEventListener('pointermove', (ev) => {
 window.addEventListener('pointerup', (ev) => {
   if (ev.pointerType === 'touch') {
     const res = touchGestures.onPointerUp(ev.pointerId, { cancelled: false });
+    if (game.state === 'title') {
+      if (res) suppressTitleClickUntil = performance.now() + 450;
+      if (res?.type === 'tap' && !ui.activeDrawer && !ui.isTitleInfoOpen() && !titleScene.isLaunching) {
+        handleTitleTap(res.clientX, res.clientY);
+      }
+      return;
+    }
     if (res?.type === 'tap' && res.tile && game.state === 'playing' && !game.pendingModal) {
       executeTileInteraction(res.tile, {
         pointerId: ev.pointerId,
@@ -737,6 +812,7 @@ window.addEventListener('pointerup', (ev) => {
   if (ev.pointerId === dragPointerId) {
     isDragging = false;
     dragPointerId = null;
+    dragMode = null;
   }
   cancelHoldRepeat(ev.pointerId);
 });
@@ -744,6 +820,10 @@ window.addEventListener('pointerup', (ev) => {
 window.addEventListener('pointercancel', (ev) => {
   if (ev.pointerType === 'touch') {
     const res = touchGestures.onPointerUp(ev.pointerId, { cancelled: true });
+    if (game.state === 'title') {
+      if (res) suppressTitleClickUntil = performance.now() + 450;
+      return;
+    }
     if (res?.type === 'holdEnd') {
       cancelHoldRepeat(ev.pointerId);
     }
@@ -752,6 +832,7 @@ window.addEventListener('pointercancel', (ev) => {
   if (ev.pointerId === dragPointerId) {
     isDragging = false;
     dragPointerId = null;
+    dragMode = null;
   }
   cancelHoldRepeat(ev.pointerId);
 });
@@ -759,6 +840,7 @@ window.addEventListener('pointercancel', (ev) => {
 window.addEventListener('blur', () => {
   isDragging = false;
   dragPointerId = null;
+  dragMode = null;
   cancelHoldRepeat();
   cancelTouchGestures();
 });
@@ -767,6 +849,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     isDragging = false;
     dragPointerId = null;
+    dragMode = null;
     cancelHoldRepeat();
     cancelTouchGestures();
   }
