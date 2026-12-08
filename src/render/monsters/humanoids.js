@@ -1,7 +1,7 @@
 // Humanoid monsters: goblin, orc, brute, undead, leprechaun, nymph, elf, imp, gnome_king, umber_hulk, xvart, vampire, yeti, troll
 
 export function drawHumanoid(ctx, { mon, col, bob, stride }) {
-  const s = mon.kind === 'brute' ? 1.22 : (mon.kind === 'goblin' || mon.kind === 'imp') ? 0.92 : 1.0;
+  const s = mon.kind === 'brute' ? 1.22 : mon.kind === 'goblin' ? 0.85 : mon.kind === 'imp' ? 0.92 : 1.0;
   ctx.scale(s, s);
 
   // Legs
@@ -23,6 +23,15 @@ export function drawHumanoid(ctx, { mon, col, bob, stride }) {
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 1.2;
   ctx.stroke();
+
+  // Waist belt for Ziller (#30) & Lama Nobe (#34)
+  if (mon.id === 30 || mon.id === 34) {
+    const flash = col === '#ffffff';
+    ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
+    ctx.fillRect(-7.5, -14 - bob, 15, 2.6);
+    ctx.fillStyle = flash ? '#ffffff' : (mon.id === 30 ? '#e2e8f0' : '#fde047');
+    ctx.fillRect(-2.0, -14.4 - bob, 4.0, 3.4);
+  }
 
   // Swinging arms + small club/weapon for goblins & orcs
   ctx.strokeStyle = col;
