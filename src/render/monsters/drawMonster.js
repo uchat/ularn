@@ -1,4 +1,4 @@
-import { drawRodent, drawBeast, drawInsect, drawSerpent, drawIceLizard, drawRustMonster, drawCentaur, drawPurpleWorm } from './creatures.js';
+import { drawRodent, drawBeast, drawInsect, drawCentipede, drawSerpent, drawIceLizard, drawRustMonster, drawCentaur, drawPurpleWorm } from './creatures.js';
 import { drawHumanoid, drawGnomeKing, drawUmberHulk, drawXvart, drawVampire, drawLeprechaun, drawNymph, drawElf, drawYeti, drawTroll } from './humanoids.js';
 import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord, drawDisenchantress, drawMimic, drawXorn, drawGreenUrchin, drawSpiritNaga, drawShamblingMound } from './mystics.js';
 import { drawDragon, drawDemon, drawDemonPrince, drawLucifer } from './bosses.js';
@@ -29,6 +29,7 @@ const KIND_RENDERERS = {
   rodent: drawRodent,
   beast: drawBeast,
   insect: drawInsect,
+  centipede: drawCentipede,
   rust_monster: drawRustMonster,
   centaur: drawCentaur,
   disenchantress: drawDisenchantress,

@@ -399,7 +399,7 @@ export const MONSTERS = [
   { id: 5,  name: 'kobold',              lv: 1,  ac: 15,   dam: 1,   att: 0,  int: 7,   gold: 10,   hp: 1,     exp: 1,       flags: 2, kind: 'goblin', color: '#b86f42' },
   { id: 6,  name: 'orc',                 lv: 2,  ac: 15,   dam: 3,   att: 0,  int: 9,   gold: 40,   hp: 5,     exp: 2,       flags: 2, kind: 'orc', color: '#588157' },
   { id: 7,  name: 'snake',               lv: 2,  ac: 10,   dam: 1,   att: 0,  int: 3,   gold: 0,    hp: 3,     exp: 1,       flags: 2, kind: 'serpent', color: '#52b788' },
-  { id: 8,  name: 'giant centipede',     lv: 2,  ac: 13,   dam: 1,   att: 4,  int: 3,   gold: 0,    hp: 2,     exp: 2,       flags: 2, kind: 'insect', color: '#bc4749' },
+  { id: 8,  name: 'giant centipede',     lv: 2,  ac: 13,   dam: 1,   att: 4,  int: 3,   gold: 0,    hp: 2,     exp: 2,       flags: 2, kind: 'centipede', color: '#bc4749' },
   { id: 9,  name: 'jaculi',              lv: 2,  ac: 9,    dam: 1,   att: 0,  int: 3,   gold: 0,    hp: 2,     exp: 1,       flags: 2, kind: 'serpent', color: '#99d98c' },
   { id: 10, name: 'troglodyte',          lv: 2,  ac: 10,   dam: 2,   att: 0,  int: 5,   gold: 80,   hp: 5,     exp: 3,       flags: 2, kind: 'orc', color: '#7c6a0a' },
   { id: 11, name: 'giant ant',           lv: 2,  ac: 8,    dam: 1,   att: 4,  int: 4,   gold: 0,    hp: 5,     exp: 4,       flags: 2, kind: 'insect', color: '#9b2226' },

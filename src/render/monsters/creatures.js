@@ -1,4 +1,4 @@
-// Creature monsters: rodent (lemming), beast (jackal, hell hound, rothe), centaur, insect, rust_monster, serpent, ice_lizard, purple_worm
+// Creature monsters: rodent (lemming), beast (jackal, hell hound, rothe), centaur, insect, centipede, rust_monster, serpent, ice_lizard, purple_worm
 
 export function drawRodent(ctx, { col, walkPhase, walkAmt, time }) {
   const stride = Math.sin(walkPhase) * 5 * walkAmt;
@@ -163,6 +163,68 @@ export function drawInsect(ctx, { col, bob, walkPhase, time }) {
   ctx.stroke();
   ctx.fillStyle = '#fde047';
   ctx.fillRect(9.5, -11.5 - bob * 0.3, 2, 2);
+}
+
+export function drawCentipede(ctx, { col, bob, walkPhase, time }) {
+  const wave = Math.sin(time * 4.5 + walkPhase) * 2.6;
+  const flash = col === '#ffffff';
+
+  const p0 = [-12, -2 + wave * 0.3];
+  const p1 = [-4, -13 + wave * 0.9];
+  const p2 = [6, -2 - wave * 0.9];
+  const p3 = [11, -18 - bob * 0.5];
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // 1. Five pairs of simple wiggling legs along the serpent curve
+  ctx.strokeStyle = flash ? '#ffffff' : '#d6a461';
+  ctx.lineWidth = 1.6;
+  const legT = [0.14, 0.31, 0.48, 0.65, 0.82];
+  for (let i = 0; i < legT.length; i++) {
+    const t = legT[i];
+    const mt = 1 - t;
+    const bx = mt ** 3 * p0[0] + 3 * mt ** 2 * t * p1[0] + 3 * mt * t ** 2 * p2[0] + t ** 3 * p3[0];
+    const by = mt ** 3 * p0[1] + 3 * mt ** 2 * t * p1[1] + 3 * mt * t ** 2 * p2[1] + t ** 3 * p3[1];
+
+    const dx = 3 * mt ** 2 * (p1[0] - p0[0]) + 6 * mt * t * (p2[0] - p1[0]) + 3 * t ** 2 * (p3[0] - p2[0]);
+    const dy = 3 * mt ** 2 * (p1[1] - p0[1]) + 6 * mt * t * (p2[1] - p1[1]) + 3 * t ** 2 * (p3[1] - p2[1]);
+    const len = Math.hypot(dx, dy) || 1;
+    const tx = dx / len;
+    const ty = dy / len;
+    const nx = -ty;
+    const ny = tx;
+    const wiggle = Math.sin(time * 10 + walkPhase - i * 1.1) * 1.1;
+
+    ctx.beginPath();
+    ctx.moveTo(bx + nx * 6.2 + tx * wiggle, by + ny * 6.2 + ty * wiggle);
+    ctx.lineTo(bx - nx * 6.2 - tx * wiggle, by - ny * 6.2 - ty * wiggle);
+    ctx.stroke();
+  }
+
+  // 2. Simple curved pincer jaw
+  const [hx, hy] = p3;
+  ctx.strokeStyle = flash ? '#ffffff' : '#fef3c7';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(hx + 2.0, hy - 1.2);
+  ctx.quadraticCurveTo(hx + 5.6, hy - 3.6, hx + 6.4, hy - 0.8);
+  ctx.moveTo(hx + 2.0, hy + 1.4);
+  ctx.quadraticCurveTo(hx + 5.6, hy + 3.4, hx + 6.4, hy + 0.8);
+  ctx.stroke();
+
+  // 3. Serpent-style undulating body & eye
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(p0[0], p0[1]);
+  ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
+  ctx.stroke();
+
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(hx - 0.2, hy - 2.0, 2.5, 2.5);
+
+  ctx.restore();
 }
 
 export function drawSerpent(ctx, { col, bob, walkPhase, time }) {
