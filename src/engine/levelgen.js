@@ -87,7 +87,7 @@ export function makeMonst(lev, genocidedSet) {
       tmp = rnd(span) + MONST_LEVEL[clamped - 4];
     }
   }
-  while (genocidedSet.has(tmp) && tmp < 56) tmp++;
+  while (genocidedSet.has(tmp) && tmp < 57) tmp++;
   if (lev <= DBOTTOM && rnd(100) < 10 && !genocidedSet.has(MON_ID.LEMMING)) {
     tmp = MON_ID.LEMMING;
   }
@@ -107,7 +107,7 @@ const NOBJ_TAB = [
 ];
 
 export function newObject(lev, hard) {
-  if (lev < 0 || lev > VBOTTOM) return { obj: 0, arg: 0 };
+  if (lev < 0 || lev > VBOTTOM + 1) return { obj: 0, arg: 0 };
   let maxIdx = 32;
   if (lev > 6) maxIdx = 37;
   else if (lev > 4) maxIdx = 35;

@@ -298,6 +298,12 @@ export const GEM_IDS = new Set([
   OBJ.ODIAMOND, OBJ.ORUBY, OBJ.OEMERALD, OBJ.OSAPPHIRE,
 ]);
 
+// Weapons that can dull below 0 and disintegrate at -10 (matches C monster.c:1228-1252)
+export const DULLABLE_WEAPONS = new Set([
+  OBJ.OSLAYER, OBJ.ODAGGER, OBJ.OSPEAR, OBJ.OFLAIL, OBJ.OBATTLEAXE,
+  OBJ.OLONGSWORD, OBJ.O2SWORD, OBJ.OLANCE, OBJ.OHAMMER, OBJ.OVORPAL, OBJ.OBELT,
+]);
+
 export const BUILDING_IDS = new Set([
   OBJ.OHOME, OBJ.OENTRANCE, OBJ.OVOLDOWN, OBJ.ODNDSTORE, OBJ.OBANK,
   OBJ.OBANK2, OBJ.OSCHOOL, OBJ.OTRADEPOST, OBJ.OLRS, OBJ.OPAD,
@@ -696,6 +702,17 @@ export const ITEM_BASE_PRICES = {
   [OBJ.OORBOFDRAGON]: 850, [OBJ.OSPIRITSCARAB]: 750, [OBJ.OSPHTALISMAN]: 300,
   [OBJ.OWWAND]: 150, [OBJ.OBRASSLAMP]: 50, [OBJ.OPSTAFF]: 9500,
 };
+
+// Base prices for all 24 potions and 24 scrolls (store.c:67-129; 0 = unsellable)
+export const POTION_BASE_PRICES = [
+  20, 90, 520, 100, 50, 150, 70, 30, 200, 50, 80,
+  30, 20, 40, 35, 520, 90, 200, 220, 80, 370, 0, 50, 150,
+];
+
+export const SCROLL_BASE_PRICES = [
+  100, 125, 60, 10, 100, 200, 110, 500, 200, 250, 20, 30,
+  340, 340, 300, 400, 500, 1000, 500, 340, 220, 3900, 610, 3000,
+];
 
 export const COLLEGE_COURSES = [
   { id: 0, name: "Fighter's Training I",      mobuls: 10, cost: 250, effect: '+2 STR, +1 CON', prereq: null },

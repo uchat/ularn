@@ -1719,7 +1719,7 @@ test('polymorphDir logs invisible transformations clearly and emits Beat 1 polym
     const ty = g.py;
 
     // 1. Type V Demon Lord (id 61) without Eye of Larn -> invisible Demon Lord message
-    Math.random = () => 60.5 / 63;
+    Math.random = () => 60.5 / 64;
     g.currentLevel.mon[tx][ty] = MON_ID.KOBOLD;
     g.currentLevel.hitp[tx][ty] = 1;
     g.passives.eyeOfLarn = false;
@@ -1743,7 +1743,7 @@ test('polymorphDir logs invisible transformations clearly and emits Beat 1 polym
     assert.equal(polyEv.invisible, false);
 
     // 3. Invisible Stalker (id 39) without See Invisible -> no double "invisible"
-    Math.random = () => 38.5 / 63;
+    Math.random = () => 38.5 / 64;
     g.timers.seeInvis = 0;
     g.log = [];
     g.consumeEvents();
@@ -1755,7 +1755,7 @@ test('polymorphDir logs invisible transformations clearly and emits Beat 1 polym
     assert.equal(polyEv.invisible, true);
 
     // 4. Red Dragon (id 56) -> visible dragon
-    Math.random = () => 55.5 / 63;
+    Math.random = () => 55.5 / 64;
     g.log = [];
     g.consumeEvents();
     g.polymorphDir(2);

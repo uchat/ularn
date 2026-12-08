@@ -1,9 +1,10 @@
 import {
   MAXX, MAXY, DBOTTOM, VBOTTOM, NLEVELS, MAXPLEVEL, IVENSIZE, TIMELIMIT,
   OBJ, OBJECT_NAMES, ARMOR_AC, WEAPON_WC, ARMOR_IDS, WEAPON_IDS, GEM_IDS,
-  SCROLLS, POTIONS, SPELLS, SPLEV, MONSTERS, MON_ID, FL_HEAD, FL_NOBEHEAD,
-  CHARACTER_CLASSES, SKILL_XP, getRankTitle, createDndStoreInventory,
-  ITEM_BASE_PRICES, COLLEGE_COURSES, MCDOPE_ITEMS, DIR_OFF, LEVEL_NAMES,
+  DULLABLE_WEAPONS, SCROLLS, POTIONS, SPELLS, SPLEV, MONSTERS, MON_ID,
+  FL_HEAD, FL_NOBEHEAD, CHARACTER_CLASSES, SKILL_XP, getRankTitle,
+  createDndStoreInventory, ITEM_BASE_PRICES, POTION_BASE_PRICES,
+  SCROLL_BASE_PRICES, COLLEGE_COURSES, MCDOPE_ITEMS, DIR_OFF, LEVEL_NAMES,
   TOWN_FOUNTAIN_MAX_USES,
 } from './constants.js';
 import { FORTUNES } from './ularnData.js';
@@ -313,7 +314,7 @@ export class UlarnGame {
       this.passives.lanceDeath = false;
     } else {
       const it = this.iven[this.wield];
-      s.wc = (WEAPON_WC[it.obj] || 0) + it.arg;
+      s.wc = WEAPON_WC[it.obj] !== undefined ? WEAPON_WC[it.obj] + it.arg : 0;
       this.passives.lanceDeath = it.obj === OBJ.OLANCE;
     }
     s.wc += s.moreDam;
@@ -441,16 +442,46 @@ export class UlarnGame {
     s.cha = Math.max(3, s.cha);
   }
 
-  enterLevel(lev, targetX = null, targetY = null, emitChange = true, sfxName = 'stairs') {
+  adjustStatRing(obj, delta) {
+    if (delta === 0) return;
+    const s = this.stats;
+    if (obj === OBJ.ODEXRING) s.dex = Math.max(3, s.dex + delta);
+    else if (obj === OBJ.OSTRRING) s.strExtra += delta;
+    else if (obj === OBJ.OCLEVERRING) s.int = Math.max(3, s.int + delta);
+  }
+
+  enterLevel(lev, targetX = null, targetY = null, emitChange = true, sfxName = 'stairs', findTileObj = null) {
     const prevLev = this.level;
     this.level = lev;
+    this.lastHitX = 0;
+    this.lastHitY = 0;
     if (!this.levels[lev]) {
       this.levels[lev] = generateLevel(lev, this.worldFlags, this.difficulty, this.genocided, this.wizard);
+      if (lev > 0) this.checkGenocide();
     } else if (lev > 0) {
-      // Returning to a visited level spawns a few extra monsters, matching sethp(0)
+      // Returning to a visited level spawns extra monsters (and bosses on deep floors), matching sethp(0)
+      const lv = this.levels[lev];
       const extra = (lev >> 1) + 1;
       for (let i = 0; i < extra; i++) {
-        fillMonst(this.levels[lev], makeMonst(lev, this.genocided), this.px, this.py);
+        fillMonst(lv, makeMonst(lev, this.genocided), this.px, this.py);
+      }
+      if (lev >= DBOTTOM - 4 && lev <= DBOTTOM) {
+        const count = lev - 10;
+        for (let i = 0; i < count; i++) {
+          let ok = false;
+          for (let tries = 0; tries < 20 && !ok; tries++) {
+            ok = Boolean(fillMonst(lv, MON_ID.DEMONLORD + rund(7), this.px, this.py));
+          }
+        }
+      }
+      if (lev > DBOTTOM) {
+        const count = lev - DBOTTOM;
+        for (let i = 0; i < count; i++) {
+          let ok = false;
+          for (let tries = 0; tries < 20 && !ok; tries++) {
+            ok = Boolean(fillMonst(lv, MON_ID.DEMONPRINCE, this.px, this.py));
+          }
+        }
       }
       this.checkGenocide();
     }
@@ -460,6 +491,24 @@ export class UlarnGame {
     if (targetX !== null && targetY !== null) {
       this.px = targetX;
       this.py = targetY;
+    } else if (findTileObj !== null) {
+      const lv = this.levels[lev];
+      let found = false;
+      for (let x = 0; x < MAXX && !found; x++) {
+        for (let y = 0; y < MAXY; y++) {
+          if (lv.item[x][y] === findTileObj) {
+            this.px = x;
+            this.py = y;
+            found = true;
+            break;
+          }
+        }
+      }
+      if (!found) {
+        this.px = rnd(MAXX - 2);
+        this.py = rnd(MAXY - 2);
+        this.positionPlayer();
+      }
     } else {
       this.px = rnd(MAXX - 2);
       this.py = rnd(MAXY - 2);
@@ -597,12 +646,7 @@ export class UlarnGame {
     this.emit('playerMove', { fromX: oldX, fromY: oldY, toX: nx, toY: ny, dir });
     this.emit('sfx', { name: 'step' });
     this.revealAround(nx, ny);
-
-    if (!this.dropFlag) {
-      this.lookForObject();
-    } else {
-      this.dropFlag = false;
-    }
+    this.lookForObject();
 
     if (this.state === 'playing') {
       this.finishTurn();
@@ -678,12 +722,15 @@ export class UlarnGame {
 
   closeDoor() {
     if (this.state !== 'playing') return;
+    if (this.timers.timeStop > 0) {
+      this.addLog('Nothing happens while time is stopped.', 'muted');
+      return;
+    }
     const lv = this.currentLevel;
     // Check standing tile or adjacent tiles
     if (lv.item[this.px][this.py] === OBJ.OOPENDOOR) {
       lv.item[this.px][this.py] = OBJ.OCLOSEDDOOR;
       lv.iarg[this.px][this.py] = 0;
-      this.dropFlag = true;
       this.addLog('You close the door.', 'info');
       this.emit('sfx', { name: 'door' });
       this.finishTurn();
@@ -1108,25 +1155,13 @@ export class UlarnGame {
   useStairs(dir) {
     if (dir > 0) {
       if (this.level >= 2 && this.level !== DBOTTOM + 1) {
-        this.enterLevel(this.level - 1);
-        const lv = this.currentLevel;
-        for (let x = 0; x < MAXX; x++) {
-          for (let y = 0; y < MAXY; y++) {
-            if (lv.item[x][y] === OBJ.OSTAIRSDOWN) { this.px = x; this.py = y; this.revealAround(x, y); return; }
-          }
-        }
+        this.enterLevel(this.level - 1, null, null, true, 'stairs', OBJ.OSTAIRSDOWN);
       } else {
         this.addLog('The stairs lead to a dead end!', 'muted');
       }
     } else {
       if (this.level !== 0 && this.level !== DBOTTOM && this.level !== VBOTTOM) {
-        this.enterLevel(this.level + 1);
-        const lv = this.currentLevel;
-        for (let x = 0; x < MAXX; x++) {
-          for (let y = 0; y < MAXY; y++) {
-            if (lv.item[x][y] === OBJ.OSTAIRSUP) { this.px = x; this.py = y; this.revealAround(x, y); return; }
-          }
-        }
+        this.enterLevel(this.level + 1, null, null, true, 'stairs', OBJ.OSTAIRSUP);
       } else {
         this.addLog('The stairs lead to a dead end!', 'muted');
       }
@@ -1171,7 +1206,7 @@ export class UlarnGame {
     if (cureIdx >= 0) {
       this.iven[cureIdx] = null;
       if (this.gtime > TIMELIMIT) {
-        this.die('failed to bring the potion home in time to save your daughter');
+        this.die('failed to bring the potion home in time to save your daughter', { saveable: false });
       } else {
         this.state = 'won';
         this.emit('sfx', { name: 'victory' });
@@ -1181,7 +1216,7 @@ export class UlarnGame {
       return;
     }
     if (this.gtime > TIMELIMIT) {
-      this.die('returned home too late to save your daughter');
+      this.die('returned home too late to save your daughter', { saveable: false });
       return;
     }
     this.pendingModal = 'home';
@@ -1221,7 +1256,7 @@ export class UlarnGame {
 
   altarDesecrate() {
     if (rnd(100) < 60) {
-      this.createMonsterNear(Math.min(56, makeMonst(this.level + 3, this.genocided) + 8), 'altar');
+      this.createMonsterNear(Math.min(MON_ID.DEMONPRINCE, makeMonst(this.level + 3, this.genocided) + 8), 'altar');
       this.timers.aggravate += 2500;
       this.addLog('The gods are furious at your desecration!', 'danger');
     } else if (rnd(100) < 5) {
@@ -1328,17 +1363,16 @@ export class UlarnGame {
       this.addLog('There is a dried-up dead fountain here.', 'muted');
       return;
     }
-    const r = rnd(100);
-    if (r < 11) {
+    if (rnd(100) < 11) {
       const dmg = rnd((this.level << 2) + 2);
       this.addLog(`The water burns like acid for ${dmg} HP!`, 'danger');
       this.lastNum = 'acidic fountain water';
       this.loseHp(dmg);
-    } else if (r < 29) {
+    } else if (rnd(100) < 29) {
       this.addLog('You feel squeaky clean.', 'info');
-    } else if (r < 31) {
+    } else if (rnd(100) < 31) {
       this.addLog('This water needs soap — the dungeon grime remains.', 'muted');
-    } else if (r < 34 && this.level > 0) {
+    } else if (rnd(100) < 34 && this.level > 0) {
       this.createMonsterNear(MON_ID.WATERLORD, 'fountain');
       this.addLog('A furious Water Lord rises from the basin!', 'danger');
     } else {
@@ -1383,11 +1417,11 @@ export class UlarnGame {
         this.addLog(`You gain ${amt} max HP!`, 'magic');
         this.emitHeal('hero', this.px, this.py, amt, { source: 'fountain' });
       }
-      else { s.hpMax = Math.max(1, s.hpMax - amt); s.hp = Math.max(1, Math.min(s.hp, s.hpMax)); this.addLog(`You lose ${amt} max HP!`, 'warn'); }
+      else { this.loseMaxHp(amt); this.addLog(`You lose ${amt} max HP!`, 'warn'); }
     } else if (roll === 8) {
       const amt = rnd(this.level + 1);
       if (how > 0) { s.spellMax += amt; s.spells += amt; this.addLog(`You gain ${amt} max Spells!`, 'magic'); }
-      else { s.spellMax = Math.max(0, s.spellMax - amt); s.spells = Math.max(0, Math.min(s.spells, s.spellMax)); this.addLog(`You lose ${amt} max Spells!`, 'warn'); }
+      else { this.loseMaxSpells(amt); this.addLog(`You lose ${amt} max Spells!`, 'warn'); }
     } else {
       const amt = 5 * rnd((this.level + 1) * (this.level + 1));
       if (how > 0) { this.addLog(`You gain ${amt} XP!`, 'magic'); this.raiseXp(amt); }
@@ -1403,6 +1437,11 @@ export class UlarnGame {
       this.addLog(`The chest explodes as you open it for ${dmg} damage!`, 'danger');
       this.lastNum = 'an exploding chest';
       this.loseHp(dmg, { customFx: true });
+      if (this.state !== 'playing') {
+        this.emit('chestExplosion', { x: this.px, y: this.py, dmg, noxious: false });
+        this.emit('sfx', { name: 'explosion' });
+        return;
+      }
       const trap = rnd(10);
       if (trap === 1) { this.timers.itching += rnd(1000) + 100; this.addLog('Itching powder covers your armor!', 'warn'); }
       else if (trap === 2) { this.timers.clumsiness += rnd(1600) + 200; this.addLog('You lose hand-eye coordination!', 'warn'); }
@@ -1425,7 +1464,7 @@ export class UlarnGame {
     if (rnd(100) > 90) {
       this.addLog('The genie is furious at being disturbed and blasts you!', 'danger');
       this.lastNum = 'an angry genie';
-      this.loseHp(Math.floor(this.stats.hp / 2) + 1);
+      this.loseHp(Math.floor(this.stats.hp / 2) + 1, { saveable: false });
       return;
     }
     if (rnd(100) + Math.floor(this.stats.level / 2) > 75) {
@@ -1471,6 +1510,13 @@ export class UlarnGame {
       s.wis += 2; s.int += 2;
       this.timers.awareness += 1500;
       this.timers.aggravate += 1500;
+      const lv = this.currentLevel;
+      for (let y = 0; y < MAXY; y++) {
+        for (let x = 0; x < MAXX; x++) {
+          const m = lv.mon[x][y];
+          if (m) lv.hitp[x][y] = MONSTERS[m].hp;
+        }
+      }
     } else if (obj === OBJ.OHASH) {
       this.addLog('You feel deeply mellow...', 'magic');
       this.timers.hasteMonst += rnd(75) + 25;
@@ -1534,17 +1580,27 @@ export class UlarnGame {
       this.finishTurn();
     } else if (action === 'quaff') {
       if (it.obj !== OBJ.OPOTION) return;
+      if (this.timers.timeStop > 0) {
+        this.addLog('Nothing happens while time is stopped.', 'muted');
+        return;
+      }
       const arg = it.arg;
       this.iven[idx] = null;
       this.quaffPotion(arg);
       this.finishTurn();
     } else if (action === 'read') {
       if (this.timers.blind > 0) { this.addLog("You can't read while blind!", 'warn'); return; }
+      if (this.timers.timeStop > 0) {
+        this.addLog('Nothing happens while time is stopped.', 'muted');
+        return;
+      }
       if (it.obj === OBJ.OSCROLL) {
         const arg = it.arg;
         this.iven[idx] = null;
-        this.readScroll(arg);
-        this.finishTurn();
+        this.readScroll(arg, idx);
+        if (!this.pendingDirection?.isScrollRay) {
+          this.finishTurn();
+        }
       } else if (it.obj === OBJ.OBOOK) {
         const arg = it.arg;
         this.iven[idx] = null;
@@ -1553,6 +1609,10 @@ export class UlarnGame {
       }
     } else if (action === 'eat') {
       if (it.obj !== OBJ.OCOOKIE) return;
+      if (this.timers.timeStop > 0) {
+        this.addLog('Nothing happens while time is stopped.', 'muted');
+        return;
+      }
       this.iven[idx] = null;
       this.eatCookieDirect();
       this.finishTurn();
@@ -1561,9 +1621,13 @@ export class UlarnGame {
     }
   }
 
-  dropInventorySlot(idx) {
+  dropInventorySlot(idx, { endTurn = true } = {}) {
     const it = this.iven[idx];
     if (!it) return false;
+    if (endTurn && this.timers.timeStop > 0) {
+      this.addLog('Nothing happens while time is stopped.', 'muted');
+      return false;
+    }
     const lv = this.currentLevel;
     const isPit = lv.item[this.px][this.py] === OBJ.OPIT;
     if (lv.item[this.px][this.py] !== 0 && !isPit) {
@@ -1582,10 +1646,26 @@ export class UlarnGame {
     }
     this.addLog(`You drop ${this.itemLabel(it.obj, it.arg)}.`, 'info');
     this.iven[idx] = null;
-    this.dropFlag = true;
     this.recalc();
-    this.finishTurn();
+    if (endTurn) this.finishTurn();
     return true;
+  }
+
+  advanceIncapacitatedTurns(turns) {
+    for (let i = 0; i < turns && this.state === 'playing'; i++) {
+      if (this.timers.hasteMonst > 0) this.moveMonsters();
+      if (this.state !== 'playing') break;
+      this.moveMonsters();
+      if (this.state !== 'playing') break;
+      this.regen();
+      if (this.state !== 'playing') break;
+      if (this.timers.timeStop <= 0 && this.level > 0 && --this.rmst <= 0) {
+        this.rmst = Math.max(20, 120 - (this.level << 2));
+        const spawnedId = makeMonst(this.level, this.genocided);
+        const pos = fillMonst(this.currentLevel, spawnedId, this.px, this.py);
+        if (pos) this.emitMonsterAppear(pos.x, pos.y, spawnedId, { source: 'spawn' });
+      }
+    }
   }
 
   // ==================== POTIONS, SCROLLS, BOOKS, COOKIES ====================
@@ -1600,10 +1680,7 @@ export class UlarnGame {
     switch (pot) {
       case 0: // sleep
         this.addLog('You fall asleep briefly as monsters close in...', 'danger');
-        for (let i = 0; i < Math.max(1, rnd(6) - (s.con >> 2) + 2); i++) {
-          this.moveMonsters();
-          this.regen();
-        }
+        this.advanceIncapacitatedTurns(Math.max(0, rnd(11) - (s.con >> 2) + 1));
         break;
       case 1: { // healing
         const before = s.hp;
@@ -1679,7 +1756,7 @@ export class UlarnGame {
     }
   }
 
-  readScroll(typ) {
+  readScroll(typ, scrollSlotIdx = undefined) {
     if (typ < 0 || typ >= SCROLLS.length) return;
     this.scrollKnown[typ] = true;
     this.addLog(`You read a scroll of ${SCROLLS[typ]}.`, 'magic');
@@ -1751,7 +1828,7 @@ export class UlarnGame {
       case 20: this.removeCurses(); this.addLog('A warm glow purges all curses.', 'heal'); break;
       case 21: this.annihilateNearby(); break;
       case 22: // pulverize -> aim ray
-        this.pendingDirection = { spellIdx: 22, code: 'pulv', name: 'Pulverization', isScrollRay: true };
+        this.pendingDirection = { spellIdx: 22, code: 'pulv', name: 'Pulverization', isScrollRay: true, scrollSlotIdx };
         this.addLog('Choose a direction for the pulverization ray!', 'magic');
         break;
       case 23: this.stats.lifeProt++; this.addLog('A golden shield of Life Protection guards your soul!', 'magic'); break;
@@ -1831,6 +1908,7 @@ export class UlarnGame {
       this.recalc();
       return;
     }
+    this.adjustStatRing(it.obj, 1);
     this.addLog(`Your ${OBJECT_NAMES[it.obj]} glows with power (+${it.arg})!`, 'magic');
     this.recalc();
   }
@@ -1882,7 +1960,11 @@ export class UlarnGame {
 
   cancelAim() {
     if (this.pendingDirection) {
+      const req = this.pendingDirection;
       this.pendingDirection = null;
+      if (req.isScrollRay && req.scrollSlotIdx !== undefined && this.iven[req.scrollSlotIdx] === null) {
+        this.iven[req.scrollSlotIdx] = { obj: OBJ.OSCROLL, arg: 22 };
+      }
       this.addLog('Spell targeting cancelled.', 'muted');
     }
   }
@@ -1912,6 +1994,7 @@ export class UlarnGame {
     if (this.timers.timeStop > 0) {
       this.addLog("It didn't seem to work while time is stopped.", 'muted');
       this.emitSpellFizzle(this.px, this.py, { dx, dy, color: spColor, reason: 'timeStop' });
+      this.regen();
       return;
     }
     if (rnd(23) === 7 || rnd(18) > s.int) {
@@ -1987,7 +2070,7 @@ export class UlarnGame {
         this.addLog('Your sight is restored!', 'heal');
         break;
       case 11: // cre
-        this.createMonsterNear(Math.min(56, makeMonst(this.level + 1, this.genocided) + 8), 'spell');
+        this.createMonsterNear(Math.min(MON_ID.DEMONPRINCE, makeMonst(this.level + 1, this.genocided) + 8), 'spell');
         this.addLog('A monster is conjured beside you!', 'warn');
         break;
       case 12: // pha
@@ -2187,8 +2270,12 @@ export class UlarnGame {
         color,
       });
       this.addLog('The mirror reflects your spell straight back at you!', 'danger');
-      this.lastNum = 'a reflected spell';
-      this.loseHp(Math.min(this.stats.hp, dmg));
+      if (spIdx === 3 || spIdx === 6) {
+        this.advanceIncapacitatedTurns(rnd(3) + 2);
+      } else {
+        this.lastNum = 'a reflected spell';
+        this.loseHp(Math.min(this.stats.hp, dmg));
+      }
       return;
     }
     const m = lv.mon[tx][ty];
@@ -2221,7 +2308,7 @@ export class UlarnGame {
     let power = dmg;
     let steps = 0;
     let anyKilled = false;
-    while (power > 0 && steps++ < 40) {
+    while (power > 0 && steps++ < 200) {
       x += dx;
       y += dy;
       if (x < 0 || x >= MAXX || y < 0 || y >= MAXY) break;
@@ -2237,6 +2324,7 @@ export class UlarnGame {
         if (m === MON_ID.LUCIFER || (m >= MON_ID.DEMONLORD && rnd(100) < 10)) {
           dx = -dx; dy = -dy;
           this.addLog(`The ${MONSTERS[m].name} reflects your puny missile!`, 'danger');
+          power -= 3 + (this.difficulty >> 1);
           continue;
         }
         this.addLog(`${prefix} the ${MONSTERS[m].name}!`, 'magic');
@@ -2263,10 +2351,19 @@ export class UlarnGame {
             this.addLog('The door is blasted to splinters!', 'magic');
           }
           break;
-        } else if (it === OBJ.OSTATUE && power > 44) {
-          lv.item[x][y] = OBJ.OBOOK;
-          lv.iarg[x][y] = this.level;
-          this.addLog('The Himmel statue crumbles, revealing a spellbook!', 'loot');
+        } else if (it === OBJ.OTHRONE) {
+          if (power > 33) {
+            lv.item[x][y] = OBJ.OTHRONE2;
+            this.createMonsterNear(MON_ID.GNOMEKING, 'throne');
+            this.addLog('Your blast shatters the throne, angering the Gnome King!', 'danger');
+          }
+          break;
+        } else if (it === OBJ.OSTATUE) {
+          if (power > 44 && !(this.difficulty > 3 && rnd(60) < 30)) {
+            lv.item[x][y] = OBJ.OBOOK;
+            lv.iarg[x][y] = this.level;
+            this.addLog('The Himmel statue crumbles, revealing a spellbook!', 'loot');
+          }
           break;
         } else if (it === OBJ.OMIRROR) {
           dx = -dx; dy = -dy;
@@ -2340,8 +2437,10 @@ export class UlarnGame {
         if (it === OBJ.OWALL && this.level < VBOTTOM - 2) {
           lv.item[x][y] = 0;
         } else if (it === OBJ.OSTATUE) {
-          lv.item[x][y] = OBJ.OBOOK;
-          lv.iarg[x][y] = this.level;
+          if (!(this.difficulty > 3 && rnd(60) < 30)) {
+            lv.item[x][y] = OBJ.OBOOK;
+            lv.iarg[x][y] = this.level;
+          }
         } else if (it === OBJ.OTHRONE) {
           lv.item[x][y] = OBJ.OTHRONE2;
           lv.mon[x][y] = MON_ID.GNOMEKING;
@@ -2364,6 +2463,11 @@ export class UlarnGame {
   }
 
   polymorphDir(dir) {
+    if (this.timers.confuse > 0) {
+      this.addLog("You can't aim while confused!", 'warn');
+      this.emitSpellFizzle(this.px, this.py, { color: '#a855f7', reason: 'confused', replaceSpellSfx: true });
+      return;
+    }
     const [dx, dy] = DIR_OFF[dir];
     const tx = this.px + dx, ty = this.py + dy;
     const lv = this.currentLevel;
@@ -2374,7 +2478,10 @@ export class UlarnGame {
       this.emitSpellFizzle(cx, cy, { color: '#a855f7', reason: 'noTarget', replaceSpellSfx: true });
       return;
     }
-    const nm = rnd(63);
+    let nm = rnd(64);
+    for (let tries = 0; tries < 100 && this.genocided.has(nm); tries++) {
+      nm = rnd(64);
+    }
     lv.mon[tx][ty] = nm;
     lv.hitp[tx][ty] = MONSTERS[nm].hp;
     const isInvisibleDemon = nm >= MON_ID.DEMONLORD && !this.passives.eyeOfLarn && !this.wizard;
@@ -2396,6 +2503,11 @@ export class UlarnGame {
   }
 
   teleportMonsterDir(dir) {
+    if (this.timers.confuse > 0) {
+      this.addLog("You can't aim while confused!", 'warn');
+      this.emitSpellFizzle(this.px, this.py, { color: '#38bdf8', reason: 'confused', replaceSpellSfx: true });
+      return;
+    }
     const [dx, dy] = DIR_OFF[dir];
     const tx = this.px + dx, ty = this.py + dy;
     const lv = this.currentLevel;
@@ -2411,6 +2523,11 @@ export class UlarnGame {
   }
 
   makeWallDir(dir) {
+    if (this.timers.confuse > 0) {
+      this.addLog("You can't aim while confused!", 'warn');
+      this.emitSpellFizzle(this.px, this.py, { color: '#94a3b8', reason: 'confused', replaceSpellSfx: true });
+      return;
+    }
     const [dx, dy] = DIR_OFF[dir];
     const tx = this.px + dx, ty = this.py + dy;
     const lv = this.currentLevel;
@@ -2432,10 +2549,39 @@ export class UlarnGame {
 
   spawnSphere(dir, life) {
     const [dx, dy] = DIR_OFF[dir];
-    const tx = Math.max(1, Math.min(MAXX - 2, this.px + dx));
-    const ty = Math.max(1, Math.min(MAXY - 2, this.py + dy));
-    this.currentLevel.spheres.push({ x: tx, y: ty, dir, life });
-    this.currentLevel.item[tx][ty] = OBJ.OANNIHILATION;
+    const minX = this.level === 0 ? 0 : 1;
+    const maxX = this.level === 0 ? MAXX - 1 : MAXX - 2;
+    const minY = this.level === 0 ? 0 : 1;
+    const maxY = this.level === 0 ? MAXY - 1 : MAXY - 2;
+    const tx = Math.max(minX, Math.min(maxX, this.px + dx));
+    const ty = Math.max(minY, Math.min(maxY, this.py + dy));
+    const lv = this.currentLevel;
+
+    if (tx === this.px && ty === this.py) {
+      if (!this.hasItem(OBJ.OSPHTALISMAN)) {
+        this.die('annihilated by a Sphere of Annihilation');
+        return;
+      }
+    }
+
+    const m = lv.mon[tx][ty];
+    if (m) {
+      if (m >= MON_ID.DEMONLORD && (!this.hasItem(OBJ.OSPHTALISMAN) || (m === MON_ID.LUCIFER && rnd(10) > 7))) {
+        this.addLog(`The ${MONSTERS[m].name} dispels the Sphere of Annihilation!`, 'warn');
+        return;
+      }
+      const before = lv.hitp[tx][ty];
+      lv.mon[tx][ty] = 0;
+      lv.hitp[tx][ty] = 0;
+      this.emit('monsterHit', { x: tx, y: ty, dmg: before, killed: true, color: '#c084fc', monName: MONSTERS[m].name });
+      if (before > 0) {
+        this.emit('floatingText', { x: tx, y: ty, text: `-${before}`, color: '#fb923c' });
+      }
+      this.emit('sfx', { name: 'kill' });
+    }
+
+    lv.spheres.push({ x: tx, y: ty, dir, life });
+    lv.item[tx][ty] = OBJ.OANNIHILATION;
     this.addLog('A terrifying Sphere of Annihilation tears open reality!', 'magic');
   }
 
@@ -2493,7 +2639,6 @@ export class UlarnGame {
       this.die('materialized inside solid rock');
       return;
     }
-    if (!this.wizard) this.stats.teleFlag = true;
     let dest = this.level;
     if (this.level === 0) dest = 0;
     else if (this.level <= DBOTTOM) dest = Math.max(0, Math.min(DBOTTOM, rnd(5) + this.level - 3));
@@ -2502,6 +2647,7 @@ export class UlarnGame {
       if (dest >= VBOTTOM) dest = VBOTTOM;
       if (dest < DBOTTOM + 1) dest = 0;
     }
+    if (!this.wizard) this.stats.teleFlag = dest !== 0;
     if (dest !== this.level) {
       this.enterLevel(dest);
     } else {
@@ -2556,16 +2702,24 @@ export class UlarnGame {
     // Weapon dulling vs rust monster / disenchantress / cube
     if (hit && (m === MON_ID.RUSTMONSTER || m === MON_ID.DISENCHANTRESS || m === MON_ID.CUBE) && this.wield >= 0) {
       const wep = this.iven[this.wield];
-      if (wep && wep.obj !== OBJ.OSWORDofSLASHING && wep.obj !== OBJ.OSWORD) {
-        if (wep.arg > -10) {
+      if (wep) {
+        if (DULLABLE_WEAPONS.has(wep.obj)) {
+          if (wep.arg > -10) {
+            wep.arg--;
+            this.addLog(`Your weapon is dulled by the ${mon.name}!`, 'warn');
+            this.recalc();
+          } else {
+            this.addLog('Your weapon disintegrates!', 'danger');
+            this.removeItemEffects(wep.obj, wep.arg);
+            this.iven[this.wield] = null;
+            this.wield = -1;
+            hit = false;
+            this.recalc();
+          }
+        } else if (wep.arg > 0) {
           wep.arg--;
+          this.adjustStatRing(wep.obj, -1);
           this.addLog(`Your weapon is dulled by the ${mon.name}!`, 'warn');
-          this.recalc();
-        } else {
-          this.addLog('Your weapon disintegrates!', 'danger');
-          this.iven[this.wield] = null;
-          this.wield = -1;
-          hit = false;
           this.recalc();
         }
       }
@@ -2663,6 +2817,10 @@ export class UlarnGame {
     if (hp <= dmg) {
       lv.mon[x][y] = 0;
       lv.hitp[x][y] = 0;
+      if (this.lastHitX === x && this.lastHitY === y) {
+        this.lastHitX = 0;
+        this.lastHitY = 0;
+      }
       this.recordMonsterKill(m);
       this.raiseXp(mon.exp);
       // Drop stolen items
@@ -2725,7 +2883,7 @@ export class UlarnGame {
 
   createMonsterNear(monId, source = 'summon') {
     let m = Math.max(1, Math.min(65, monId));
-    while (this.genocided.has(m) && m < 56) m++;
+    while (this.genocided.has(m) && m < 57) m++;
     const lv = this.currentLevel;
     for (let i = 0, k = rnd(8); i < 8; i++, k = (k % 8) + 1) {
       const nx = this.px + DIR_OFF[k][0];
@@ -2767,6 +2925,22 @@ export class UlarnGame {
         this.stepSingleMonster(x, y, m);
       }
     }
+
+    // Pursue player if the last-hit monster is outside the normal activation window
+    if (this.state === 'playing' && this.lastHitX > 0 && this.lastHitY > 0) {
+      const lx = this.lastHitX;
+      const ly = this.lastHitY;
+      if (lx < x0 || lx >= x1 || ly < y0 || ly >= y1) {
+        const lm = lv.mon[lx]?.[ly];
+        if (lm) {
+          lv.moved[lx][ly] = 0;
+          this.stepSingleMonster(lx, ly, lm);
+        } else {
+          this.lastHitX = 0;
+          this.lastHitY = 0;
+        }
+      }
+    }
   }
 
   stepSingleMonster(x, y, m) {
@@ -2791,6 +2965,11 @@ export class UlarnGame {
     if (scared) {
       const nx = Math.max(1, Math.min(MAXX - 2, x + rnd(3) - 2));
       const ny = Math.max(1, Math.min(MAXY - 2, y + rnd(3) - 2));
+      if (nx === this.px && ny === this.py) {
+        this.hitPlayer(x, y);
+        lv.moved[x][y] = 1;
+        return;
+      }
       const it = lv.item[nx][ny];
       if (it !== OBJ.OWALL && it !== OBJ.OCLOSEDDOOR && lv.mon[nx][ny] === 0 && !(m === MON_ID.VAMPIRE && it === OBJ.OMIRROR)) {
         this.performMonsterMove(x, y, nx, ny);
@@ -2837,8 +3016,17 @@ export class UlarnGame {
 
   performMonsterMove(ax, ay, cx, cy) {
     const lv = this.currentLevel;
+    if (cx === this.px && cy === this.py) {
+      this.hitPlayer(ax, ay);
+      lv.moved[ax][ay] = 1;
+      return;
+    }
     const m = lv.mon[ax][ay];
     const it = lv.item[cx][cy];
+    if (this.lastHitX === ax && this.lastHitY === ay) {
+      this.lastHitX = cx;
+      this.lastHitY = cy;
+    }
 
     // Non-flying monsters fall into pits/trapdoors
     if (it === OBJ.OPIT || it === OBJ.OTRAPDOOR) {
@@ -2919,8 +3107,12 @@ export class UlarnGame {
       const ny = rnd(MAXY - 2);
       if (lv.item[nx][ny] === 0 && lv.mon[nx][ny] === 0 && (nx !== this.px || ny !== this.py)) {
         lv.mon[nx][ny] = m;
-        lv.hitp[nx][ny] = lv.hitp[xx][yy];
+        lv.hitp[nx][ny] = MONSTERS[m].hp;
         lv.stolen[nx][ny] = lv.stolen[xx][yy];
+        if (this.lastHitX === xx && this.lastHitY === yy) {
+          this.lastHitX = 0;
+          this.lastHitY = 0;
+        }
         lv.mon[xx][yy] = 0;
         lv.hitp[xx][yy] = 0;
         lv.stolen[xx][yy] = [];
@@ -2935,29 +3127,40 @@ export class UlarnGame {
     if (!lv.spheres.length) return;
     const next = [];
     let anyKilled = false;
-    for (const sp of lv.spheres) {
+    const minX = this.level === 0 ? 0 : 1;
+    const maxX = this.level === 0 ? MAXX - 1 : MAXX - 2;
+    const minY = this.level === 0 ? 0 : 1;
+    const maxY = this.level === 0 ? MAXY - 1 : MAXY - 2;
+    for (let idx = 0; idx < lv.spheres.length; idx++) {
+      const sp = lv.spheres[idx];
       lv.item[sp.x][sp.y] = 0;
-      if (--sp.life <= 0) continue;
-      if (rnd(10) < 3) sp.dir = rnd(8);
-      const nx = Math.max(1, Math.min(MAXX - 2, sp.x + DIR_OFF[sp.dir][0]));
-      const ny = Math.max(1, Math.min(MAXY - 2, sp.y + DIR_OFF[sp.dir][1]));
+      if (--sp.life < 0) continue;
+      if (rnd(Math.max(7, this.stats.int >> 1)) <= 2) sp.dir = rnd(8);
+      const nx = Math.max(minX, Math.min(maxX, sp.x + DIR_OFF[sp.dir][0]));
+      const ny = Math.max(minY, Math.min(maxY, sp.y + DIR_OFF[sp.dir][1]));
       if (nx === this.px && ny === this.py) {
         if (!this.hasItem(OBJ.OSPHTALISMAN)) {
           this.die('annihilated by a Sphere of Annihilation');
-          return;
+          if (this.state !== 'playing') {
+            lv.spheres = [...next, ...lv.spheres.slice(idx + 1)];
+            return;
+          }
+          continue;
         }
       }
       if (lv.mon[nx][ny]) {
         const m = lv.mon[nx][ny];
-        if (m < MON_ID.DEMONLORD || this.hasItem(OBJ.OSPHTALISMAN)) {
-          const before = lv.hitp[nx][ny];
-          lv.mon[nx][ny] = 0;
-          lv.hitp[nx][ny] = 0;
-          anyKilled = true;
-          this.emit('monsterHit', { x: nx, y: ny, dmg: before, killed: true, color: '#c084fc', monName: MONSTERS[m].name });
-          if (before > 0) {
-            this.emit('floatingText', { x: nx, y: ny, text: `-${before}`, color: '#fb923c' });
-          }
+        if (m >= MON_ID.DEMONLORD && (!this.hasItem(OBJ.OSPHTALISMAN) || (m === MON_ID.LUCIFER && rnd(10) > 7))) {
+          this.addLog(`The ${MONSTERS[m].name} dispels the Sphere of Annihilation!`, 'warn');
+          continue;
+        }
+        const before = lv.hitp[nx][ny];
+        lv.mon[nx][ny] = 0;
+        lv.hitp[nx][ny] = 0;
+        anyKilled = true;
+        this.emit('monsterHit', { x: nx, y: ny, dmg: before, killed: true, color: '#c084fc', monName: MONSTERS[m].name });
+        if (before > 0) {
+          this.emit('floatingText', { x: nx, y: ny, text: `-${before}`, color: '#fb923c' });
         }
       }
       sp.x = nx; sp.y = ny;
@@ -3121,8 +3324,15 @@ export class UlarnGame {
         lunge();
         this.addLog(`The ${mon.name} drains your life energy!`, 'danger');
         this.loseLevel();
-        if (m === MON_ID.DEMONPRINCE) { s.spellMax = Math.max(0, s.spellMax - 1); s.spells = Math.min(s.spells, s.spellMax); }
-        if (m === MON_ID.LUCIFER) { this.loseLevel(); s.spellMax = Math.max(0, s.spellMax - 2); }
+        if (m === MON_ID.DEMONPRINCE) this.loseMaxSpells(1);
+        if (m === MON_ID.LUCIFER) {
+          this.loseLevel();
+          this.loseMaxSpells(2);
+          for (const k of ['str', 'int', 'wis', 'con', 'dex', 'cha']) {
+            s[k] = Math.max(3, s[k] - 1);
+          }
+          this.recalc();
+        }
         const lost = prevLv - s.level;
         this.emit('playerDebuff', {
           x: this.px,
@@ -3170,6 +3380,7 @@ export class UlarnGame {
           if (it && it.arg > 0 && it.obj !== OBJ.OSCROLL && it.obj !== OBJ.OPOTION) {
             const lost = Math.min(3, it.arg);
             it.arg = Math.max(0, it.arg - 3);
+            this.adjustStatRing(it.obj, -lost);
             this.addLog(`The ${mon.name} disenchants your ${OBJECT_NAMES[it.obj]}!`, 'warn');
             this.emit('monsterPsionics', {
               fromX: x, fromY: y, toX: this.px, toY: this.py,
@@ -3281,6 +3492,22 @@ export class UlarnGame {
     }
   }
 
+  loseMaxHp(amt) {
+    if (amt <= 0) return;
+    const s = this.stats;
+    s.hpMax = Math.max(1, s.hpMax - amt);
+    s.hp = Math.max(1, s.hp - amt);
+    if (s.hp > s.hpMax) s.hp = s.hpMax;
+  }
+
+  loseMaxSpells(amt) {
+    if (amt <= 0) return;
+    const s = this.stats;
+    s.spellMax = Math.max(0, s.spellMax - amt);
+    s.spells = Math.max(0, s.spells - amt);
+    if (s.spells > s.spellMax) s.spells = s.spellMax;
+  }
+
   loseXp(amount) {
     const s = this.stats;
     const prev = s.level;
@@ -3289,8 +3516,8 @@ export class UlarnGame {
       s.level--;
       const tmp = (s.con - this.difficulty) >> 1;
       const hpLoss = rnd(tmp > 0 ? tmp : 1) + (s.level < 7 - this.difficulty ? (s.con >> 2) : 0);
-      s.hpMax = Math.max(1, s.hpMax - hpLoss);
-      s.hp = Math.max(1, Math.min(s.hp, s.hpMax));
+      this.loseMaxHp(hpLoss);
+      this.loseMaxSpells(rund(3));
     }
     if (s.level !== prev) {
       this.addLog(`You dropped down to Level ${s.level}!`, 'danger');
@@ -3360,26 +3587,26 @@ export class UlarnGame {
     }
   }
 
-  loseHp(dmg, { customFx = false } = {}) {
+  loseHp(dmg, { customFx = false, saveable = true } = {}) {
     if (dmg <= 0) return;
     this.stats.hp -= dmg;
     if (!customFx) this.emitPlayerHurt(dmg);
     if (this.stats.hp <= 0) {
-      if (this.stats.lifeProt > 0) {
-        this.stats.lifeProt--;
-        this.stats.hp = this.stats.hpMax;
-        this.addLog('Your Life Protection saves you from certain death!', 'magic');
-        this.emit('aoe', { x: this.px, y: this.py, color: '#facc15' });
-        this.emitHeal('hero', this.px, this.py, this.stats.hpMax, { source: 'lifeProt', showText: false });
-        this.emit('floatingText', { x: this.px, y: this.py, text: 'LIFE SAVED!', color: '#facc15' });
-        this.emit('sfx', { name: 'magic' });
-        return;
-      }
-      this.die(`killed by ${this.lastNum || 'dungeon perils'}`);
+      this.die(`killed by ${this.lastNum || 'dungeon perils'}`, { saveable });
     }
   }
 
-  die(reason) {
+  die(reason, { saveable = true } = {}) {
+    if (saveable && this.stats.lifeProt > 0) {
+      this.stats.lifeProt--;
+      this.stats.hp = this.stats.hpMax;
+      this.addLog('Your Life Protection saves you from certain death!', 'magic');
+      this.emit('aoe', { x: this.px, y: this.py, color: '#facc15' });
+      this.emitHeal('hero', this.px, this.py, this.stats.hpMax, { source: 'lifeProt', showText: false });
+      this.emit('floatingText', { x: this.px, y: this.py, text: 'LIFE SAVED!', color: '#facc15' });
+      this.emit('sfx', { name: 'magic' });
+      return false;
+    }
     this.stats.hp = 0;
     this.state = 'dead';
     this.deathReason = reason;
@@ -3389,6 +3616,7 @@ export class UlarnGame {
     this.emit('playerDied', { x: this.px, y: this.py, reason });
     this.emit('sfx', { name: 'death' });
     this.recordScore(false);
+    return true;
   }
 
   regen() {
@@ -3449,7 +3677,7 @@ export class UlarnGame {
     }
     if (t.clumsiness > 0) {
       if (t.clumsiness > 1 && this.wield >= 0 && this.currentLevel.item[this.px][this.py] === 0 && rnd(100) < 33) {
-        this.dropInventorySlot(this.wield);
+        this.dropInventorySlot(this.wield, { endTurn: false });
       }
       if (--t.clumsiness <= 0) this.addLog('You feel less clumsy.', 'info');
     }
@@ -3533,8 +3761,10 @@ export class UlarnGame {
     if (val <= 0) return 'Not a sellable gemstone.';
     const it = this.iven[slotIdx];
     if (it.obj === OBJ.OLARNEYE) this.passives.eyeOfLarn = false;
+    if (this.wield === slotIdx) this.wield = -1;
     this.stats.gold += val;
     this.iven[slotIdx] = null;
+    this.recalc();
     this.emit('sfx', { name: 'gold' });
     return `Sold ${OBJECT_NAMES[it.obj]} for ${val} gp!`;
   }
@@ -3583,9 +3813,13 @@ export class UlarnGame {
     if (it.obj === OBJ.OPOTION && !this.potionKnown[it.arg]) return -1;
     if (it.obj === OBJ.OLANCE && this.rambo) return -2;
     if (GEM_IDS.has(it.obj)) return 20 * it.arg;
-    if (it.obj === OBJ.OSCROLL || it.obj === OBJ.OPOTION) {
-      const found = this.dndStore.find((e) => e.obj === it.obj && e.arg === it.arg);
-      return found ? found.price * 2 : 50;
+    if (it.obj === OBJ.OSCROLL) {
+      const price = SCROLL_BASE_PRICES[it.arg] || 0;
+      return price * 2;
+    }
+    if (it.obj === OBJ.OPOTION) {
+      const price = POTION_BASE_PRICES[it.arg] || 0;
+      return price * 2;
     }
     const base = ITEM_BASE_PRICES[it.obj];
     if (!base) return 0;
