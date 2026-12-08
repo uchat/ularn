@@ -16,7 +16,8 @@ import { MAXX, MAXY } from './engine/constants.js';
 import { is_debug as checkIsDebug } from './debug.js';
 import { initDebugToolbar } from './ui/debugToolbar.js';
 import { FEATURES } from './features.js';
-import { HoldRepeatController, captureHoldPreState } from './holdRepeat.js';
+import { HoldRepeatController, captureHoldPreState, HOLD_REPEAT_INTERVAL } from './holdRepeat.js';
+import { TouchGestureController } from './touchGestures.js';
 
 const canvas = document.getElementById('game-canvas');
 const minimap = document.getElementById('minimap-canvas');
@@ -105,9 +106,15 @@ let walkStepTimer = 0;
 let deathDialogTimer = 0;
 let pendingBeats = [];
 const holdRepeat = new HoldRepeatController(FEATURES);
+const touchGestures = new TouchGestureController(FEATURES);
 
 function cancelHoldRepeat(pointerId = null) {
   holdRepeat.cancel(pointerId);
+  if (!holdRepeat.isActive) renderer.holdIndicator = null;
+}
+
+function cancelTouchGestures() {
+  touchGestures.reset();
   if (!holdRepeat.isActive) renderer.holdIndicator = null;
 }
 
@@ -118,6 +125,7 @@ function applyBeatEvents(events) {
       walkQueue = [];
       renderer.previewPath = [];
       cancelHoldRepeat();
+      cancelTouchGestures();
       ui.deferEndgameDialog = true;
       deathDialogTimer = 1.7; // ~0.65s fall animation + ~1.05s dramatic pause
     }
@@ -148,6 +156,7 @@ function flushEventsAndSync() {
     walkQueue = [];
     renderer.previewPath = [];
     cancelHoldRepeat();
+    cancelTouchGestures();
     ui.deferEndgameDialog = true;
   }
   applyBeatEvents(beats[0].events);
@@ -160,6 +169,7 @@ function startNewRun(classId, name, difficulty, balanceMode) {
   walkQueue = [];
   pendingBeats = [];
   cancelHoldRepeat();
+  cancelTouchGestures();
   deathDialogTimer = 0;
   ui.deferEndgameDialog = false;
   ui.activeDrawer = null;
@@ -199,6 +209,7 @@ const ui = new UIController(game, renderer, {
       walkQueue = [];
       pendingBeats = [];
       cancelHoldRepeat();
+      cancelTouchGestures();
       deathDialogTimer = 0;
       ui.deferEndgameDialog = false;
       ui.activeDrawer = null;
@@ -216,6 +227,7 @@ const ui = new UIController(game, renderer, {
     walkQueue = [];
     pendingBeats = [];
     cancelHoldRepeat();
+    cancelTouchGestures();
     deathDialogTimer = 0;
     ui.deferEndgameDialog = false;
     ui.activeDrawer = null;
@@ -229,6 +241,7 @@ const ui = new UIController(game, renderer, {
   },
   onWait() {
     cancelHoldRepeat();
+    cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -237,6 +250,7 @@ const ui = new UIController(game, renderer, {
   },
   onSearch() {
     cancelHoldRepeat();
+    cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -245,6 +259,7 @@ const ui = new UIController(game, renderer, {
   },
   onCloseDoor() {
     cancelHoldRepeat();
+    cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -253,6 +268,7 @@ const ui = new UIController(game, renderer, {
   },
   onTeleport() {
     cancelHoldRepeat();
+    cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -264,6 +280,7 @@ const ui = new UIController(game, renderer, {
   },
   onResolvePrompt(key) {
     cancelHoldRepeat();
+    cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
     walkQueue = [];
@@ -272,6 +289,7 @@ const ui = new UIController(game, renderer, {
   },
   onBeforeAction() {
     cancelHoldRepeat();
+    cancelTouchGestures();
     flushPendingBeats();
     return game.state === 'playing';
   },
@@ -379,6 +397,7 @@ window.addEventListener('keydown', (ev) => {
   // Fast-forward any pending combat beats when the player issues a new gameplay command
   if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && (DIR_KEYS[ev.key] || game.pendingPrompt || 'icmMC^.Z'.includes(ev.key))) {
     cancelHoldRepeat();
+    cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
   }
@@ -446,8 +465,150 @@ let dragStart = { x: 0, y: 0, panX: 0, panY: 0 };
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+function executeTileInteraction(tile, { pointerId, pointerType, clientX, clientY, allowHoldStart }) {
+  flushPendingBeats();
+  if (game.state !== 'playing') return;
+  if (!tile || tile.x < 0 || tile.x >= MAXX || tile.y < 0 || tile.y >= MAXY) return;
+
+  renderer.setHoveredTile(tile, true);
+
+  // If aiming a spell, compute direction from player to clicked/tapped tile
+  if (game.pendingDirection) {
+    const dir = deltaToDirIndex(tile.x - game.px, tile.y - game.py);
+    if (dir > 0) {
+      game.castSpellInDirection(dir);
+      flushEventsAndSync();
+    }
+    return;
+  }
+
+  // Click/tap on player's own tile -> wait (or re-trigger prompt), with optional hold-to-wait
+  if (tile.x === game.px && tile.y === game.py) {
+    walkQueue = [];
+    if (game.currentLevel.item[game.px][game.py]) {
+      game.lookForObject();
+      flushEventsAndSync();
+    } else {
+      const preState = allowHoldStart ? captureHoldPreState(game) : null;
+      game.waitTurn();
+      const events = flushEventsAndSync();
+      if (allowHoldStart && preState) {
+        holdRepeat.startWait({
+          pointerId,
+          pointerType,
+          clientX,
+          clientY,
+          tileX: tile.x,
+          tileY: tile.y,
+          preState,
+          events,
+          game,
+        });
+      }
+    }
+    return;
+  }
+
+  // Adjacent tile -> recenter and take immediate single step / melee attack (+ press-and-hold on monster)
+  if (Math.abs(tile.x - game.px) <= 1 && Math.abs(tile.y - game.py) <= 1) {
+    renderer.recenterCamera();
+    walkQueue = [];
+    const dir = deltaToDirIndex(tile.x - game.px, tile.y - game.py);
+    if (dir > 0) {
+      const monId = game.currentLevel.mon[tile.x][tile.y];
+      const preState = allowHoldStart && monId > 0 ? captureHoldPreState(game) : null;
+      game.moveDir(dir);
+      const events = flushEventsAndSync();
+      if (allowHoldStart && monId > 0 && preState) {
+        holdRepeat.startAttack({
+          pointerId,
+          pointerType,
+          clientX,
+          clientY,
+          tileX: tile.x,
+          tileY: tile.y,
+          dir,
+          monId,
+          preState,
+          events,
+          game,
+        });
+      }
+    }
+    return;
+  }
+
+  // Distant tile -> A* pathfind and walk smoothly (only recenter if reachable)
+  const path = findPath(
+    game.currentLevel,
+    game.px,
+    game.py,
+    tile.x,
+    tile.y,
+    game.timers.wtw > 0,
+    true,
+    (x, y, monId) => game.isMonsterVisibleAt(x, y, monId),
+  );
+  if (path && path.length > 0) {
+    renderer.recenterCamera();
+    walkQueue = path;
+    renderer.previewPath = path.slice();
+    walkStepTimer = 0; // start stepping immediately
+  }
+}
+
+function computeTouchHoldCandidate(tile) {
+  if (game.pendingDirection || game.pendingPrompt || !tile) return null;
+  if (tile.x === game.px && tile.y === game.py) {
+    if (FEATURES.holdRepeatSelfWait && !game.currentLevel.item[game.px][game.py]) {
+      return {
+        mode: 'wait',
+        tileX: tile.x,
+        tileY: tile.y,
+        level: game.level,
+        playerX: game.px,
+        playerY: game.py,
+      };
+    }
+    return null;
+  }
+  if (Math.abs(tile.x - game.px) <= 1 && Math.abs(tile.y - game.py) <= 1) {
+    const monId = game.currentLevel.mon[tile.x][tile.y];
+    const dir = deltaToDirIndex(tile.x - game.px, tile.y - game.py);
+    if (FEATURES.holdRepeatAttack && monId > 0 && dir > 0) {
+      return {
+        mode: 'attack',
+        tileX: tile.x,
+        tileY: tile.y,
+        dir,
+        monId,
+        level: game.level,
+        playerX: game.px,
+        playerY: game.py,
+      };
+    }
+  }
+  return null;
+}
+
 canvas.addEventListener('pointerdown', (ev) => {
   if (game.state !== 'playing' || game.pendingModal) return;
+
+  if (ev.pointerType === 'touch') {
+    const picked = renderer.pickTile(ev.clientX, ev.clientY);
+    const tile = picked.x >= 0 && picked.x < MAXX && picked.y >= 0 && picked.y < MAXY ? picked : null;
+    const holdCandidate = tile ? computeTouchHoldCandidate(tile) : null;
+    const res = touchGestures.onPointerDown({
+      pointerId: ev.pointerId,
+      clientX: ev.clientX,
+      clientY: ev.clientY,
+      tile,
+      holdCandidate,
+    });
+    if (res?.cancelHold) cancelHoldRepeat();
+    return;
+  }
+
   if (!ev.isPrimary) {
     cancelHoldRepeat();
     return;
@@ -462,96 +623,14 @@ canvas.addEventListener('pointerdown', (ev) => {
   if (ev.button !== 0) return;
 
   cancelHoldRepeat();
-  flushPendingBeats();
-  if (game.state !== 'playing') return;
-
   const tile = renderer.pickTile(ev.clientX, ev.clientY);
-  if (tile.x < 0 || tile.x >= MAXX || tile.y < 0 || tile.y >= MAXY) return;
-  renderer.setHoveredTile(tile, true);
-
-  // If aiming a spell, compute direction from player to clicked tile
-  if (game.pendingDirection) {
-    const dir = deltaToDirIndex(tile.x - game.px, tile.y - game.py);
-    if (dir > 0) {
-      game.castSpellInDirection(dir);
-      flushEventsAndSync();
-    }
-    return;
-  }
-
-  // Click on player's own tile -> wait (or re-trigger prompt), with optional hold-to-wait
-  if (tile.x === game.px && tile.y === game.py) {
-    walkQueue = [];
-    if (game.currentLevel.item[game.px][game.py]) {
-      game.lookForObject();
-      flushEventsAndSync();
-    } else {
-      const preState = captureHoldPreState(game);
-      game.waitTurn();
-      const events = flushEventsAndSync();
-      holdRepeat.startWait({
-        pointerId: ev.pointerId,
-        pointerType: ev.pointerType,
-        clientX: ev.clientX,
-        clientY: ev.clientY,
-        tileX: tile.x,
-        tileY: tile.y,
-        preState,
-        events,
-        game,
-      });
-    }
-    return;
-  }
-
-  // Reset manual pan when issuing a walk command
-  renderer.cam.panOffsetX = 0;
-  renderer.cam.panOffsetY = 0;
-
-  // Adjacent tile -> immediate single step / melee attack (+ press-and-hold on monster)
-  if (Math.abs(tile.x - game.px) <= 1 && Math.abs(tile.y - game.py) <= 1) {
-    walkQueue = [];
-    const dir = deltaToDirIndex(tile.x - game.px, tile.y - game.py);
-    if (dir > 0) {
-      const monId = game.currentLevel.mon[tile.x][tile.y];
-      const preState = monId > 0 ? captureHoldPreState(game) : null;
-      game.moveDir(dir);
-      const events = flushEventsAndSync();
-      if (monId > 0 && preState) {
-        holdRepeat.startAttack({
-          pointerId: ev.pointerId,
-          pointerType: ev.pointerType,
-          clientX: ev.clientX,
-          clientY: ev.clientY,
-          tileX: tile.x,
-          tileY: tile.y,
-          dir,
-          monId,
-          preState,
-          events,
-          game,
-        });
-      }
-    }
-    return;
-  }
-
-  // Distant tile -> A* pathfind and walk smoothly!
-  const path = findPath(
-    game.currentLevel,
-    game.px,
-    game.py,
-    tile.x,
-    tile.y,
-    game.timers.wtw > 0,
-    true,
-    (x, y, monId) => game.isMonsterVisibleAt(x, y, monId),
-  );
-  if (path && path.length > 0) {
-    walkQueue = path;
-    renderer.previewPath = path.slice();
-    walkStepTimer = 0; // start stepping immediately
-  }
+  executeTileInteraction(tile, {
+    pointerId: ev.pointerId,
+    pointerType: ev.pointerType,
+    clientX: ev.clientX,
+    clientY: ev.clientY,
+    allowHoldStart: true,
+  });
 });
 
 canvas.addEventListener('click', (ev) => {
@@ -601,23 +680,60 @@ window.addEventListener('pointermove', (ev) => {
     return;
   }
   if (game.state !== 'playing') return;
+  if (ev.pointerType === 'touch') {
+    if (game.pendingModal) {
+      cancelTouchGestures();
+      cancelHoldRepeat();
+      return;
+    }
+    const res = touchGestures.onPointerMove({
+      pointerId: ev.pointerId,
+      clientX: ev.clientX,
+      clientY: ev.clientY,
+    });
+    if (res?.type === 'panMove') {
+      cancelHoldRepeat();
+      renderer.applyTouchPan(res.dx, res.dy);
+    } else if (res?.type === 'pinchMove') {
+      cancelHoldRepeat();
+      renderer.applyPinchZoom(res.zoomScale, res.prevMidX, res.prevMidY, res.midX, res.midY);
+    } else if (res?.type === 'holdMove') {
+      const rect = canvas.getBoundingClientRect();
+      const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+      const pickedTile = inside ? renderer.pickTile(ev.clientX, ev.clientY) : null;
+      holdRepeat.onPointerMove(ev.pointerId, ev.clientX, ev.clientY, pickedTile);
+    }
+    return;
+  }
   if (isDragging && ev.pointerId === dragPointerId) {
     const dx = (ev.clientX - dragStart.x) / renderer.cam.zoom;
     const dy = (ev.clientY - dragStart.y) / renderer.cam.zoom;
-    renderer.cam.panOffsetX = dragStart.panX - dx;
-    renderer.cam.panOffsetY = dragStart.panY - dy;
+    renderer.setPanOffset(dragStart.panX - dx, dragStart.panY - dy);
     return;
   }
   const rect = canvas.getBoundingClientRect();
   const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
   const pickedTile = inside ? renderer.pickTile(ev.clientX, ev.clientY) : null;
   holdRepeat.onPointerMove(ev.pointerId, ev.clientX, ev.clientY, pickedTile);
-  if (ev.pointerType !== 'touch') {
-    renderer.setHoveredTile(pickedTile);
-  }
+  renderer.setHoveredTile(pickedTile);
 });
 
 window.addEventListener('pointerup', (ev) => {
+  if (ev.pointerType === 'touch') {
+    const res = touchGestures.onPointerUp(ev.pointerId, { cancelled: false });
+    if (res?.type === 'tap' && res.tile && game.state === 'playing' && !game.pendingModal) {
+      executeTileInteraction(res.tile, {
+        pointerId: ev.pointerId,
+        pointerType: 'touch',
+        clientX: res.clientX,
+        clientY: res.clientY,
+        allowHoldStart: false,
+      });
+    } else if (res?.type === 'holdEnd') {
+      cancelHoldRepeat(ev.pointerId);
+    }
+    return;
+  }
   if (ev.pointerId === dragPointerId) {
     isDragging = false;
     dragPointerId = null;
@@ -626,6 +742,13 @@ window.addEventListener('pointerup', (ev) => {
 });
 
 window.addEventListener('pointercancel', (ev) => {
+  if (ev.pointerType === 'touch') {
+    const res = touchGestures.onPointerUp(ev.pointerId, { cancelled: true });
+    if (res?.type === 'holdEnd') {
+      cancelHoldRepeat(ev.pointerId);
+    }
+    return;
+  }
   if (ev.pointerId === dragPointerId) {
     isDragging = false;
     dragPointerId = null;
@@ -637,6 +760,7 @@ window.addEventListener('blur', () => {
   isDragging = false;
   dragPointerId = null;
   cancelHoldRepeat();
+  cancelTouchGestures();
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -644,6 +768,7 @@ document.addEventListener('visibilitychange', () => {
     isDragging = false;
     dragPointerId = null;
     cancelHoldRepeat();
+    cancelTouchGestures();
   }
 });
 
@@ -679,6 +804,69 @@ function frame(ts) {
       }
     }
 
+    // Advance touch stationary hold-to-repeat trigger before advancing HoldRepeatController
+    const touchRes = touchGestures.update(dt, {
+      canTriggerHold:
+        game.state === 'playing' &&
+        !game.pendingModal &&
+        !game.pendingPrompt &&
+        !game.pendingDirection &&
+        pendingBeats.length === 0,
+      isHoldStillValid: (c) => {
+        if (game.level !== c.level || game.px !== c.playerX || game.py !== c.playerY) return false;
+        if (c.mode === 'attack') return game.currentLevel?.mon?.[c.tileX]?.[c.tileY] === c.monId;
+        if (c.mode === 'wait') return !game.currentLevel?.item?.[game.px]?.[game.py];
+        return false;
+      },
+    });
+    if (touchRes?.type === 'holdTrigger') {
+      const { pointerId, clientX, clientY, tile, holdCandidate } = touchRes;
+      flushPendingBeats();
+      if (game.state === 'playing') {
+        renderer.setHoveredTile(tile, true);
+        if (holdCandidate.mode === 'attack') {
+          renderer.recenterCamera();
+          walkQueue = [];
+          const preState = captureHoldPreState(game);
+          game.moveDir(holdCandidate.dir);
+          const events = flushEventsAndSync();
+          holdRepeat.startAttack({
+            pointerId,
+            pointerType: 'touch',
+            clientX,
+            clientY,
+            tileX: holdCandidate.tileX,
+            tileY: holdCandidate.tileY,
+            dir: holdCandidate.dir,
+            monId: holdCandidate.monId,
+            preState,
+            events,
+            game,
+            initialDelay: HOLD_REPEAT_INTERVAL,
+            startRepeating: true,
+          });
+        } else if (holdCandidate.mode === 'wait') {
+          walkQueue = [];
+          const preState = captureHoldPreState(game);
+          game.waitTurn();
+          const events = flushEventsAndSync();
+          holdRepeat.startWait({
+            pointerId,
+            pointerType: 'touch',
+            clientX,
+            clientY,
+            tileX: holdCandidate.tileX,
+            tileY: holdCandidate.tileY,
+            preState,
+            events,
+            game,
+            initialDelay: HOLD_REPEAT_INTERVAL,
+            startRepeating: true,
+          });
+        }
+      }
+    }
+
     // Advance press-and-hold repeat attack / wait
     holdRepeat.update(dt, {
       game,
@@ -692,7 +880,7 @@ function frame(ts) {
         return flushEventsAndSync();
       },
     });
-    renderer.holdIndicator = holdRepeat.getIndicator();
+    renderer.holdIndicator = holdRepeat.getIndicator() || touchGestures.getPendingIndicator();
 
     // Advance queued click-to-walk steps smoothly synced with walk animation
     if (pendingBeats.length === 0 && walkQueue.length > 0 && game.state === 'playing' && !game.pendingModal && !game.pendingPrompt) {
@@ -726,6 +914,7 @@ function frame(ts) {
 
     renderer.update(dt, game);
     renderer.render(game);
+    ui.syncFloatingCenterButton();
   }
 
   requestAnimationFrame(frame);

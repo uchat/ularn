@@ -136,6 +136,8 @@ export class HoldRepeatController {
     preState,
     events = [],
     game,
+    initialDelay = HOLD_INITIAL_DELAY,
+    startRepeating = false,
   }) {
     this.cancel();
     if (!this.features.holdRepeatAttack || !monId || dir <= 0) return false;
@@ -155,9 +157,9 @@ export class HoldRepeatController {
       level: game.level,
       playerX: game.px,
       playerY: game.py,
-      timer: HOLD_INITIAL_DELAY,
-      elapsed: 0,
-      repeating: false,
+      timer: initialDelay,
+      elapsed: startRepeating ? HOLD_INITIAL_DELAY : 0,
+      repeating: startRepeating,
     };
     return true;
   }
@@ -172,6 +174,8 @@ export class HoldRepeatController {
     preState,
     events = [],
     game,
+    initialDelay = HOLD_INITIAL_DELAY,
+    startRepeating = false,
   }) {
     this.cancel();
     if (!this.features.holdRepeatSelfWait) return false;
@@ -191,9 +195,9 @@ export class HoldRepeatController {
       level: game.level,
       playerX: game.px,
       playerY: game.py,
-      timer: HOLD_INITIAL_DELAY,
-      elapsed: 0,
-      repeating: false,
+      timer: initialDelay,
+      elapsed: startRepeating ? HOLD_INITIAL_DELAY : 0,
+      repeating: startRepeating,
     };
     return true;
   }

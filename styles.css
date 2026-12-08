@@ -1295,6 +1295,28 @@ kbd {
     height: 32px;
     font-size: 13px;
   }
+  .floating-center-btn {
+    position: fixed;
+    top: calc(max(6px, env(safe-area-inset-top)) + 50px);
+    right: 8px;
+    z-index: 17;
+    background: var(--panel);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    cursor: pointer;
+    gap: 4px;
+  }
+  .floating-center-btn:hover,
+  .floating-center-btn:active {
+    border-color: var(--gold);
+    color: #fef3c7;
+  }
 
   /* Bottom-Right Action Bar & Stats */
   .bottom-right {

@@ -18,6 +18,10 @@ import {
   HoldRepeatController, captureHoldPreState,
   HOLD_INITIAL_DELAY, HOLD_REPEAT_INTERVAL, HOLD_INDICATOR_MIN_TIME,
 } from '../src/holdRepeat.js';
+import {
+  TouchGestureController, clampPanOffset,
+  TOUCH_PAN_THRESHOLD_PX, TOUCH_HOLD_DELAY,
+} from '../src/touchGestures.js';
 
 test('isometric projection round-trip accuracy', () => {
   for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
@@ -3833,4 +3837,146 @@ test('adjustTime matches original ULarn time_change[] semantics for time warp, c
   assert.equal(g.spellKnown[38], false);
   assert.ok(g.timers.protection > 99999);
   assert.ok(g.timers.blind < 5);
+});
+
+test('TouchGestureController tap-on-release commits tap without panning when moved < threshold', () => {
+  const tg = new TouchGestureController({ holdRepeatVisualFeedback: true });
+  const down = tg.onPointerDown({
+    pointerId: 1,
+    clientX: 100,
+    clientY: 200,
+    tile: { x: 20, y: 8 },
+    holdCandidate: null,
+  });
+  assert.equal(down.type, 'pending');
+  assert.equal(tg.onPointerMove({ pointerId: 1, clientX: 105, clientY: 204 }), null);
+  assert.equal(tg.update(0.15), null);
+
+  const up = tg.onPointerUp(1);
+  assert.deepEqual(up, {
+    type: 'tap',
+    pointerId: 1,
+    clientX: 105,
+    clientY: 204,
+    tile: { x: 20, y: 8 },
+  });
+  assert.equal(tg.mode, 'idle');
+});
+
+test('TouchGestureController 1-finger drag switches to pan, drops hold candidate, and suppresses tap', () => {
+  const tg = new TouchGestureController({ holdRepeatVisualFeedback: true });
+  tg.onPointerDown({
+    pointerId: 1,
+    clientX: 100,
+    clientY: 200,
+    tile: { x: 21, y: 8 },
+    holdCandidate: { mode: 'attack', tileX: 21, tileY: 8, dir: 2, monId: 3, level: 1, playerX: 20, playerY: 8 },
+  });
+
+  // Still below threshold -> stays pending
+  assert.equal(tg.onPointerMove({ pointerId: 1, clientX: 100 + TOUCH_PAN_THRESHOLD_PX - 2, clientY: 200 }), null);
+  assert.equal(tg.mode, 'pending');
+
+  // Crosses threshold -> switches to pan and emits initial delta from startX/startY
+  const firstPan = tg.onPointerMove({ pointerId: 1, clientX: 120, clientY: 206 });
+  assert.deepEqual(firstPan, { type: 'panMove', dx: 20, dy: 6, startedPan: true });
+  assert.equal(tg.mode, 'pan');
+  assert.equal(tg.getPendingIndicator(), null);
+  assert.equal(tg.update(0.5), null);
+
+  // Subsequent move emits incremental delta from previous position
+  const nextPan = tg.onPointerMove({ pointerId: 1, clientX: 132, clientY: 211 });
+  assert.deepEqual(nextPan, { type: 'panMove', dx: 12, dy: 5, startedPan: false });
+
+  // Lifting finger ends pan without firing tap
+  const up = tg.onPointerUp(1);
+  assert.deepEqual(up, { type: 'end' });
+  assert.equal(tg.mode, 'idle');
+});
+
+test('TouchGestureController stationary hold shows pending indicator, triggers hold, and never switches to pan', () => {
+  const tg = new TouchGestureController({ holdRepeatVisualFeedback: true });
+  const holdCandidate = { mode: 'attack', tileX: 21, tileY: 8, dir: 2, monId: 5, level: 1, playerX: 20, playerY: 8 };
+  tg.onPointerDown({
+    pointerId: 7,
+    clientX: 150,
+    clientY: 250,
+    tile: { x: 21, y: 8 },
+    holdCandidate,
+  });
+
+  // Below indicator min time -> null
+  assert.equal(tg.update(HOLD_INDICATOR_MIN_TIME * 0.5), null);
+  assert.equal(tg.getPendingIndicator(), null);
+
+  // Past indicator min time -> charging ring
+  assert.equal(tg.update(HOLD_INDICATOR_MIN_TIME), null);
+  const ind = tg.getPendingIndicator();
+  assert.ok(ind);
+  assert.equal(ind.x, 21);
+  assert.equal(ind.y, 8);
+  assert.equal(ind.mode, 'attack');
+  assert.equal(ind.repeating, false);
+  assert.ok(ind.progress > 0 && ind.progress < 1);
+
+  // Past TOUCH_HOLD_DELAY -> commits to hold
+  const trig = tg.update(TOUCH_HOLD_DELAY);
+  assert.ok(trig);
+  assert.equal(trig.type, 'holdTrigger');
+  assert.equal(trig.pointerId, 7);
+  assert.equal(tg.mode, 'hold');
+
+  // Moving finger afterward emits holdMove (never panMove)
+  const moveAfterHold = tg.onPointerMove({ pointerId: 7, clientX: 220, clientY: 250 });
+  assert.deepEqual(moveAfterHold, { type: 'holdMove', pointerId: 7, clientX: 220, clientY: 250 });
+  assert.equal(tg.mode, 'hold');
+
+  // Release emits holdEnd (not tap)
+  assert.deepEqual(tg.onPointerUp(7), { type: 'holdEnd', pointerId: 7 });
+  assert.equal(tg.mode, 'idle');
+});
+
+test('TouchGestureController 2-finger pinch emits zoomScale & midpoint pan and suppresses tap on finger lift', () => {
+  const tg = new TouchGestureController({ holdRepeatVisualFeedback: true });
+  tg.onPointerDown({
+    pointerId: 1,
+    clientX: 100,
+    clientY: 200,
+    tile: { x: 20, y: 8 },
+    holdCandidate: { mode: 'wait', tileX: 20, tileY: 8, level: 1, playerX: 20, playerY: 8 },
+  });
+
+  const p2 = tg.onPointerDown({ pointerId: 2, clientX: 200, clientY: 200, tile: null, holdCandidate: null });
+  assert.deepEqual(p2, { type: 'pinchStart', cancelHold: true });
+  assert.equal(tg.mode, 'pinch');
+  assert.equal(tg.getPendingIndicator(), null);
+
+  // Spread fingers from distance 100 -> 150 and shift midpoint +10, -5
+  const pinch = tg.onPointerMove({ pointerId: 2, clientX: 260, clientY: 190 });
+  // pointer 1 at (100,200), pointer 2 at (260,190): mid = (180, 195), prevMid = (150, 200), dist = hypot(160, -10)
+  assert.equal(pinch.type, 'pinchMove');
+  assert.equal(pinch.prevMidX, 150);
+  assert.equal(pinch.prevMidY, 200);
+  assert.equal(pinch.midX, 180);
+  assert.equal(pinch.midY, 195);
+  assert.ok(Math.abs(pinch.zoomScale - Math.hypot(160, -10) / 100) < 1e-6);
+
+  // Lift finger 2 -> transitions to pan for finger 1 (not pending!)
+  assert.deepEqual(tg.onPointerUp(2), { type: 'panResume' });
+  assert.equal(tg.mode, 'pan');
+
+  // Lift remaining finger 1 -> ends without firing tap
+  assert.deepEqual(tg.onPointerUp(1), { type: 'end' });
+  assert.equal(tg.mode, 'idle');
+});
+
+test('clampPanOffset preserves in-bounds offsets and clamps far-off offsets into floor bounds', () => {
+  const anchor = gridToIso(20, 8);
+  const inBounds = clampPanOffset(anchor.x, anchor.y, 64, -32);
+  assert.deepEqual(inBounds, { panOffsetX: 64, panOffsetY: -32 });
+
+  const far = clampPanOffset(anchor.x, anchor.y, 9000, 9000);
+  const clampedGrid = isoToGrid(anchor.x + far.panOffsetX, anchor.y + far.panOffsetY);
+  assert.ok(clampedGrid.x >= -2 - 1e-6 && clampedGrid.x <= MAXX + 1 + 1e-6);
+  assert.ok(clampedGrid.y >= -2 - 1e-6 && clampedGrid.y <= MAXY + 1 + 1e-6);
 });

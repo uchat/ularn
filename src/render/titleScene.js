@@ -303,7 +303,8 @@ export class TitleScene {
   }
 
   computeTargetCamera(w, h) {
-    const padX = 16;
+    const isCompact = w <= 768 || h <= 540;
+    const padX = isCompact ? 8 : 16;
     let safeTop = 14;
     let safeBottom = h - 14;
 
@@ -327,11 +328,12 @@ export class TitleScene {
     const safeH = Math.max(150, safeBottom - safeTop);
     const safeW = Math.max(240, w - padX * 2);
 
-    // Courtyard world-space bounding box covering walled 11x9 plaza, archway, heroes, stage, and graveyard
-    const boundsW = 660;
-    const boundsH = 368;
-    const centerX = 32;
-    const centerY = 132;
+    // On phone/compact screens, frame tightly around the 8 heroes, stage, and archway
+    // (allowing outer courtyard walls and far graveyard edge to clip) so heroes are ~2x larger.
+    const boundsW = isCompact ? 344 : 660;
+    const boundsH = isCompact ? 216 : 368;
+    const centerX = isCompact ? -8 : 32;
+    const centerY = isCompact ? 114 : 132;
 
     const zoom = clamp(Math.min(safeW / boundsW, safeH / boundsH), 0.44, 1.45);
     const bandMidY = (safeTop + safeBottom) / 2;

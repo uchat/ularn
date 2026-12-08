@@ -23,6 +23,7 @@ export class UIController {
     this.logToastStaggerTimers = [];
     this.prevHudStats = null;
     this.statValEls = {};
+    this._floatingCenterVisible = false;
 
     this.els = {
       titleOverlay: document.getElementById('title-overlay'),
@@ -80,6 +81,7 @@ export class UIController {
       btnMobileMap: document.getElementById('btn-mobile-map'),
       btnMobileLog: document.getElementById('btn-mobile-log'),
       btnMobileStats: document.getElementById('btn-mobile-stats'),
+      btnFloatingCenter: document.getElementById('btn-floating-center'),
     };
 
     this.initTitleScreen();
@@ -353,8 +355,12 @@ export class UIController {
     document.getElementById('btn-zoom-in').addEventListener('click', () => this.renderer.setZoomDelta(0.18));
     document.getElementById('btn-zoom-out').addEventListener('click', () => this.renderer.setZoomDelta(-0.18));
     document.getElementById('btn-center').addEventListener('click', () => {
-      this.renderer.cam.panOffsetX = 0;
-      this.renderer.cam.panOffsetY = 0;
+      this.renderer.recenterCamera();
+      this.syncFloatingCenterButton();
+    });
+    this.els.btnFloatingCenter?.addEventListener('click', () => {
+      this.renderer.recenterCamera();
+      this.syncFloatingCenterButton();
     });
     document.getElementById('btn-cancel-aim').addEventListener('click', () => {
       this.game.cancelAim();
@@ -403,6 +409,18 @@ export class UIController {
     this.els.bottomRightPanel?.classList.remove('mobile-open');
     this.els.btnMobileLog?.classList.remove('mobile-active');
     this.els.btnMobileStats?.classList.remove('mobile-active');
+  }
+
+  syncFloatingCenterButton() {
+    const show =
+      this.game.state === 'playing' &&
+      !this.game.pendingModal &&
+      !this.activeDrawer &&
+      this.renderer.isPanned();
+    if (show !== this._floatingCenterVisible) {
+      this._floatingCenterVisible = show;
+      this.els.btnFloatingCenter?.classList.toggle('hidden', !show);
+    }
   }
 
   getMaxVisibleLogToasts() {
@@ -558,6 +576,7 @@ export class UIController {
       this.resetStatTracking();
       this.clearLogToasts();
       this.closeMobilePopovers();
+      this.syncFloatingCenterButton();
       this.refreshContinueButton();
       this.renderDrawer();
       return;
@@ -711,6 +730,8 @@ export class UIController {
 
     // Service Modal
     this.renderServiceModal();
+
+    this.syncFloatingCenterButton();
 
     // Endgame overlay (Won / Dead — delayed briefly after death so fall animation plays out)
     if (g.state === 'won' || (g.state === 'dead' && !this.deferEndgameDialog)) {
@@ -874,7 +895,7 @@ export class UIController {
         <div class="drawer-body help-body">
           <p><b>Your Quest:</b> Your daughter has dianthroritis! Explore the Dungeon and Volcano to recover the <b>Potion of Cure Dianthroritis</b>and bring it Home within <b>400 mobuls</b>.</p>
           <p><b>Movement &amp; Combat:</b> Click or tap any tile to walk, or use <b>WASD</b>, <b>Arrow Keys</b>, <b>Numpad</b>, or classic roguelike keys <b>h j k l y u b n</b>. Bump monsters to attack, and <b>press &amp; hold</b> (mouse or touch) for repeated actions.</p>
-          <p><b>Camera:</b> Scroll wheel to zoom, right-click & drag to peek around the map.</p>
+          <p><b>Camera:</b> Scroll wheel or pinch to zoom; right-click drag (desktop) or 1-finger drag (touch) to pan around the map.</p>
           <p><b>Shortcuts:</b></p>
           <ul>
             <li><kbd>I</kbd> Inventory & Equip · <kbd>C</kbd> Spellbook · <kbd>M</kbd> Monster Diary</li>

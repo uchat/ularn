@@ -9,6 +9,7 @@ import { drawFloorTile, drawWallTile, drawPropOrBuilding, drawDungeonExit } from
 import { drawHero } from './hero/drawHero.js';
 import { drawMonster, isHugeMonster } from './monsters/drawMonster.js';
 import { FEATURES } from '../features.js';
+import { clampPanOffset } from '../touchGestures.js';
 
 export const HERO_BUFF_SPELL_FX = {
   pro: { palette: ['#38bdf8', '#7dd3fc', '#bae6fd', '#e0f2fe', '#ffffff', '#0ea5e9'], ringStroke: '#7dd3fc', ringFill: 'rgba(56, 189, 248, 0.22)' },
@@ -190,6 +191,63 @@ export class IsoRenderer {
 
   setZoomDelta(delta) {
     this.cam.targetZoom = Math.max(0.65, Math.min(2.1, this.cam.targetZoom + delta));
+  }
+
+  setPanOffset(panX, panY, immediate = false) {
+    const anchor = gridToIso(this.playerAnim.gx, this.playerAnim.gy);
+    const clamped = clampPanOffset(anchor.x, anchor.y, panX, panY);
+    this.cam.panOffsetX = clamped.panOffsetX;
+    this.cam.panOffsetY = clamped.panOffsetY;
+    if (immediate) {
+      this.cam.x = anchor.x + clamped.panOffsetX;
+      this.cam.y = anchor.y + clamped.panOffsetY;
+    }
+  }
+
+  applyTouchPan(dx, dy) {
+    this.setPanOffset(
+      this.cam.panOffsetX - dx / this.cam.zoom,
+      this.cam.panOffsetY - dy / this.cam.zoom,
+      true,
+    );
+  }
+
+  applyPinchZoom(zoomScale, prevMidClientX, prevMidClientY, midClientX, midClientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const w = rect.width || this.canvas.clientWidth;
+    const h = rect.height || this.canvas.clientHeight;
+    if (!w || !h) return;
+
+    const prevSx = prevMidClientX - rect.left;
+    const prevSy = prevMidClientY - rect.top;
+    const sx = midClientX - rect.left;
+    const sy = midClientY - rect.top;
+
+    const oldZoom = this.cam.zoom;
+    const newZoom = Math.max(0.65, Math.min(2.1, oldZoom * zoomScale));
+
+    const worldX = (prevSx - w / 2) / oldZoom + this.cam.x;
+    const worldY = (prevSy - h / 2) / oldZoom + this.cam.y;
+    const nextCamX = worldX - (sx - w / 2) / newZoom;
+    const nextCamY = worldY - (sy - h / 2) / newZoom;
+
+    const anchor = gridToIso(this.playerAnim.gx, this.playerAnim.gy);
+    const clamped = clampPanOffset(anchor.x, anchor.y, nextCamX - anchor.x, nextCamY - anchor.y);
+    this.cam.panOffsetX = clamped.panOffsetX;
+    this.cam.panOffsetY = clamped.panOffsetY;
+    this.cam.x = anchor.x + clamped.panOffsetX;
+    this.cam.y = anchor.y + clamped.panOffsetY;
+    this.cam.zoom = newZoom;
+    this.cam.targetZoom = newZoom;
+  }
+
+  recenterCamera() {
+    this.cam.panOffsetX = 0;
+    this.cam.panOffsetY = 0;
+  }
+
+  isPanned(threshold = 24) {
+    return Math.hypot(this.cam.panOffsetX, this.cam.panOffsetY) > threshold;
   }
 
   processGameEvents(events, game) {
