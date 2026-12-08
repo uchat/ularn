@@ -6,6 +6,7 @@
  * @returns {boolean}
  */
 export function is_debug(loc = globalThis.location) {
+
   if (!loc) return false;
 
   const protocol = String(loc.protocol || '').toLowerCase();

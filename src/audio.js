@@ -228,6 +228,23 @@ class SoundEngine {
         this.tone(1980, 0.22, 'sine', 0.055, 980, 0.015);
         this.tone(990, 0.20, 'triangle', 0.045, 440, 0.05);
         break;
+      case 'web':
+        this.noise(0.11, 2800, 950, 0.09, 0, 2.2);
+        this.tone(720, 0.08, 'triangle', 0.055, 290, 0.01);
+        this.noise(0.16, 1500, 620, 0.06, 0.07, 1.5);
+        this.tone(420, 0.09, 'sine', 0.04, 180, 0.08);
+        break;
+      case 'sleep':
+        this.tone(784, 0.20, 'sine', 0.05, 740, 0);
+        this.tone(659, 0.24, 'triangle', 0.045, 622, 0.11);
+        this.tone(523, 0.34, 'sine', 0.05, 440, 0.22);
+        break;
+      case 'deathRay':
+        this.noise(0.14, 1800, 280, 0.11, 0, 1.4);
+        this.tone(440, 0.18, 'sawtooth', 0.065, 110, 0);
+        this.tone(165, 0.36, 'sawtooth', 0.08, 52, 0.03);
+        this.tone(98, 0.44, 'triangle', 0.095, 38, 0.05);
+        break;
       case 'levelup':
         [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.07, null, i * 0.09));
         break;

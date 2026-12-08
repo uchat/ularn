@@ -4157,3 +4157,371 @@ test('IsoRenderer spawns inverted drain burst without floatingTexts and splitTur
   assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
   assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
 });
+
+test('Web (web) emits directSpellFx(web) and web sfx on hit or mirror reflection, and fizzles on empty tile', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'WebMage', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.wizard = true;
+  g.stats.level = 20;
+  g.stats.int = 99;
+  g.stats.spells = 30;
+  g.stats.spellMax = 30;
+
+  const lv = g.currentLevel;
+  for (let x = 15; x <= 25; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+
+  // 1. Casting web (spellIdx 6) at an adjacent monster emits directSpellFx(web), sfx('web'), and monsterHit
+  let hitEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    lv.mon[21][8] = MON_ID.ORC;
+    lv.hitp[21][8] = MONSTERS[MON_ID.ORC].hp;
+    lv.item[21][8] = 0;
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(6, 2); // East -> (21, 8)
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      hitEvents = evs;
+      break;
+    }
+  }
+  assert.ok(hitEvents, 'Expected web cast to succeed within 20 attempts');
+  const webFx = hitEvents.find((e) => e.type === 'directSpellFx');
+  assert.ok(webFx, 'Expected directSpellFx event for web');
+  assert.equal(webFx.style, 'web');
+  assert.equal(webFx.x, 21);
+  assert.equal(webFx.y, 8);
+  assert.equal(webFx.reflected, false);
+  assert.equal(webFx.color, '#e2e8f0');
+  assert.ok(hitEvents.some((e) => e.type === 'sfx' && e.name === 'web'), 'Expected web sfx');
+  assert.ok(!hitEvents.some((e) => e.type === 'sfx' && e.name === 'spell'), 'Expected generic spell sfx to be replaced');
+  assert.ok(hitEvents.some((e) => e.type === 'monsterHit' && e.x === 21 && e.y === 8), 'Expected monsterHit on web target');
+
+  // 2. Mirror reflection emits bounce projectile + reflected directSpellFx(web) + sfx('web')
+  lv.mon[21][8] = 0;
+  lv.hitp[21][8] = 0;
+  lv.item[21][8] = OBJ.OMIRROR;
+  let reflectEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(6, 2);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      reflectEvents = evs;
+      break;
+    }
+  }
+  assert.ok(reflectEvents, 'Expected reflected web cast to succeed within 20 attempts');
+  assert.ok(reflectEvents.some((e) => e.type === 'projectile' && e.path.length === 3), 'Expected 3-point bounce projectile');
+  const reflFx = reflectEvents.find((e) => e.type === 'directSpellFx');
+  assert.ok(reflFx, 'Expected reflected directSpellFx event');
+  assert.equal(reflFx.style, 'web');
+  assert.equal(reflFx.x, 20);
+  assert.equal(reflFx.y, 8);
+  assert.equal(reflFx.reflected, true);
+  assert.ok(reflectEvents.some((e) => e.type === 'sfx' && e.name === 'web'));
+  assert.ok(!reflectEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+
+  // 3. Empty tile emits spellFizzle(noTarget, #e2e8f0) + sfx('fizzle'), no directSpellFx or web sfx
+  lv.item[21][8] = 0;
+  let emptyEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(6, 2);
+    const evs = g.consumeEvents();
+    if (evs.some((e) => e.type === 'spellFizzle' && e.reason === 'noTarget')) {
+      emptyEvents = evs;
+      break;
+    }
+  }
+  assert.ok(emptyEvents, 'Expected noTarget spellFizzle within 20 attempts');
+  const noTargetFizzle = emptyEvents.find((e) => e.type === 'spellFizzle' && e.reason === 'noTarget');
+  assert.equal(noTargetFizzle.color, '#e2e8f0');
+  assert.ok(emptyEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.ok(!emptyEvents.some((e) => e.type === 'directSpellFx'));
+  assert.ok(!emptyEvents.some((e) => e.type === 'sfx' && e.name === 'web'));
+
+  // 4. splitTurnEvents sequences directSpellFx(web) + sfx('web') in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'web', name: 'Web', color: '#e2e8f0', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'web' },
+    { type: 'directSpellFx', style: 'web', fromX: 20, fromY: 8, x: 21, y: 8, color: '#e2e8f0', reflected: false },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'directSpellFx' && e.style === 'web'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'web'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});
+
+test('Sleep (sle) emits directSpellFx(sleep) and sleep sfx on hit or mirror reflection, and fizzles on empty tile', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'DreamMage', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.wizard = true;
+  g.stats.level = 20;
+  g.stats.int = 99;
+  g.stats.spells = 30;
+  g.stats.spellMax = 30;
+
+  const lv = g.currentLevel;
+  for (let x = 15; x <= 25; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+
+  // 1. Casting sle (spellIdx 3) at an adjacent monster emits directSpellFx(sleep), sfx('sleep'), and monsterHit
+  let hitEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    lv.mon[21][8] = MON_ID.ORC;
+    lv.hitp[21][8] = MONSTERS[MON_ID.ORC].hp;
+    lv.item[21][8] = 0;
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(3, 2); // East -> (21, 8)
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      hitEvents = evs;
+      break;
+    }
+  }
+  assert.ok(hitEvents, 'Expected sle cast to succeed within 20 attempts');
+  const sleepFx = hitEvents.find((e) => e.type === 'directSpellFx');
+  assert.ok(sleepFx, 'Expected directSpellFx event for sle');
+  assert.equal(sleepFx.style, 'sleep');
+  assert.equal(sleepFx.x, 21);
+  assert.equal(sleepFx.y, 8);
+  assert.equal(sleepFx.reflected, false);
+  assert.equal(sleepFx.color, '#a5b4fc');
+  assert.ok(hitEvents.some((e) => e.type === 'sfx' && e.name === 'sleep'), 'Expected sleep sfx');
+  assert.ok(!hitEvents.some((e) => e.type === 'sfx' && e.name === 'spell'), 'Expected generic spell sfx to be replaced');
+  assert.ok(hitEvents.some((e) => e.type === 'monsterHit' && e.x === 21 && e.y === 8), 'Expected monsterHit on sle target');
+
+  // 2. Mirror reflection emits bounce projectile + reflected directSpellFx(sleep) + sfx('sleep')
+  lv.mon[21][8] = 0;
+  lv.hitp[21][8] = 0;
+  lv.item[21][8] = OBJ.OMIRROR;
+  let reflectEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(3, 2);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      reflectEvents = evs;
+      break;
+    }
+  }
+  assert.ok(reflectEvents, 'Expected reflected sle cast to succeed within 20 attempts');
+  assert.ok(reflectEvents.some((e) => e.type === 'projectile' && e.path.length === 3), 'Expected 3-point bounce projectile');
+  const reflFx = reflectEvents.find((e) => e.type === 'directSpellFx');
+  assert.ok(reflFx, 'Expected reflected directSpellFx event');
+  assert.equal(reflFx.style, 'sleep');
+  assert.equal(reflFx.x, 20);
+  assert.equal(reflFx.y, 8);
+  assert.equal(reflFx.reflected, true);
+  assert.ok(reflectEvents.some((e) => e.type === 'sfx' && e.name === 'sleep'));
+  assert.ok(!reflectEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+
+  // 3. Empty tile emits spellFizzle(noTarget, #a5b4fc) + sfx('fizzle'), no directSpellFx or sleep sfx
+  lv.item[21][8] = 0;
+  let emptyEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(3, 2);
+    const evs = g.consumeEvents();
+    if (evs.some((e) => e.type === 'spellFizzle' && e.reason === 'noTarget')) {
+      emptyEvents = evs;
+      break;
+    }
+  }
+  assert.ok(emptyEvents, 'Expected noTarget spellFizzle within 20 attempts');
+  const noTargetFizzle = emptyEvents.find((e) => e.type === 'spellFizzle' && e.reason === 'noTarget');
+  assert.equal(noTargetFizzle.color, '#a5b4fc');
+  assert.ok(emptyEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.ok(!emptyEvents.some((e) => e.type === 'directSpellFx'));
+  assert.ok(!emptyEvents.some((e) => e.type === 'sfx' && e.name === 'sleep'));
+
+  // 4. splitTurnEvents sequences directSpellFx(sleep) + sfx('sleep') in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'sle', name: 'Sleep', color: '#a5b4fc', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'sleep' },
+    { type: 'directSpellFx', style: 'sleep', fromX: 20, fromY: 8, x: 21, y: 8, color: '#a5b4fc', reflected: false },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'directSpellFx' && e.style === 'sleep'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'sleep'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});
+
+test('Finger of Death (fgr) emits directSpellFx(death) and deathRay sfx on hit or mirror reflection, and fizzles on dud/empty tile', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'DeathMage', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.wizard = true;
+  g.stats.level = 20;
+  g.stats.int = 99;
+  g.stats.wis = 99;
+  g.stats.spells = 30;
+  g.stats.spellMax = 30;
+
+  const lv = g.currentLevel;
+  for (let x = 15; x <= 25; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+
+  // 1. Casting fgr (spellIdx 26) at an adjacent Orc emits directSpellFx(death), sfx('deathRay'), and monsterHit(killed: true)
+  let hitEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.state = 'playing';
+    g.stats.hp = 100;
+    g.stats.hpMax = 100;
+    g.stats.wis = 99;
+    lv.mon[21][8] = MON_ID.ORC;
+    lv.hitp[21][8] = MONSTERS[MON_ID.ORC].hp;
+    lv.item[21][8] = 0;
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(26, 2); // East -> (21, 8)
+    const evs = g.consumeEvents();
+    if (g.state === 'playing' && !evs.some((e) => e.type === 'spellFizzle')) {
+      hitEvents = evs;
+      break;
+    }
+  }
+  assert.ok(hitEvents, 'Expected fgr cast to succeed within 20 attempts');
+  const deathFx = hitEvents.find((e) => e.type === 'directSpellFx');
+  assert.ok(deathFx, 'Expected directSpellFx event for fgr');
+  assert.equal(deathFx.style, 'death');
+  assert.equal(deathFx.x, 21);
+  assert.equal(deathFx.y, 8);
+  assert.equal(deathFx.reflected, false);
+  assert.equal(deathFx.color, '#dc2626');
+  assert.ok(hitEvents.some((e) => e.type === 'sfx' && e.name === 'deathRay'), 'Expected deathRay sfx');
+  assert.ok(!hitEvents.some((e) => e.type === 'sfx' && e.name === 'spell'), 'Expected generic spell sfx to be replaced');
+  assert.ok(hitEvents.some((e) => e.type === 'monsterHit' && e.x === 21 && e.y === 8 && e.killed === true), 'Expected killed monsterHit on fgr target');
+
+  // 2. Mirror reflection emits bounce projectile + reflected directSpellFx(death) + sfx('deathRay')
+  lv.mon[21][8] = 0;
+  lv.hitp[21][8] = 0;
+  lv.item[21][8] = OBJ.OMIRROR;
+  g.stats.hp = 2500;
+  g.stats.hpMax = 2500;
+  g.timers.confuse = 0;
+  g.consumeEvents();
+  g.emit('sfx', { name: 'spell' });
+  g.directSpell(26, 2000, 'Its heart stops instantly!', 2, { style: 'death' });
+  const reflectEvents = g.consumeEvents();
+  assert.ok(reflectEvents.some((e) => e.type === 'projectile' && e.path.length === 3), 'Expected 3-point bounce projectile');
+  const reflFx = reflectEvents.find((e) => e.type === 'directSpellFx');
+  assert.ok(reflFx, 'Expected reflected directSpellFx event');
+  assert.equal(reflFx.style, 'death');
+  assert.equal(reflFx.x, 20);
+  assert.equal(reflFx.y, 8);
+  assert.equal(reflFx.reflected, true);
+  assert.ok(reflectEvents.some((e) => e.type === 'sfx' && e.name === 'deathRay'));
+  assert.ok(!reflectEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+
+  // 3. WIS dud and empty tile emit spellFizzle(#dc2626) + sfx('fizzle'), no directSpellFx or deathRay sfx
+  lv.item[21][8] = 0;
+  lv.mon[21][8] = MON_ID.ORC;
+  lv.hitp[21][8] = MONSTERS[MON_ID.ORC].hp;
+  g.stats.wis = 3;
+  let dudEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.state = 'playing';
+    g.stats.hp = 100;
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(26, 2);
+    const evs = g.consumeEvents();
+    if (g.state === 'playing' && evs.some((e) => e.type === 'spellFizzle' && e.reason === 'dud')) {
+      dudEvents = evs;
+      break;
+    }
+  }
+  assert.ok(dudEvents, 'Expected dud spellFizzle when wis is 3');
+  assert.equal(dudEvents.find((e) => e.type === 'spellFizzle').color, '#dc2626');
+  assert.ok(dudEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.ok(!dudEvents.some((e) => e.type === 'directSpellFx'));
+  assert.ok(!dudEvents.some((e) => e.type === 'sfx' && e.name === 'deathRay'));
+
+  lv.mon[21][8] = 0;
+  lv.hitp[21][8] = 0;
+  g.stats.wis = 99;
+  let emptyEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.state = 'playing';
+    g.stats.hp = 100;
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(26, 2);
+    const evs = g.consumeEvents();
+    if (g.state === 'playing' && evs.some((e) => e.type === 'spellFizzle' && e.reason === 'noTarget')) {
+      emptyEvents = evs;
+      break;
+    }
+  }
+  assert.ok(emptyEvents, 'Expected noTarget spellFizzle on empty tile');
+  assert.equal(emptyEvents.find((e) => e.type === 'spellFizzle').color, '#dc2626');
+  assert.ok(emptyEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.ok(!emptyEvents.some((e) => e.type === 'directSpellFx'));
+  assert.ok(!emptyEvents.some((e) => e.type === 'sfx' && e.name === 'deathRay'));
+
+  // 4. splitTurnEvents sequences directSpellFx(death) + sfx('deathRay') in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'fgr', name: 'Finger of Death', color: '#dc2626', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'deathRay' },
+    { type: 'directSpellFx', style: 'death', fromX: 20, fromY: 8, x: 21, y: 8, color: '#dc2626', reflected: false },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'directSpellFx' && e.style === 'death'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'deathRay'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});

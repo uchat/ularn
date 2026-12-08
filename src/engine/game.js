@@ -2068,7 +2068,7 @@ export class UlarnGame {
         break;
       case 3: { // sle
         const hits = rnd(3) + 1;
-        this.directSpell(x, this.fullHit(hits), `While it slept, you smashed it ${hits} times!`, dir);
+        this.directSpell(x, this.fullHit(hits), `While it slept, you smashed it ${hits} times!`, dir, { style: 'sleep' });
         break;
       }
       case 4: // chm
@@ -2080,7 +2080,7 @@ export class UlarnGame {
         break;
       case 6: { // web
         const hits = rnd(3) + 2;
-        this.directSpell(x, this.fullHit(hits), `Entangled in webs, you struck it ${hits} times!`, dir);
+        this.directSpell(x, this.fullHit(hits), `Entangled in webs, you struck it ${hits} times!`, dir, { style: 'web' });
         break;
       }
       case 7: // str
@@ -2203,7 +2203,7 @@ export class UlarnGame {
         break;
       case 26: // fgr
         if (rnd(151) === 63) { this.die('stopped their own heart with Finger of Death'); return; }
-        if (s.wis > rnd(10) + 10) this.directSpell(x, 2000, 'Its heart stops instantly!', dir);
+        if (s.wis > rnd(10) + 10) this.directSpell(x, 2000, 'Its heart stops instantly!', dir, { style: 'death' });
         else {
           this.addLog("Finger of Death didn't work.", 'muted');
           this.emitSpellFizzle(tx, ty, { color: spColor, reason: 'dud', replaceSpellSfx: true });
@@ -2290,7 +2290,7 @@ export class UlarnGame {
     if (this.stats.int > 3) this.stats.int--;
   }
 
-  directSpell(spIdx, dmg, msg, dir) {
+  directSpell(spIdx, dmg, msg, dir, { style = null } = {}) {
     const color = SPELLS[spIdx]?.color || '#a855f7';
     if (this.timers.confuse > 0) {
       this.addLog("You can't aim while confused!", 'warn');
@@ -2302,12 +2302,34 @@ export class UlarnGame {
     const ty = Math.max(0, Math.min(MAXY - 1, this.py + dy));
     const lv = this.currentLevel;
 
+    const emitDirectStyleFx = (fromX, fromY, toX, toY, reflected) => {
+      if (!style) return;
+      const customSfx = style === 'web'
+        ? 'web'
+        : style === 'sleep'
+          ? 'sleep'
+          : style === 'death'
+            ? 'deathRay'
+            : null;
+      if (customSfx) {
+        for (let i = this.events.length - 1; i >= 0; i--) {
+          if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+            this.events.splice(i, 1);
+            break;
+          }
+        }
+        this.emit('sfx', { name: customSfx });
+      }
+      this.emit('directSpellFx', { style, fromX, fromY, x: toX, y: toY, color, reflected });
+    };
+
     if (lv.item[tx][ty] === OBJ.OMIRROR) {
       this.emit('projectile', {
         path: [{ x: this.px, y: this.py }, { x: tx, y: ty }, { x: this.px, y: this.py }],
         color,
       });
       this.addLog('The mirror reflects your spell straight back at you!', 'danger');
+      emitDirectStyleFx(tx, ty, this.px, this.py, true);
       if (spIdx === 3 || spIdx === 6) {
         this.advanceIncapacitatedTurns(rnd(3) + 2);
       } else {
@@ -2323,6 +2345,7 @@ export class UlarnGame {
       return;
     }
     this.addLog(`${msg} (${MONSTERS[m].name})`, 'magic');
+    emitDirectStyleFx(this.px, this.py, tx, ty, false);
     this.applySpellHit(tx, ty, dmg, {
       fromX: this.px,
       fromY: this.py,

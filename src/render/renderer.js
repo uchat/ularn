@@ -85,6 +85,9 @@ export class IsoRenderer {
     this.floods = [];
     this.magicFires = [];
     this.invisVeils = [];
+    this.webSnares = [];
+    this.sleepEffects = [];
+    this.deathRays = [];
     this.glitterBursts = [];
     this.floatingTexts = [];
     this.hoveredTile = null;
@@ -282,6 +285,9 @@ export class IsoRenderer {
         this.floods = [];
         this.magicFires = [];
         this.invisVeils = [];
+        this.webSnares = [];
+        this.sleepEffects = [];
+        this.deathRays = [];
         this.glitterBursts = [];
         this.wallAnim.fill(0);
       } else if (ev.type === 'playerMove') {
@@ -478,6 +484,10 @@ export class IsoRenderer {
         } else if (HERO_BUFF_SPELL_FX[ev.code]) {
           this.spawnHeroBuffGlitter(ev, game);
         }
+      } else if (ev.type === 'directSpellFx') {
+        if (ev.style === 'web') this.spawnWebSnare(ev, game);
+        else if (ev.style === 'sleep') this.spawnSleepEffect(ev, game);
+        else if (ev.style === 'death') this.spawnDeathRay(ev, game);
       } else if (ev.type === 'aoe') {
         if (ev.style === 'cloudkill') {
           this.spawnCloudKill(ev.x, ev.y, game);
@@ -1793,6 +1803,168 @@ export class IsoRenderer {
     }
   }
 
+  /** Spawn a fanning silk shot and scalloped cobweb snare around a Web spell target. */
+  spawnWebSnare(ev, game) {
+    if (!ev.reflected && ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+      const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const fromIso = gridToIso(ev.fromX ?? game.px, ev.fromY ?? game.py);
+    const toIso = gridToIso(ev.x, ev.y);
+    const monId = game?.currentLevel?.mon[ev.x]?.[ev.y] || 0;
+    const isHuge = !ev.reflected && monId > 0 && isHugeMonster(MONSTERS[monId]);
+
+    const startX = fromIso.x;
+    const startY = fromIso.y - 16;
+    const endX = toIso.x;
+    const endY = toIso.y - (isHuge ? 20 : 14);
+
+    this.webSnares.push({
+      startX,
+      startY,
+      endX,
+      endY,
+      radius: isHuge ? 24 : 18,
+      elapsed: 0,
+      duration: 0.95,
+      seed: Math.random() * 100,
+    });
+
+    const silkCols = ['#ffffff', '#e2e8f0', '#cbd5e1'];
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 14 + Math.random() * 18;
+      const life = 0.35 + Math.random() * 0.25;
+      this.particles.push({
+        wx: endX + (Math.random() - 0.5) * 10,
+        wy: endY + (Math.random() - 0.5) * 8,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.65 - 6,
+        gravity: 18,
+        size: 1.4 + Math.random() * 0.9,
+        color: silkCols[i % silkCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  /** Spawn dreamy rising Z glyphs and a soft indigo lullaby halo for Sleep. */
+  spawnSleepEffect(ev, game) {
+    if (!ev.reflected && ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+      const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const toIso = gridToIso(ev.x, ev.y);
+    const monId = game?.currentLevel?.mon[ev.x]?.[ev.y] || 0;
+    const isHuge = !ev.reflected && monId > 0 && isHugeMonster(MONSTERS[monId]);
+
+    this.sleepEffects.push({
+      x: toIso.x,
+      y: toIso.y,
+      headOffset: isHuge ? 42 : 30,
+      isHuge,
+      elapsed: 0,
+      duration: 1.25,
+      glyphs: [
+        { text: 'z', delay: 0.0, life: 0.78, size: 10, rise: 26, ox: -4, phase: 0.2, color: '#e0e7ff' },
+        { text: 'Z', delay: 0.20, life: 0.80, size: 13, rise: 32, ox: 2, phase: 1.9, color: '#c7d2fe' },
+        { text: 'Z', delay: 0.40, life: 0.82, size: 15, rise: 36, ox: 7, phase: 3.6, color: '#a5b4fc' },
+      ],
+    });
+
+    const moteCols = ['#e0e7ff', '#c7d2fe', '#a5b4fc'];
+    for (let i = 0; i < 6; i++) {
+      const life = 0.45 + Math.random() * 0.30;
+      this.particles.push({
+        wx: toIso.x + (Math.random() - 0.5) * 20,
+        wy: toIso.y - 14 + (Math.random() - 0.5) * 8,
+        vx: (Math.random() - 0.5) * 12,
+        vy: -12 - Math.random() * 10,
+        gravity: -4,
+        size: 1.4 + Math.random() * 0.8,
+        color: moteCols[i % moteCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  /** Spawn a crimson/obsidian Finger of Death beam, shock ring, and rising flat skull emblem. */
+  spawnDeathRay(ev, game) {
+    if (!ev.reflected && ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+      const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const fromIso = gridToIso(ev.fromX ?? game.px, ev.fromY ?? game.py);
+    const toIso = gridToIso(ev.x, ev.y);
+    const monId = game?.currentLevel?.mon[ev.x]?.[ev.y] || 0;
+    const isHuge = !ev.reflected && monId > 0 && isHugeMonster(MONSTERS[monId]);
+
+    const startX = fromIso.x;
+    const startY = fromIso.y - 16;
+    const endX = toIso.x;
+    const endY = toIso.y - (isHuge ? 22 : 16);
+
+    this.deathRays.push({
+      startX,
+      startY,
+      endX,
+      endY,
+      skullBaseY: toIso.y - (isHuge ? 38 : 28),
+      elapsed: 0,
+      duration: 0.78,
+      seed: Math.random() * 100,
+    });
+
+    this.shakeAmt = Math.max(this.shakeAmt, 5.5);
+
+    const sparkCols = ['#dc2626', '#ef4444', '#09090b', '#f8fafc'];
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 28 + Math.random() * 36;
+      const life = 0.28 + Math.random() * 0.22;
+      this.particles.push({
+        wx: endX,
+        wy: endY,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.65 - 12,
+        gravity: 65,
+        size: 1.6 + Math.random() * 1.2,
+        color: sparkCols[i % sparkCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 10 + Math.random() * 14;
+      const life = 0.45 + Math.random() * 0.25;
+      this.particles.push({
+        wx: endX + Math.cos(a) * 4,
+        wy: endY + Math.sin(a) * 2,
+        vx: Math.cos(a) * spd,
+        vy: -14 - Math.random() * 10,
+        gravity: -6,
+        drag: 2.0,
+        size: 6 + Math.random() * 3,
+        grow: 8,
+        soft: true,
+        alpha: 0.55,
+        rgb: k % 2 === 0 ? '127, 29, 29' : '15, 23, 42',
+        color: '#7f1d1d',
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
   update(dt, game) {
     this.time += dt;
     const pa = this.playerAnim;
@@ -2163,6 +2335,18 @@ export class IsoRenderer {
     for (let i = this.invisVeils.length - 1; i >= 0; i--) {
       this.invisVeils[i].elapsed += dt;
       if (this.invisVeils[i].elapsed >= this.invisVeils[i].duration) this.invisVeils.splice(i, 1);
+    }
+    for (let i = this.webSnares.length - 1; i >= 0; i--) {
+      this.webSnares[i].elapsed += dt;
+      if (this.webSnares[i].elapsed >= this.webSnares[i].duration) this.webSnares.splice(i, 1);
+    }
+    for (let i = this.sleepEffects.length - 1; i >= 0; i--) {
+      this.sleepEffects[i].elapsed += dt;
+      if (this.sleepEffects[i].elapsed >= this.sleepEffects[i].duration) this.sleepEffects.splice(i, 1);
+    }
+    for (let i = this.deathRays.length - 1; i >= 0; i--) {
+      this.deathRays[i].elapsed += dt;
+      if (this.deathRays[i].elapsed >= this.deathRays[i].duration) this.deathRays.splice(i, 1);
     }
     for (let i = this.glitterBursts.length - 1; i >= 0; i--) {
       const gb = this.glitterBursts[i];
@@ -2717,6 +2901,257 @@ export class IsoRenderer {
         ctx.fillRect(iso.x - 14, bandY - 2.5, 28, 5);
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(iso.x - 12, bandY - 0.8, 24, 1.6);
+      }
+
+      ctx.restore();
+    }
+
+    for (const ws of this.webSnares) {
+      const p = ws.elapsed / ws.duration;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (p < 0.42) {
+        const shotT = Math.min(1, p / 0.20);
+        const shotAlpha = p < 0.22 ? 1 : Math.max(0, 1 - (p - 0.22) / 0.20);
+        const dx = ws.endX - ws.startX;
+        const dy = ws.endY - ws.startY;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const spreads = [-5, 0, 5];
+        const cols = ['#e2e8f0', '#ffffff', '#cbd5e1'];
+
+        ctx.globalAlpha = shotAlpha;
+        for (let i = 0; i < spreads.length; i++) {
+          const sp = spreads[i];
+          const tx = ws.startX + (dx + nx * sp) * shotT;
+          const ty = ws.startY + (dy + ny * sp) * shotT;
+          const whip = Math.sin(shotT * Math.PI + i * 1.4) * 4.5;
+          const mx = (ws.startX + tx) * 0.5 + nx * (sp * 0.4 + whip);
+          const my = (ws.startY + ty) * 0.5 + ny * (sp * 0.4 + whip);
+
+          ctx.strokeStyle = cols[i];
+          ctx.lineWidth = i === 1 ? 1.8 : 1.3;
+          ctx.beginPath();
+          ctx.moveTo(ws.startX, ws.startY);
+          ctx.quadraticCurveTo(mx, my, tx, ty);
+          ctx.stroke();
+        }
+      }
+
+      if (p >= 0.12) {
+        const openT = Math.min(1, (p - 0.12) / 0.20);
+        const scale = 0.25 + 0.75 * (1 - (1 - openT) ** 2);
+        const webAlpha = p < 0.72
+          ? Math.min(1, openT * 1.4)
+          : Math.max(0, 1 - (p - 0.72) / 0.28);
+        const tremor = p > 0.30 && p < 0.75;
+        const jx = tremor ? Math.sin(ws.elapsed * 26 + ws.seed) * 0.9 : 0;
+        const jy = tremor ? Math.cos(ws.elapsed * 21 + ws.seed) * 0.6 : 0;
+        const cx = ws.endX + jx;
+        const cy = ws.endY + jy;
+        const rx = ws.radius * scale;
+        const ry = ws.radius * 0.85 * scale;
+
+        const spokeCount = 6;
+        const spokes = [];
+        for (let i = 0; i < spokeCount; i++) {
+          const a = (i / spokeCount) * Math.PI * 2 + 0.22;
+          spokes.push({
+            x: cx + Math.cos(a) * rx,
+            y: cy + Math.sin(a) * ry,
+          });
+        }
+
+        ctx.globalAlpha = webAlpha;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (const s of spokes) {
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(s.x, s.y);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+
+        for (const ringFrac of [0.50, 0.92]) {
+          ctx.strokeStyle = ringFrac > 0.7 ? '#e2e8f0' : '#ffffff';
+          ctx.lineWidth = ringFrac > 0.7 ? 1.2 : 1.05;
+          ctx.beginPath();
+          for (let i = 0; i < spokeCount; i++) {
+            const s0 = spokes[i];
+            const s1 = spokes[(i + 1) % spokeCount];
+            const p0x = cx + (s0.x - cx) * ringFrac;
+            const p0y = cy + (s0.y - cy) * ringFrac;
+            const p1x = cx + (s1.x - cx) * ringFrac;
+            const p1y = cy + (s1.y - cy) * ringFrac;
+            const midX = (p0x + p1x) * 0.5;
+            const midY = (p0y + p1y) * 0.5;
+            const ctrlX = midX + (cx - midX) * 0.18;
+            const ctrlY = midY + (cy - midY) * 0.18;
+            if (i === 0) ctx.moveTo(p0x, p0y);
+            ctx.quadraticCurveTo(ctrlX, ctrlY, p1x, p1y);
+          }
+          ctx.stroke();
+        }
+
+        const bindR = rx * 0.62;
+        const bindRy = ry * 0.62;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - bindR, cy - bindRy * 0.7);
+        ctx.lineTo(cx + bindR, cy + bindRy * 0.7);
+        ctx.moveTo(cx - bindR, cy + bindRy * 0.7);
+        ctx.lineTo(cx + bindR, cy - bindRy * 0.7);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    for (const sl of this.sleepEffects) {
+      ctx.save();
+      if (sl.elapsed < 0.65) {
+        const rp = sl.elapsed / 0.65;
+        const rx = (sl.isHuge ? 18 : 13) + rp * 12;
+        const ry = rx * 0.5;
+        ctx.globalAlpha = Math.max(0, (1 - rp) * 0.8);
+        ctx.fillStyle = 'rgba(165, 180, 252, 0.22)';
+        ctx.strokeStyle = '#a5b4fc';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(sl.x, sl.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const g of sl.glyphs) {
+        const u = (sl.elapsed - g.delay) / g.life;
+        if (u <= 0 || u >= 1) continue;
+        const gx = sl.x + g.ox + Math.sin(u * Math.PI * 2 + g.phase) * 5.5;
+        const gy = sl.y - sl.headOffset - u * g.rise;
+        const alpha = u < 0.18
+          ? u / 0.18
+          : (u < 0.72 ? 1 : Math.max(0, 1 - (u - 0.72) / 0.28));
+        ctx.globalAlpha = alpha;
+        ctx.font = `bold ${Math.round(g.size * (0.85 + u * 0.25))}px "Segoe UI", system-ui, sans-serif`;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 2.6;
+        ctx.strokeText(g.text, gx, gy);
+        ctx.fillStyle = g.color;
+        ctx.fillText(g.text, gx, gy);
+      }
+      ctx.restore();
+    }
+
+    for (const dr of this.deathRays) {
+      const p = dr.elapsed / dr.duration;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (p < 0.62) {
+        const ext = Math.min(1, p / 0.12);
+        const beamAlpha = p < 0.28 ? 1 : Math.max(0, 1 - (p - 0.28) / 0.34);
+        const wScale = p < 0.28 ? 1 : 0.35 + 0.65 * beamAlpha;
+        const tx = dr.startX + (dr.endX - dr.startX) * ext;
+        const ty = dr.startY + (dr.endY - dr.startY) * ext;
+        const flicker = Math.floor(p * 14);
+        const jitter = (k) => Math.sin(dr.seed + flicker * 13.7 + k * 7.3);
+        const dx = tx - dr.startX;
+        const dy = ty - dr.startY;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const segments = 5;
+        const boltPts = [];
+        for (let i = 0; i <= segments; i++) {
+          const t = i / segments;
+          const off = i === 0 || i === segments ? 0 : jitter(i) * 8;
+          boltPts.push({
+            x: dr.startX + dx * t + nx * off,
+            y: dr.startY + dy * t + ny * off,
+          });
+        }
+
+        ctx.globalAlpha = beamAlpha;
+        ctx.beginPath();
+        ctx.moveTo(boltPts[0].x, boltPts[0].y);
+        for (let i = 1; i < boltPts.length; i++) ctx.lineTo(boltPts[i].x, boltPts[i].y);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 7 * wScale;
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 12;
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#f87171';
+        ctx.lineWidth = 3.4 * wScale;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 2.0 * wScale;
+        ctx.stroke();
+      }
+
+      if (p >= 0.08 && p < 0.68) {
+        const rp = (p - 0.08) / 0.60;
+        const r = 6 + rp * 20;
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = Math.max(0, 1 - rp);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(dr.endX, dr.endY, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      if (p >= 0.10) {
+        const sp = (p - 0.10) / 0.90;
+        const sAlpha = sp < 0.18
+          ? sp / 0.18
+          : (sp < 0.68 ? 1 : Math.max(0, 1 - (sp - 0.68) / 0.32));
+        const sx = dr.endX;
+        const sy = dr.skullBaseY - sp * 16;
+
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = sAlpha;
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 2, 7.5, Math.PI * 0.85, Math.PI * 0.15, false);
+        ctx.lineTo(sx + 4.2, sy + 6.5);
+        ctx.lineTo(sx - 4.2, sy + 6.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath();
+        ctx.arc(sx - 2.7, sy - 1.8, 1.8, 0, Math.PI * 2);
+        ctx.arc(sx + 2.7, sy - 1.8, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillRect(sx - 0.7, sy + 0.5, 1.4, 2.0);
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(sx - 1.6, sy + 4.0);
+        ctx.lineTo(sx - 1.6, sy + 6.4);
+        ctx.moveTo(sx + 1.6, sy + 4.0);
+        ctx.lineTo(sx + 1.6, sy + 6.4);
+        ctx.stroke();
       }
 
       ctx.restore();

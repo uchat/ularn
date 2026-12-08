@@ -95,6 +95,8 @@ function formatEventTag(ev) {
       return ev.style ? `aoe(${ev.style})` : 'aoe';
     case 'spellCast':
       return ev.code ? `spellCast(${ev.code})` : 'spellCast';
+    case 'directSpellFx':
+      return ev.style ? `directSpellFx(${ev.style}${ev.reflected ? ' reflected' : ''})` : 'directSpellFx';
     case 'heal':
       return `heal(${ev.target}${ev.amount > 0 ? ` +${ev.amount}` : ''}${ev.source ? ` ${ev.source}` : ''})`;
     case 'playerDrain':
@@ -611,6 +613,36 @@ function ensureFxDialog() {
       sandboxGame.emit('spellCast', { code: 'mfi', name: 'Magic Fire', color: '#ef4444', fromX: HERO_X, fromY: HERO_Y });
       sandboxGame.omniSpell(31, 40, 'cringes in your curtain of magic fire!', '#ef4444', { style: 'magicfire' });
       flushSandboxEvents('Magic Fire (mfi)', eventBar);
+    }),
+    makeBtn('Web (web)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'web', name: 'Web', color: '#e2e8f0', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.directSpell(6, 24, 'Entangled in webs, you struck it 3 times!', dir, { style: 'web' });
+      flushSandboxEvents('Web (web)', eventBar);
+    }),
+    makeBtn('Sleep (sle)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'sle', name: 'Sleep', color: '#a5b4fc', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.directSpell(3, 18, 'While it slept, you smashed it 2 times!', dir, { style: 'sleep' });
+      flushSandboxEvents('Sleep (sle)', eventBar);
+    }),
+    makeBtn('Finger of Death (fgr)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'fgr', name: 'Finger of Death', color: '#dc2626', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.directSpell(26, 2000, 'Its heart stops instantly!', dir, { style: 'death' });
+      flushSandboxEvents('Finger of Death (fgr)', eventBar);
     }),
     makeBtn('Invisibility (inv)', () => {
       prepareStage({ monId: selectedMonId });
