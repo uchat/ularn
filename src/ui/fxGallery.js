@@ -557,12 +557,40 @@ function ensureFxDialog() {
       sandboxGame.loseHp(22);
       flushSandboxEvents('Reflected Lightning', eventBar);
     }),
+    ...[
+      ['Fireball (bal)', 14, 'bal', 'Fireball', 42, 'Your fireball scorches', '#f97316', 'fireball'],
+      ['Cone of Cold (cld)', 15, 'cld', 'Cone of Cold', 38, 'Your cone of cold freezes', '#38bdf8', 'frost'],
+      ['Sonic Spear (ssp)', 5, 'ssp', 'Sonic Spear', 28, 'Your sonic spear blasts', '#e879f9', 'sonic'],
+    ].map(([label, spIdx, code, name, dmg, prefix, color, style]) => makeBtn(label, () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code, name, color, fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.fireMissile(spIdx, dmg, prefix, dir, color, { style });
+      flushSandboxEvents(label, eventBar);
+    })),
     makeBtn('Cloud Kill (ckl)', () => {
       prepareStage({ monId: selectedMonId });
       sandboxGame.emit('sfx', { name: 'spell' });
       sandboxGame.emit('spellCast', { code: 'ckl', name: 'Cloud Kill', color: '#84cc16', fromX: HERO_X, fromY: HERO_Y });
       sandboxGame.omniSpell(19, 34, 'gasps in your poison cloud!', '#84cc16', { style: 'cloudkill' });
       flushSandboxEvents('Cloud Kill (ckl)', eventBar);
+    }),
+    makeBtn('Flood (flo)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'flo', name: 'Flood', color: '#0ea5e9', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.omniSpell(25, 36, 'struggles for air in your flood!', '#0ea5e9', { style: 'flood' });
+      flushSandboxEvents('Flood (flo)', eventBar);
+    }),
+    makeBtn('Magic Fire (mfi)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'mfi', name: 'Magic Fire', color: '#ef4444', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.omniSpell(31, 40, 'cringes in your curtain of magic fire!', '#ef4444', { style: 'magicfire' });
+      flushSandboxEvents('Magic Fire (mfi)', eventBar);
     }),
     makeBtn('Invisibility (inv)', () => {
       prepareStage({ monId: selectedMonId });

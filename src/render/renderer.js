@@ -64,6 +64,8 @@ export class IsoRenderer {
     this.projectiles = [];
     this.aoeRings = [];
     this.cloudKills = [];
+    this.floods = [];
+    this.magicFires = [];
     this.invisVeils = [];
     this.glitterBursts = [];
     this.floatingTexts = [];
@@ -202,6 +204,8 @@ export class IsoRenderer {
         this.projectiles = [];
         this.aoeRings = [];
         this.cloudKills = [];
+        this.floods = [];
+        this.magicFires = [];
         this.invisVeils = [];
         this.glitterBursts = [];
         this.wallAnim.fill(0);
@@ -387,7 +391,7 @@ export class IsoRenderer {
         if (ev.style === 'lightning') {
           this.spawnLightningBolt(ev.path, ev.color || '#fde047');
         } else {
-          this.projectiles.push({ path: ev.path, color: ev.color, progress: 0 });
+          this.spawnProjectile(ev.path, ev.color || '#60a5fa', ev.style || null);
         }
       } else if (ev.type === 'spellFizzle') {
         this.spawnSpellFizzle(ev);
@@ -402,6 +406,10 @@ export class IsoRenderer {
       } else if (ev.type === 'aoe') {
         if (ev.style === 'cloudkill') {
           this.spawnCloudKill(ev.x, ev.y, game);
+        } else if (ev.style === 'flood') {
+          this.spawnFlood(ev.x, ev.y, game);
+        } else if (ev.style === 'magicfire') {
+          this.spawnMagicFire(ev.x, ev.y, game);
         } else {
           this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
         }
@@ -1192,6 +1200,86 @@ export class IsoRenderer {
     });
   }
 
+  /** Sample position and direction angle along an iso polyline at pixel distance `dist`. */
+  sampleIsoPath(isoPts, segLens, totalLen, dist) {
+    if (isoPts.length === 0) return { x: 0, y: 0, angle: 0 };
+    if (isoPts.length === 1 || totalLen <= 0.001) return { x: isoPts[0].x, y: isoPts[0].y, angle: 0 };
+    const d = Math.max(0, Math.min(totalLen, dist));
+    let acc = 0;
+    for (let i = 0; i < segLens.length; i++) {
+      const sl = segLens[i];
+      if (d <= acc + sl || i === segLens.length - 1) {
+        const a = isoPts[i];
+        const b = isoPts[i + 1];
+        const frac = sl > 0.001 ? Math.max(0, Math.min(1, (d - acc) / sl)) : 1;
+        return {
+          x: a.x + (b.x - a.x) * frac,
+          y: a.y + (b.y - a.y) * frac,
+          angle: Math.atan2(b.y - a.y, b.x - a.x),
+        };
+      }
+      acc += sl;
+    }
+    const last = isoPts[isoPts.length - 1];
+    const prev = isoPts[isoPts.length - 2];
+    return { x: last.x, y: last.y, angle: Math.atan2(last.y - prev.y, last.x - prev.x) };
+  }
+
+  /** Spawn a styled or classic arcane projectile along a missile ray path. */
+  spawnProjectile(path, color = '#60a5fa', style = null) {
+    if (!Array.isArray(path) || path.length < 2) return;
+    const pts = [];
+    for (const p of path) {
+      const last = pts[pts.length - 1];
+      if (!last || last.x !== p.x || last.y !== p.y) pts.push({ x: p.x, y: p.y });
+    }
+    if (pts.length < 2) return;
+
+    const f = deltaToFacing(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    this.playerAnim.flipX = f.flipX;
+    this.playerAnim.isBack = f.isBack;
+
+    const isoPts = pts.map((p) => {
+      const iso = gridToIso(p.x, p.y);
+      return { x: iso.x, y: iso.y - 16 };
+    });
+    const segLens = [];
+    let totalLen = 0;
+    for (let i = 0; i < isoPts.length - 1; i++) {
+      const len = Math.hypot(isoPts[i + 1].x - isoPts[i].x, isoPts[i + 1].y - isoPts[i].y);
+      segLens.push(len);
+      totalLen += len;
+    }
+
+    let duration = 0.24;
+    let flyFrac = 1;
+    if (style === 'fireball') {
+      duration = Math.max(0.22, Math.min(0.40, totalLen / 520));
+      flyFrac = 1;
+    } else if (style === 'frost') {
+      duration = Math.max(0.36, Math.min(0.54, totalLen / 460 + 0.16));
+      flyFrac = 0.65;
+    } else if (style === 'sonic') {
+      duration = Math.max(0.30, Math.min(0.46, totalLen / 560 + 0.12));
+      flyFrac = 0.68;
+    }
+
+    this.projectiles.push({
+      path: pts,
+      isoPts,
+      segLens,
+      totalLen,
+      color,
+      style,
+      elapsed: 0,
+      duration,
+      flyFrac,
+      trailAcc: 0,
+      impacted: false,
+      seed: Math.random() * 100,
+    });
+  }
+
   /** Spawn a jagged gold-yellow + white-core lightning bolt along a missile path. */
   spawnLightningBolt(path, color = '#fde047') {
     if (!Array.isArray(path) || path.length < 2) return;
@@ -1306,12 +1394,10 @@ export class IsoRenderer {
     for (const b of bounces) spawnImpactSparks(b.x, b.y, 6);
   }
 
-  /** Spawn a wall-aware 3x3 acid-green Cloud Kill miasma with a clear eye over the hero. */
-  spawnCloudKill(gx, gy, game) {
+  /** Collect the 8 surrounding in-bounds non-wall tiles for 3x3 hero-eye AoE spells. */
+  getOpenNeighborTiles(gx, gy, game) {
     const lv = game?.currentLevel;
-    const center = gridToIso(gx, gy);
     const openTiles = [];
-
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         if (dx === 0 && dy === 0) continue;
@@ -1329,6 +1415,13 @@ export class IsoRenderer {
         });
       }
     }
+    return openTiles;
+  }
+
+  /** Spawn a wall-aware 3x3 acid-green Cloud Kill miasma with a clear eye over the hero. */
+  spawnCloudKill(gx, gy, game) {
+    const center = gridToIso(gx, gy);
+    const openTiles = this.getOpenNeighborTiles(gx, gy, game);
 
     const bubbles = [];
     if (openTiles.length > 0) {
@@ -1424,6 +1517,159 @@ export class IsoRenderer {
           Math.cos(a) * drift,
           -4 - Math.random() * 7 + Math.sin(a) * drift * 0.4,
         );
+      }
+    }
+  }
+
+  /** Spawn a wall-aware 3x3 surging Flood around the hero with splash droplets. */
+  spawnFlood(gx, gy, game) {
+    const center = gridToIso(gx, gy);
+    const openTiles = this.getOpenNeighborTiles(gx, gy, game);
+    this.floods.push({
+      cx: center.x,
+      cy: center.y,
+      tiles: openTiles,
+      elapsed: 0,
+      duration: 0.95,
+    });
+    this.shakeAmt = Math.max(this.shakeAmt, 2.5);
+
+    const dropCols = ['#e0f2fe', '#7dd3fc', '#38bdf8', '#0284c7'];
+    let colorIdx = 0;
+    const pushDrop = (wx, wy, vx, vy) => {
+      const life = 0.34 + Math.random() * 0.22;
+      this.particles.push({
+        wx,
+        wy,
+        vx,
+        vy,
+        gravity: 160,
+        size: 1.8 + Math.random() * 1.2,
+        color: dropCols[colorIdx++ % dropCols.length],
+        life,
+        maxLife: life,
+      });
+    };
+
+    if (openTiles.length > 0) {
+      for (const t of openTiles) {
+        const dx = t.x - center.x;
+        const dy = t.y - center.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const count = 3 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < count; i++) {
+          const outSpd = 12 + Math.random() * 20;
+          pushDrop(
+            t.x + (Math.random() - 0.5) * 18,
+            t.y - 2 + (Math.random() - 0.5) * 8,
+            nx * outSpd + (Math.random() - 0.5) * 16,
+            -32 - Math.random() * 32 + ny * outSpd * 0.3,
+          );
+        }
+      }
+    } else {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.random() * 0.25;
+        const outSpd = 14 + Math.random() * 16;
+        pushDrop(
+          center.x + Math.cos(a) * 16,
+          center.y - 2 + Math.sin(a) * 8,
+          Math.cos(a) * outSpd,
+          -32 - Math.random() * 32 + Math.sin(a) * outSpd * 0.3,
+        );
+      }
+    }
+  }
+
+  /** Spawn a wall-aware 3x3 ring of Magic Fire flame tongues & rising embers around the hero. */
+  spawnMagicFire(gx, gy, game) {
+    const center = gridToIso(gx, gy);
+    const openTiles = this.getOpenNeighborTiles(gx, gy, game);
+    const flames = [];
+
+    if (openTiles.length > 0) {
+      for (const t of openTiles) {
+        for (let i = 0; i < 3; i++) {
+          flames.push({
+            x: t.x + (Math.random() - 0.5) * 22,
+            y: t.y + (Math.random() - 0.5) * 10,
+            h: 16 + Math.random() * 10,
+            w: 6 + Math.random() * 3.5,
+            phase: Math.random() * Math.PI * 2,
+            delay: Math.random() * 0.08,
+          });
+        }
+      }
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        flames.push({
+          x: center.x + Math.cos(a) * 20,
+          y: center.y + Math.sin(a) * 10,
+          h: 16 + Math.random() * 10,
+          w: 6 + Math.random() * 3.5,
+          phase: Math.random() * Math.PI * 2,
+          delay: Math.random() * 0.08,
+        });
+      }
+    }
+
+    this.magicFires.push({
+      cx: center.x,
+      cy: center.y,
+      tiles: openTiles,
+      flames,
+      elapsed: 0,
+      duration: 1.05,
+    });
+    this.shakeAmt = Math.max(this.shakeAmt, 3);
+
+    const emberCols = ['#fef08a', '#fb923c', '#ef4444', '#fde047'];
+    let colorIdx = 0;
+    const pushEmber = (wx, wy) => {
+      const life = 0.45 + Math.random() * 0.40;
+      this.particles.push({
+        wx,
+        wy,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -22 - Math.random() * 24,
+        gravity: -10,
+        size: 1.5 + Math.random() * 1.0,
+        color: emberCols[colorIdx++ % emberCols.length],
+        life,
+        maxLife: life,
+      });
+    };
+
+    if (openTiles.length > 0) {
+      for (const t of openTiles) {
+        for (let i = 0; i < 3; i++) {
+          pushEmber(t.x + (Math.random() - 0.5) * 20, t.y - 4 + (Math.random() - 0.5) * 8);
+        }
+        const puffLife = 0.7 + Math.random() * 0.25;
+        this.particles.push({
+          wx: t.x + (Math.random() - 0.5) * 10,
+          wy: t.y - 8,
+          vx: (Math.random() - 0.5) * 8,
+          vy: -14,
+          gravity: -8,
+          drag: 2.0,
+          size: 7,
+          grow: 9,
+          soft: true,
+          alpha: 0.34,
+          rgb: '234, 88, 12',
+          color: '#ea580c',
+          life: puffLife,
+          maxLife: puffLife,
+        });
+      }
+    } else {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        pushEmber(center.x + Math.cos(a) * 18, center.y - 4 + Math.sin(a) * 9);
       }
     }
   }
@@ -1585,8 +1831,220 @@ export class IsoRenderer {
       if (lb.progress >= 1) this.lightningBolts.splice(i, 1);
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      this.projectiles[i].progress += dt * 4.2;
-      if (this.projectiles[i].progress >= 1) this.projectiles.splice(i, 1);
+      const proj = this.projectiles[i];
+      proj.elapsed += dt;
+      const flyDur = Math.max(0.001, proj.duration * proj.flyFrac);
+      const flyT = Math.min(1, proj.elapsed / flyDur);
+
+      if (flyT < 1 && proj.style) {
+        proj.trailAcc += dt;
+        while (proj.trailAcc >= 0.028) {
+          proj.trailAcc -= 0.028;
+          const cur = this.sampleIsoPath(proj.isoPts, proj.segLens, proj.totalLen, proj.totalLen * flyT);
+          if (proj.style === 'fireball') {
+            const cols = ['#fef08a', '#fb923c', '#ef4444'];
+            const count = 1 + Math.floor(Math.random() * 2);
+            for (let k = 0; k < count; k++) {
+              const life = 0.22 + Math.random() * 0.18;
+              this.particles.push({
+                wx: cur.x + (Math.random() - 0.5) * 8,
+                wy: cur.y + (Math.random() - 0.5) * 6,
+                vx: (Math.random() - 0.5) * 22,
+                vy: -14 - Math.random() * 16,
+                gravity: -8,
+                size: 1.5 + Math.random() * 1.1,
+                color: cols[(k + Math.floor(Math.random() * 3)) % cols.length],
+                life,
+                maxLife: life,
+              });
+            }
+            if (Math.random() < 0.45) {
+              const life = 0.34 + Math.random() * 0.18;
+              this.particles.push({
+                wx: cur.x + (Math.random() - 0.5) * 6,
+                wy: cur.y + (Math.random() - 0.5) * 4,
+                vx: (Math.random() - 0.5) * 12,
+                vy: -10 - Math.random() * 10,
+                gravity: -6,
+                drag: 2.2,
+                size: 5 + Math.random() * 3,
+                grow: 6,
+                soft: true,
+                alpha: 0.30,
+                rgb: '234, 88, 12',
+                color: '#ea580c',
+                life,
+                maxLife: life,
+              });
+            }
+          } else if (proj.style === 'frost') {
+            const cols = ['#e0f2fe', '#7dd3fc', '#ffffff'];
+            const count = 1 + Math.floor(Math.random() * 2);
+            for (let k = 0; k < count; k++) {
+              const life = 0.28 + Math.random() * 0.22;
+              this.particles.push({
+                wx: cur.x + (Math.random() - 0.5) * 14,
+                wy: cur.y + (Math.random() - 0.5) * 10,
+                vx: (Math.random() - 0.5) * 16,
+                vy: 6 + Math.random() * 12,
+                gravity: 16,
+                size: 1.4 + Math.random() * 1.0,
+                color: cols[(k + Math.floor(Math.random() * 3)) % cols.length],
+                life,
+                maxLife: life,
+              });
+            }
+            if (Math.random() < 0.55) {
+              const life = 0.36 + Math.random() * 0.20;
+              this.particles.push({
+                wx: cur.x + (Math.random() - 0.5) * 10,
+                wy: cur.y + (Math.random() - 0.5) * 6,
+                vx: (Math.random() - 0.5) * 10,
+                vy: 4 + Math.random() * 8,
+                gravity: 4,
+                drag: 2.4,
+                size: 6 + Math.random() * 4,
+                grow: 7,
+                soft: true,
+                alpha: 0.28,
+                rgb: '186, 230, 253',
+                color: '#bae6fd',
+                life,
+                maxLife: life,
+              });
+            }
+          } else if (proj.style === 'sonic') {
+            const life = 0.16 + Math.random() * 0.12;
+            const a = Math.random() * Math.PI * 2;
+            const spd = 28 + Math.random() * 36;
+            this.particles.push({
+              wx: cur.x,
+              wy: cur.y,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd * 0.65,
+              gravity: 0,
+              size: 1.5 + Math.random() * 0.9,
+              color: Math.random() < 0.5 ? '#f0abfc' : '#ffffff',
+              life,
+              maxLife: life,
+            });
+          }
+        }
+      }
+
+      if (flyT >= 1 && !proj.impacted) {
+        proj.impacted = true;
+        const endPt = proj.isoPts[proj.isoPts.length - 1];
+        if (proj.style === 'fireball') {
+          this.explosions.push({
+            wx: endPt.x,
+            wy: endPt.y,
+            progress: 0,
+            duration: 0.30,
+            noxious: false,
+          });
+          this.shakeAmt = Math.max(this.shakeAmt, 3.5);
+          const sparkCols = ['#fef08a', '#fb923c', '#ef4444', '#ffffff'];
+          for (let k = 0; k < 10; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = 30 + Math.random() * 55;
+            const life = 0.24 + Math.random() * 0.18;
+            this.particles.push({
+              wx: endPt.x,
+              wy: endPt.y,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd * 0.6 - 16,
+              gravity: 95,
+              size: 1.7 + Math.random() * 1.4,
+              color: sparkCols[k % sparkCols.length],
+              life,
+              maxLife: life,
+            });
+          }
+          for (let k = 0; k < 4; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = 12 + Math.random() * 18;
+            const life = 0.42 + Math.random() * 0.22;
+            this.particles.push({
+              wx: endPt.x + Math.cos(a) * 4,
+              wy: endPt.y + Math.sin(a) * 2,
+              vx: Math.cos(a) * spd,
+              vy: -12 - Math.random() * 10,
+              gravity: -6,
+              drag: 2.2,
+              size: 6 + Math.random() * 3,
+              grow: 7,
+              soft: true,
+              alpha: 0.42,
+              rgb: k % 2 === 0 ? '234, 88, 12' : '120, 113, 108',
+              color: '#ea580c',
+              life,
+              maxLife: life,
+            });
+          }
+        } else if (proj.style === 'frost') {
+          this.shakeAmt = Math.max(this.shakeAmt, 2.5);
+          const sparkCols = ['#ffffff', '#e0f2fe', '#7dd3fc', '#38bdf8'];
+          for (let k = 0; k < 10; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = 24 + Math.random() * 44;
+            const life = 0.26 + Math.random() * 0.20;
+            this.particles.push({
+              wx: endPt.x,
+              wy: endPt.y,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd * 0.65 - 10,
+              gravity: 65,
+              size: 1.6 + Math.random() * 1.2,
+              color: sparkCols[k % sparkCols.length],
+              life,
+              maxLife: life,
+            });
+          }
+          for (let k = 0; k < 4; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = 10 + Math.random() * 16;
+            const life = 0.44 + Math.random() * 0.20;
+            this.particles.push({
+              wx: endPt.x + Math.cos(a) * 5,
+              wy: endPt.y + Math.sin(a) * 3,
+              vx: Math.cos(a) * spd,
+              vy: 4 + Math.random() * 8,
+              gravity: 4,
+              drag: 2.4,
+              size: 7 + Math.random() * 3,
+              grow: 7,
+              soft: true,
+              alpha: 0.36,
+              rgb: '186, 230, 253',
+              color: '#bae6fd',
+              life,
+              maxLife: life,
+            });
+          }
+        } else if (proj.style === 'sonic') {
+          this.shakeAmt = Math.max(this.shakeAmt, 2.5);
+          const sparkCols = ['#ffffff', '#f5d0fe', '#e879f9'];
+          for (let k = 0; k < 8; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = 30 + Math.random() * 48;
+            const life = 0.20 + Math.random() * 0.14;
+            this.particles.push({
+              wx: endPt.x,
+              wy: endPt.y,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd * 0.65,
+              gravity: 0,
+              size: 1.6 + Math.random() * 1.1,
+              color: sparkCols[k % sparkCols.length],
+              life,
+              maxLife: life,
+            });
+          }
+        }
+      }
+
+      if (proj.elapsed >= proj.duration) this.projectiles.splice(i, 1);
     }
     for (let i = this.aoeRings.length - 1; i >= 0; i--) {
       this.aoeRings[i].progress += dt * 2.5;
@@ -1595,6 +2053,14 @@ export class IsoRenderer {
     for (let i = this.cloudKills.length - 1; i >= 0; i--) {
       this.cloudKills[i].elapsed += dt;
       if (this.cloudKills[i].elapsed >= this.cloudKills[i].duration) this.cloudKills.splice(i, 1);
+    }
+    for (let i = this.floods.length - 1; i >= 0; i--) {
+      this.floods[i].elapsed += dt;
+      if (this.floods[i].elapsed >= this.floods[i].duration) this.floods.splice(i, 1);
+    }
+    for (let i = this.magicFires.length - 1; i >= 0; i--) {
+      this.magicFires[i].elapsed += dt;
+      if (this.magicFires[i].elapsed >= this.magicFires[i].duration) this.magicFires.splice(i, 1);
     }
     for (let i = this.invisVeils.length - 1; i >= 0; i--) {
       this.invisVeils[i].elapsed += dt;
@@ -2012,6 +2478,114 @@ export class IsoRenderer {
       ctx.restore();
     }
 
+    for (const fl of this.floods) {
+      const p = fl.elapsed / fl.duration;
+      const surge = p < 0.18
+        ? 0.3 + 0.7 * (1 - (1 - p / 0.18) ** 2)
+        : 1 + (p - 0.18) * 0.12;
+      const alpha = p < 0.12
+        ? p / 0.12
+        : (p < 0.65 ? 1 : Math.max(0, 1 - (p - 0.65) / 0.35));
+
+      ctx.save();
+      for (const t of fl.tiles) {
+        const wob = Math.sin(fl.elapsed * 7 + t.phase) * 1.4;
+        const outerRx = Math.max(4, 30 * surge + wob);
+        const innerRx = Math.max(3, 21 * surge - wob * 0.5);
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = 'rgba(2, 132, 199, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(t.x, t.y, outerRx, outerRx * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(t.x, t.y, innerRx, innerRx * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let rIdx = 0; rIdx < 2; rIdx++) {
+          const rp = (p * 1.45 + rIdx * 0.32 + (t.phase / (Math.PI * 2)) * 0.25) % 1;
+          const ripRx = 8 + rp * 18;
+          ctx.globalAlpha = alpha * (1 - rp) * 0.72;
+          ctx.strokeStyle = rIdx === 0 ? '#bae6fd' : '#e0f2fe';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(t.x, t.y, ripRx, ripRx * 0.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      if (fl.elapsed < 0.45) {
+        const rp = fl.elapsed / 0.45;
+        const eyeRx = 15 + rp * 13;
+        ctx.globalAlpha = (1 - rp) * 0.78;
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(fl.cx, fl.cy, eyeRx, eyeRx * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    for (const mf of this.magicFires) {
+      const p = mf.elapsed / mf.duration;
+      const flare = p < 0.15
+        ? 0.35 + 0.65 * (1 - (1 - p / 0.15) ** 2)
+        : (p < 0.68 ? 1 : Math.max(0, 1 - (p - 0.68) / 0.32));
+
+      ctx.save();
+      for (const t of mf.tiles) {
+        const bedRx = Math.max(4, 27 * Math.max(0.4, flare));
+        ctx.globalAlpha = flare;
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.30)';
+        ctx.beginPath();
+        ctx.ellipse(t.x, t.y, bedRx, bedRx * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(t.x, t.y, bedRx * 0.68, bedRx * 0.34, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (mf.elapsed < 0.48) {
+        const rp = mf.elapsed / 0.48;
+        const eyeRx = 15 + rp * 11;
+        ctx.globalAlpha = (1 - rp) * 0.72;
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(mf.cx, mf.cy, eyeRx, eyeRx * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const drawFlameShape = (fx, fy, w, h, sway, col) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(fx, fy);
+        ctx.quadraticCurveTo(fx - w, fy - h * 0.38, fx + sway, fy - h);
+        ctx.quadraticCurveTo(fx + w, fy - h * 0.38, fx, fy);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      for (const f of mf.flames) {
+        if (mf.elapsed <= f.delay) continue;
+        const flick = Math.sin(this.time * 18 + f.phase);
+        const fh = f.h * flare * (0.85 + 0.18 * flick);
+        const fw = f.w * (0.75 + 0.25 * flare);
+        const sway = Math.sin(this.time * 14 + f.phase * 1.7) * 2.8;
+
+        ctx.globalAlpha = Math.min(1, flare * 1.1);
+        drawFlameShape(f.x, f.y, fw, fh, sway, '#ef4444');
+        drawFlameShape(f.x, f.y - 0.8, fw * 0.68, fh * 0.72, sway * 0.75, '#f97316');
+        drawFlameShape(f.x, f.y - 1.5, fw * 0.38, fh * 0.45, sway * 0.5, '#fef08a');
+      }
+      ctx.restore();
+    }
+
     for (const iv of this.invisVeils) {
       const iso = gridToIso(this.playerAnim.gx, this.playerAnim.gy);
       const p = iv.elapsed / iv.duration;
@@ -2202,27 +2776,201 @@ export class IsoRenderer {
     }
 
     for (const proj of this.projectiles) {
-      if (proj.path.length < 2) continue;
-      const idx = Math.min(proj.path.length - 1, proj.progress * (proj.path.length - 1));
-      const i0 = Math.floor(idx);
-      const i1 = Math.min(proj.path.length - 1, i0 + 1);
-      const frac = idx - i0;
-      const a = gridToIso(proj.path[i0].x, proj.path[i0].y);
-      const b = gridToIso(proj.path[i1].x, proj.path[i1].y);
-      const px = a.x + (b.x - a.x) * frac;
-      const py = a.y + (b.y - a.y) * frac - 16;
+      if (proj.isoPts.length < 2) continue;
+      const p = proj.elapsed / proj.duration;
+      const flyT = Math.min(1, p / proj.flyFrac);
+      const fadeAlpha = p <= proj.flyFrac
+        ? 1
+        : Math.max(0, 1 - (p - proj.flyFrac) / Math.max(0.001, 1 - proj.flyFrac));
+      const reach = proj.totalLen * flyT;
+      const endPt = proj.isoPts[proj.isoPts.length - 1];
 
       ctx.save();
-      ctx.shadowColor = proj.color;
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = proj.color;
-      ctx.beginPath();
-      ctx.arc(px, py, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(px, py, 3, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = fadeAlpha;
+
+      if (proj.style === 'fireball') {
+        const tailSteps = [
+          { back: 32, r: 2.8, col: '#b91c1c', a: 0.45 },
+          { back: 20, r: 4.2, col: '#ef4444', a: 0.68 },
+          { back: 10, r: 5.5, col: '#f97316', a: 0.85 },
+        ];
+        for (const ts of tailSteps) {
+          if (reach < ts.back * 0.5) continue;
+          const pt = this.sampleIsoPath(proj.isoPts, proj.segLens, proj.totalLen, Math.max(0, reach - ts.back));
+          ctx.globalAlpha = fadeAlpha * ts.a;
+          ctx.fillStyle = ts.col;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, ts.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const head = this.sampleIsoPath(proj.isoPts, proj.segLens, proj.totalLen, reach);
+        ctx.globalAlpha = fadeAlpha;
+        ctx.shadowColor = '#f97316';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (proj.style === 'frost') {
+        const samples = 7;
+        for (let i = 0; i <= samples; i++) {
+          const frac = i / samples;
+          const pt = this.sampleIsoPath(proj.isoPts, proj.segLens, proj.totalLen, reach * frac);
+          const coneR = 5 + frac * 10;
+          ctx.globalAlpha = fadeAlpha * (0.75 + 0.25 * frac);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, coneR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.28)';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, coneR * 0.62, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const shardCount = 5;
+        const shardCols = ['#ffffff', '#bae6fd', '#38bdf8'];
+        for (let i = 0; i < shardCount; i++) {
+          const frac = (i + 1) / (shardCount + 0.5);
+          const pt = this.sampleIsoPath(proj.isoPts, proj.segLens, proj.totalLen, reach * frac);
+          const perp = ((i % 2 === 0 ? 1 : -1) * (2.5 + frac * 4.5));
+          const sx = pt.x - Math.sin(pt.angle) * perp;
+          const sy = pt.y + Math.cos(pt.angle) * perp;
+
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(pt.angle);
+          ctx.globalAlpha = fadeAlpha * 0.92;
+          ctx.fillStyle = shardCols[i % shardCols.length];
+          ctx.beginPath();
+          ctx.moveTo(6, 0);
+          ctx.lineTo(0, 2.5);
+          ctx.lineTo(-5, 0);
+          ctx.lineTo(0, -2.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        if (proj.impacted) {
+          ctx.globalAlpha = fadeAlpha;
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 1.8;
+          for (let k = 0; k < 3; k++) {
+            const a = (k / 3) * Math.PI;
+            const r = 9;
+            ctx.beginPath();
+            ctx.moveTo(endPt.x - Math.cos(a) * r, endPt.y - Math.sin(a) * r);
+            ctx.lineTo(endPt.x + Math.cos(a) * r, endPt.y + Math.sin(a) * r);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(endPt.x, endPt.y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (proj.style === 'sonic') {
+        const tailStart = Math.max(0, reach - 56);
+        const tailSamples = 6;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        for (let i = 0; i <= tailSamples; i++) {
+          const d = tailStart + (reach - tailStart) * (i / tailSamples);
+          const pt = this.sampleIsoPath(proj.isoPts, proj.segLens, proj.totalLen, d);
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 3.2;
+        ctx.shadowColor = '#e879f9';
+        ctx.shadowBlur = 8;
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        const chevrons = [
+          { back: 6, r: 7, col: '#f5d0fe', w: 2.2 },
+          { back: 22, r: 11, col: '#e879f9', w: 2.0 },
+          { back: 38, r: 15, col: '#c084fc', w: 1.7 },
+        ];
+        for (const ch of chevrons) {
+          if (reach < ch.back * 0.5) continue;
+          const pt = this.sampleIsoPath(proj.isoPts, proj.segLens, proj.totalLen, Math.max(0, reach - ch.back));
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(pt.angle);
+          ctx.strokeStyle = ch.col;
+          ctx.lineWidth = ch.w;
+          ctx.beginPath();
+          ctx.arc(-ch.r * 0.35, 0, ch.r, -0.82, 0.82);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const head = this.sampleIsoPath(proj.isoPts, proj.segLens, proj.totalLen, reach);
+        ctx.save();
+        ctx.translate(head.x, head.y);
+        ctx.rotate(head.angle);
+        ctx.fillStyle = '#f5d0fe';
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(0, 4.2);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(0, -4.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(0, 2);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(0, -2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        if (proj.impacted) {
+          const ringR = 6 + (1 - fadeAlpha) * 16;
+          ctx.strokeStyle = '#e879f9';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(endPt.x, endPt.y, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        const head = this.sampleIsoPath(proj.isoPts, proj.segLens, proj.totalLen, reach);
+        ctx.shadowColor = proj.color;
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = proj.color;
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 

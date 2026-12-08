@@ -36,7 +36,6 @@ export class UIController {
       btnHeroPrev: document.getElementById('btn-hero-prev'),
       btnHeroNext: document.getElementById('btn-hero-next'),
       btnTitleMute: document.getElementById('btn-title-mute'),
-      btnTitleScores: document.getElementById('btn-title-scores'),
       btnTitleInfo: document.getElementById('btn-title-info'),
       titleInfoDialog: document.getElementById('title-info-dialog'),
       titleInfoClose: document.getElementById('title-info-close'),
@@ -134,11 +133,6 @@ export class UIController {
     this.els.btnTitleMute?.addEventListener('click', () => {
       const muted = this.cb.onToggleMute();
       this.syncMuteButtons(muted);
-    });
-    this.els.btnTitleScores?.addEventListener('click', () => {
-      this.hideTitleTooltip();
-      this.closeTitleInfo();
-      this.toggleDrawer('scores');
     });
     this.els.btnTitleInfo?.addEventListener('click', () => {
       this.openTitleInfo();
@@ -349,7 +343,6 @@ export class UIController {
     document.getElementById('btn-save').addEventListener('click', () => { this.game.saveGame(); this.sync(); });
     document.getElementById('btn-diary').addEventListener('click', () => this.toggleDrawer('diary'));
     document.getElementById('btn-help').addEventListener('click', () => this.toggleDrawer('help'));
-    document.getElementById('btn-scores').addEventListener('click', () => this.toggleDrawer('scores'));
     document.getElementById('btn-mute').addEventListener('click', () => {
       const muted = this.cb.onToggleMute();
       this.syncMuteButtons(muted);

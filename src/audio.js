@@ -222,6 +222,12 @@ class SoundEngine {
         this.tone(1480, 0.28, 'triangle', 0.035, 880, 0.04);
         this.tone(880, 0.26, 'sine', 0.035, 520, 0.10);
         break;
+      case 'sonic':
+        this.noise(0.16, 3600, 1600, 0.06, 0, 3.0);
+        this.tone(1320, 0.14, 'sawtooth', 0.05, 620, 0);
+        this.tone(1980, 0.22, 'sine', 0.055, 980, 0.015);
+        this.tone(990, 0.20, 'triangle', 0.045, 440, 0.05);
+        break;
       case 'levelup':
         [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.07, null, i * 0.09));
         break;

@@ -1,11 +1,11 @@
-// Humanoid monsters: goblin, orc, brute, undead, leprechaun, nymph, elf, imp, gnome_king, umber_hulk, xvart, vampire
+// Humanoid monsters: goblin, orc, brute, undead, leprechaun, nymph, elf, imp, gnome_king, umber_hulk, xvart, vampire, yeti
 
 export function drawHumanoid(ctx, { mon, col, bob, stride }) {
   const s = mon.kind === 'brute' ? 1.22 : (mon.kind === 'goblin' || mon.kind === 'imp') ? 0.92 : 1.0;
   ctx.scale(s, s);
 
   // Legs
-  ctx.strokeStyle = mon.id === 24 ? '#cbd5e1' : '#1f2937';
+  ctx.strokeStyle = '#1f2937';
   ctx.lineWidth = 3.8;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -752,6 +752,178 @@ export function drawElf(ctx, { col, bob, stride }) {
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0.8, -28.5 - floatY, 1.8, 1.8);
   ctx.fillRect(3.4, -28.5 - floatY, 1.8, 1.8);
+
+  ctx.restore();
+}
+
+export function drawYeti(ctx, { col, bob, stride, time }) {
+  const floatY = bob * 0.45;
+  const wave = Math.sin(time * 5.5) * 2.2;
+  const flash = col === '#ffffff';
+  const fur = col;
+  const furShade = flash ? '#ffffff' : '#cbd5e1';
+  const skin = flash ? '#ffffff' : '#a5b4fc';
+  const cheek = flash ? '#ffffff' : '#f9a8d4';
+  const ink = '#0f172a';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1. Far/right foot & shaggy leg
+  // ctx.fillStyle = skin;
+  // ctx.beginPath();
+  // ctx.ellipse(8.5 + stride * 0.7, 0.5, 4.6, 2.4, 0, 0, Math.PI * 2);
+  // ctx.fill();
+
+  ctx.strokeStyle = furShade;
+  ctx.lineWidth = 6.2;
+  ctx.beginPath();
+  ctx.moveTo(5, -13 - floatY);
+  ctx.lineTo(6 + stride * 0.7, -1);
+  ctx.stroke();
+
+  // Near/left foot & shaggy leg
+  // ctx.fillStyle = skin;
+  // ctx.beginPath();
+  // ctx.ellipse(-3.5 - stride * 0.7, 1.2, 4.8, 2.5, 0, 0, Math.PI * 2);
+  // ctx.fill();
+
+  ctx.strokeStyle = fur;
+  ctx.lineWidth = 6.6;
+  ctx.beginPath();
+  ctx.moveTo(-5.5, -13 - floatY);
+  ctx.lineTo(-6.5 - stride * 0.7, 0);
+  ctx.stroke();
+
+  // 2. Left balance arm & periwinkle hand
+  const lx = -17.5 + stride * 0.4;
+  const ly = -16.5 - floatY + wave * 0.25;
+  // ctx.fillStyle = skin;
+  // ctx.beginPath();
+  // ctx.arc(lx, ly, 3.1, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // ctx.strokeStyle = skin;
+  // ctx.lineWidth = 1.7;
+  // for (const [dx, dy] of [[-4.2, -1.6], [-4.8, 0.4], [-3.8, 2.3]]) {
+  //   ctx.beginPath();
+  //   ctx.moveTo(lx, ly);
+  //   ctx.lineTo(lx + dx, ly + dy);
+  //   ctx.stroke();
+  // }
+
+  ctx.strokeStyle = fur;
+  ctx.lineWidth = 6.2;
+  ctx.beginPath();
+  ctx.moveTo(-8.5, -27 - floatY);
+  ctx.quadraticCurveTo(-13, -21 - floatY, lx + 2.2, ly - 0.4);
+  ctx.stroke();
+
+  // Right waving arm & periwinkle hand
+  const rx = 16.5 - stride * 0.35 + wave * 0.6;
+  const ry = -30.5 - floatY - wave * 0.25;
+  // ctx.fillStyle = skin;
+  // ctx.beginPath();
+  // ctx.arc(rx, ry, 3.2, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // ctx.strokeStyle = skin;
+  // ctx.lineWidth = 1.7;
+  // for (const [dx, dy] of [[-1.6, -4.4], [0.4, -4.8], [2.5, -4.1], [4.1, -2.4]]) {
+  //   ctx.beginPath();
+  //   ctx.moveTo(rx, ry);
+  //   ctx.lineTo(rx + dx, ry + dy);
+  //   ctx.stroke();
+  // }
+
+  ctx.strokeStyle = fur;
+  ctx.lineWidth = 6.2;
+  ctx.beginPath();
+  ctx.moveTo(8.5, -25 - floatY);
+  ctx.quadraticCurveTo(14.5, -23 - floatY, rx - 1.2, ry + 2.2);
+  ctx.stroke();
+
+  // 3. Peeking periwinkle ears
+  // ctx.fillStyle = skin;
+  // ctx.beginPath();
+  // ctx.arc(-8.8, -32.5 - floatY, 2.2, 0, Math.PI * 2);
+  // ctx.arc(9.6, -32.5 - floatY, 2.2, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // 4. Monolithic shaggy white body, head, top cowlick & soft fur puffs
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.ellipse(0, -17.5 - floatY, 12.2, 10.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -29.5 - floatY, 9.6, 11.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Signature fluffy top cowlick tuft (peaking cleanly >= -48 to clear HP bar)
+  ctx.beginPath();
+  ctx.moveTo(-4.0, -39.0 - floatY);
+  ctx.quadraticCurveTo(-1.0, -45.5 - floatY, 4.8, -42.5 - floatY);
+  ctx.quadraticCurveTo(1.5, -39.5 - floatY, 3.5, -38.5 - floatY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Soft shaggy hem & cheek/shoulder fur puffs
+  // ctx.beginPath();
+  // ctx.ellipse(-6.5, -9 - floatY, 4.0, 2.6, 0, 0, Math.PI * 2);
+  // ctx.ellipse(0, -7.8 - floatY, 4.0, 2.6, 0, 0, Math.PI * 2);
+  // ctx.ellipse(6.5, -9 - floatY, 4.0, 2.6, 0, 0, Math.PI * 2);
+  // ctx.ellipse(-8.6, -25.5 - floatY, 3.0, 2.6, 0, 0, Math.PI * 2);
+  // ctx.ellipse(8.8, -25.5 - floatY, 3.0, 2.6, 0, 0, Math.PI * 2);
+  // ctx.fill();
+
+  // Subtle low-contrast fur dash ticks on belly
+  if (!flash) {
+    ctx.strokeStyle = furShade;
+    ctx.lineWidth = 1.2;
+    for (const [tx, ty] of [[-4.2, -19.5], [3.5, -16.5], [-1.5, -13.0]]) {
+      ctx.beginPath();
+      ctx.moveTo(tx, ty - floatY);
+      ctx.lineTo(tx + 0.6, ty + 2.0 - floatY);
+      ctx.stroke();
+    }
+  }
+
+  // 5. Periwinkle face, shaggy bangs & friendly expression
+  const fx = 1.0;
+  const fy = -31.8 - floatY;
+
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.ellipse(fx, fy, 5.4, 4.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Shaggy white bangs overlapping forehead
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.arc(fx - 2.7, fy - 4.4, 2.0, 0, Math.PI * 2);
+  ctx.arc(fx, fy - 4.7, 2.2, 0, Math.PI * 2);
+  ctx.arc(fx + 2.7, fy - 4.3, 1.9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes
+  ctx.fillStyle = ink;
+  ctx.beginPath();
+  ctx.ellipse(fx - 2.1, fy - 0.5, 0.85, 1.25, 0, 0, Math.PI * 2);
+  ctx.ellipse(fx + 2.3, fy - 0.5, 0.85, 1.25, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tiny friendly smile
+  // ctx.strokeStyle = ink;
+  // ctx.lineWidth = 1.2;
+  // ctx.beginPath();
+  // ctx.arc(fx + 0.1, fy + 0.5, 1.3, 0.15 * Math.PI, 0.85 * Math.PI);
+  // ctx.stroke();
+
+  // Rosy cheeks
+  // ctx.fillStyle = cheek;
+  // ctx.beginPath();
+  // ctx.ellipse(fx - 3.1, fy + 1.1, 1.25, 0.75, 0, 0, Math.PI * 2);
+  // ctx.ellipse(fx + 3.3, fy + 1.1, 1.25, 0.75, 0, 0, Math.PI * 2);
+  // ctx.fill();
 
   ctx.restore();
 }

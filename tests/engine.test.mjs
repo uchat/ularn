@@ -3350,3 +3350,166 @@ test('direct hero buff spells define theme colors and map cleanly to HERO_BUFF_S
   assert.equal(fizzleEv.color, '#f97316');
   assert.ok(!stoppedEvents.some((e) => e.type === 'spellCast'));
 });
+
+test('Flood (flo) and Magic Fire (mfi) emit styled aoe events and water/fire sfx', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'ElementMage', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.wizard = true;
+  g.stats.level = 20;
+  g.stats.int = 99;
+  g.stats.spells = 30;
+  g.stats.spellMax = 30;
+
+  const lv = g.currentLevel;
+  for (let x = 15; x <= 25; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+
+  for (const { idx, style, color, sfxName } of [
+    { idx: 25, style: 'flood', color: '#0ea5e9', sfxName: 'water' },
+    { idx: 31, style: 'magicfire', color: '#ef4444', sfxName: 'fire' },
+  ]) {
+    let castEvents = null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      g.timers.timeStop = 0;
+      g.stats.spells = 30;
+      g.consumeEvents();
+      g.executeSpell(idx, 0);
+      const evs = g.consumeEvents();
+      if (!evs.some((e) => e.type === 'spellFizzle')) {
+        castEvents = evs;
+        break;
+      }
+    }
+    assert.ok(castEvents, `Expected spellIdx ${idx} cast to succeed within 20 attempts`);
+    const aoeEv = castEvents.find((e) => e.type === 'aoe');
+    assert.ok(aoeEv, `Expected aoe event for ${style}`);
+    assert.equal(aoeEv.style, style);
+    assert.equal(aoeEv.color, color);
+    assert.ok(castEvents.some((e) => e.type === 'sfx' && e.name === sfxName), `Expected ${sfxName} sfx`);
+    assert.ok(!castEvents.some((e) => e.type === 'sfx' && e.name === 'spell'), 'Expected generic spell sfx to be replaced');
+
+    // Fizzle during timeStop suppresses styled aoe and custom sfx
+    g.timers.timeStop = 5;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(idx, 0);
+    const stoppedEvents = g.consumeEvents();
+    assert.ok(stoppedEvents.some((e) => e.type === 'spellFizzle' && e.reason === 'timeStop'));
+    assert.ok(stoppedEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+    assert.ok(!stoppedEvents.some((e) => e.type === 'sfx' && e.name === sfxName));
+    assert.ok(!stoppedEvents.some((e) => e.type === 'aoe'));
+    g.timers.timeStop = 0;
+
+    // Beat 1 turn sequencing ahead of monsterAttack
+    const beats = splitTurnEvents([
+      ...castEvents,
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+      { type: 'sfx', name: 'hurt' },
+    ]);
+    assert.equal(beats.length, 2);
+    assert.equal(beats[0].delay, 0);
+    assert.ok(beats[0].events.some((e) => e.type === 'aoe' && e.style === style));
+    assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === sfxName));
+    assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+  }
+});
+
+test('Fireball (bal), Cone of Cold (cld), and Sonic Spear (ssp) emit bespoke projectile styles and sfx', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'EvokerMage', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.wizard = true;
+  g.stats.level = 20;
+  g.stats.int = 99;
+  g.stats.spells = 30;
+  g.stats.spellMax = 30;
+
+  const lv = g.currentLevel;
+  for (let x = 15; x <= 26; x++) {
+    for (let y = 5; y <= 11; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+  lv.item[24][8] = OBJ.OWALL;
+
+  for (const { idx, style, color, sfxName } of [
+    { idx: 14, style: 'fireball', color: '#f97316', sfxName: 'fire' },
+    { idx: 15, style: 'frost', color: '#38bdf8', sfxName: 'frost' },
+    { idx: 5, style: 'sonic', color: '#e879f9', sfxName: 'sonic' },
+  ]) {
+    let castEvents = null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      g.timers.timeStop = 0;
+      g.timers.confuse = 0;
+      g.stats.spells = 30;
+      g.consumeEvents();
+      g.executeSpell(idx, 2); // east (+1, 0)
+      const evs = g.consumeEvents();
+      if (!evs.some((e) => e.type === 'spellFizzle')) {
+        castEvents = evs;
+        break;
+      }
+    }
+    assert.ok(castEvents, `Expected spellIdx ${idx} cast to succeed within 20 attempts`);
+    const projEv = castEvents.find((e) => e.type === 'projectile');
+    assert.ok(projEv, `Expected projectile event for ${style}`);
+    assert.equal(projEv.style, style);
+    assert.equal(projEv.color, color);
+    assert.ok(castEvents.some((e) => e.type === 'sfx' && e.name === sfxName), `Expected ${sfxName} sfx`);
+    assert.ok(!castEvents.some((e) => e.type === 'sfx' && e.name === 'spell'), 'Expected generic spell sfx to be replaced');
+
+    // Confused fizzle emits spellFizzle + fizzle sfx and neither projectile nor custom sfx
+    g.timers.confuse = 5;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(idx, 2);
+    const confusedEvents = g.consumeEvents();
+    assert.ok(confusedEvents.some((e) => e.type === 'spellFizzle' && e.reason === 'confused'));
+    assert.ok(confusedEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+    assert.ok(!confusedEvents.some((e) => e.type === 'sfx' && e.name === sfxName));
+    assert.ok(!confusedEvents.some((e) => e.type === 'projectile'));
+    g.timers.confuse = 0;
+
+    // Beat 1 turn sequencing ahead of monsterAttack
+    const beats = splitTurnEvents([
+      ...castEvents,
+      { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+      { type: 'sfx', name: 'hurt' },
+    ]);
+    assert.equal(beats.length, 2);
+    assert.equal(beats[0].delay, 0);
+    assert.ok(beats[0].events.some((e) => e.type === 'projectile' && e.style === style));
+    assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === sfxName));
+    assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+    assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+  }
+
+  // Magic Missile (mle, spellIdx 1) stays unstyled and keeps sfx('spell')
+  let mleEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.timers.confuse = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(1, 2);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      mleEvents = evs;
+      break;
+    }
+  }
+  assert.ok(mleEvents, 'Expected mle cast to succeed within 20 attempts');
+  const mleProj = mleEvents.find((e) => e.type === 'projectile');
+  assert.ok(mleProj);
+  assert.equal(mleProj.style, undefined);
+  assert.ok(mleEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+});

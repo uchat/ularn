@@ -1,5 +1,5 @@
 import { drawRodent, drawBeast, drawInsect, drawSerpent, drawIceLizard, drawRustMonster, drawCentaur, drawPurpleWorm } from './creatures.js';
-import { drawHumanoid, drawGnomeKing, drawUmberHulk, drawXvart, drawVampire, drawLeprechaun, drawNymph, drawElf } from './humanoids.js';
+import { drawHumanoid, drawGnomeKing, drawUmberHulk, drawXvart, drawVampire, drawLeprechaun, drawNymph, drawElf, drawYeti } from './humanoids.js';
 import { drawOrbOrVortex, drawOoze, drawGelatinousCube, drawGhost, drawWaterLord, drawDisenchantress, drawMimic, drawXorn, drawGreenUrchin, drawSpiritNaga, drawShamblingMound } from './mystics.js';
 import { drawDragon, drawDemon, drawDemonPrince, drawLucifer } from './bosses.js';
 
@@ -21,6 +21,7 @@ const KIND_RENDERERS = {
   leprechaun: drawLeprechaun,
   nymph: drawNymph,
   elf: drawElf,
+  yeti: drawYeti,
   ooze: drawOoze,
   cube: drawGelatinousCube,
   ghost: drawGhost,
@@ -38,7 +39,7 @@ const KIND_RENDERERS = {
 };
 
 const HUGE_MONSTER_KINDS = new Set([
-  'dragon', 'demon', 'demon_prince', 'lucifer', 'brute',
+  'dragon', 'demon', 'demon_prince', 'lucifer', 'brute', 'yeti',
   'water_lord', 'gnome_king', 'umber_hulk', 'xorn', 'purple_worm', 'spirit_naga', 'shambling_mound',
 ]);
 

@@ -1929,7 +1929,7 @@ export class UlarnGame {
         this.addLog('You radiate an irresistible aura of charm!', 'magic');
         break;
       case 5: // ssp
-        this.fireMissile(x, rnd(10) + 15 + clev, 'Your sonic spear blasts', dir, '#e879f9');
+        this.fireMissile(x, rnd(10) + 15 + clev, 'Your sonic spear blasts', dir, '#e879f9', { style: 'sonic' });
         break;
       case 6: { // web
         const hits = rnd(3) + 2;
@@ -1986,10 +1986,10 @@ export class UlarnGame {
         break;
       }
       case 14: // bal
-        this.fireMissile(x, rnd(25 + clev) + 25 + clev, 'Your fireball scorches', dir, '#f97316');
+        this.fireMissile(x, rnd(25 + clev) + 25 + clev, 'Your fireball scorches', dir, '#f97316', { style: 'fireball' });
         break;
       case 15: // cld
-        this.fireMissile(x, rnd(25) + 20 + clev, 'Your cone of cold freezes', dir, '#38bdf8');
+        this.fireMissile(x, rnd(25) + 20 + clev, 'Your cone of cold freezes', dir, '#38bdf8', { style: 'frost' });
         break;
       case 16: // ply
         this.polymorphDir(dir);
@@ -2052,7 +2052,7 @@ export class UlarnGame {
         this.addLog('A Globe of Invulnerability surrounds you (+10 AC)!', 'magic');
         break;
       case 25: // flo
-        this.omniSpell(x, 32 + clev, 'struggles for air in your flood!', '#0ea5e9');
+        this.omniSpell(x, 32 + clev, 'struggles for air in your flood!', '#0ea5e9', { style: 'flood' });
         break;
       case 26: // fgr
         if (rnd(151) === 63) { this.die('stopped their own heart with Finger of Death'); return; }
@@ -2079,7 +2079,7 @@ export class UlarnGame {
         this.teleportMonsterDir(dir);
         break;
       case 31: // mfi
-        this.omniSpell(x, 35 + rnd(10) + clev, 'cringes in your curtain of magic fire!', '#ef4444');
+        this.omniSpell(x, 35 + rnd(10) + clev, 'cringes in your curtain of magic fire!', '#ef4444', { style: 'magicfire' });
         break;
       case 32: // mkw
         this.makeWallDir(dir);
@@ -2249,14 +2249,23 @@ export class UlarnGame {
       }
       power -= 3 + (this.difficulty >> 1);
     }
-    if (style === 'lightning') {
+    const customSfx = style === 'lightning'
+      ? 'lightning'
+      : style === 'fireball'
+        ? 'fire'
+        : style === 'frost'
+          ? 'frost'
+          : style === 'sonic'
+            ? 'sonic'
+            : null;
+    if (customSfx) {
       for (let i = this.events.length - 1; i >= 0; i--) {
         if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
           this.events.splice(i, 1);
           break;
         }
       }
-      this.emit('sfx', { name: 'lightning' });
+      this.emit('sfx', { name: customSfx });
     }
     this.emit('projectile', style ? { path, color, style } : { path, color });
     if (anyKilled) this.emit('sfx', { name: 'kill' });
@@ -2264,14 +2273,21 @@ export class UlarnGame {
 
   omniSpell(spIdx, dmg, verb, color, { style = null } = {}) {
     const lv = this.currentLevel;
-    if (style === 'cloudkill') {
+    const customSfx = style === 'cloudkill'
+      ? 'cloudkill'
+      : style === 'flood'
+        ? 'water'
+        : style === 'magicfire'
+          ? 'fire'
+          : null;
+    if (customSfx) {
       for (let i = this.events.length - 1; i >= 0; i--) {
         if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
           this.events.splice(i, 1);
           break;
         }
       }
-      this.emit('sfx', { name: 'cloudkill' });
+      this.emit('sfx', { name: customSfx });
     }
     this.emit('aoe', style ? { x: this.px, y: this.py, color, style } : { x: this.px, y: this.py, color });
     let anyKilled = false;
