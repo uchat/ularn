@@ -374,11 +374,15 @@ export function drawCentaur(ctx, { col, bob, stride, time }) {
   const yOff = -bob * 0.45;
   const wag = Math.sin(time * 5.5) * 1.8;
   const torsoX = 5;
+  const flash = col === '#ffffff';
+  const darkCol = flash ? '#ffffff' : '#78350f';
 
+  ctx.save();
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
   // 1. Swishing horse tail
-  ctx.strokeStyle = '#78350f';
+  ctx.strokeStyle = darkCol;
   ctx.lineWidth = 3.2;
   ctx.beginPath();
   ctx.moveTo(-13, -11.5 + yOff);
@@ -386,7 +390,7 @@ export function drawCentaur(ctx, { col, bob, stride, time }) {
   ctx.stroke();
 
   // 2. Back horse legs
-  ctx.strokeStyle = '#78350f';
+  ctx.strokeStyle = darkCol;
   ctx.lineWidth = 2.6;
   ctx.beginPath();
   ctx.moveTo(-8, -9 + yOff); ctx.lineTo(-10.5 + stride, 0);
@@ -407,31 +411,47 @@ export function drawCentaur(ctx, { col, bob, stride, time }) {
   ctx.moveTo(5.5, -9.5 + yOff); ctx.lineTo(7.5 + stride, 1);
   ctx.stroke();
 
-  // 5. Upright orc-modeled humanoid torso, back arm & head
+  // 5. Upright humanoid torso, head, swept hair/mane & eyes
   ctx.fillStyle = col;
   ctx.beginPath();
   ctx.roundRect(torsoX - 5.5, -24 + yOff, 11, 12.5, 3.5);
   ctx.fill();
-
-  ctx.strokeStyle = col;
-  ctx.lineWidth = 3.0;
-  ctx.beginPath();
-  ctx.moveTo(torsoX - 4.5, -21 + yOff);
-  ctx.lineTo(torsoX - 7.5 + stride * 0.4, -15 + yOff);
-  ctx.stroke();
 
   ctx.fillStyle = col;
   ctx.beginPath();
   ctx.arc(torsoX, -28 + yOff, 5.0, 0, Math.PI * 2);
   ctx.fill();
 
+  // Swept hair crown & flowing nape mane (peaking cleanly >= -34 + yOff)
+  ctx.fillStyle = darkCol;
+  ctx.beginPath();
+  ctx.arc(torsoX - 0.3, -28.6 + yOff, 5.4, Math.PI * 1.05, Math.PI * 1.94);
+  ctx.quadraticCurveTo(torsoX - 1.5, -29.5 + yOff, torsoX - 4.2, -24.8 + yOff);
+  ctx.lineTo(torsoX - 8.2 + wag * 0.25, -21.5 + yOff);
+  ctx.quadraticCurveTo(torsoX - 7.5, -25.8 + yOff, torsoX - 5.6, -29.5 + yOff);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.fillStyle = '#fef08a';
   ctx.fillRect(torsoX + 0.8, -29 + yOff, 2.0, 2.0);
   ctx.fillRect(torsoX + 3.2, -29 + yOff, 2.0, 2.0);
 
-  // 6. Front arm & forward-angled spear
+  // 6. Far arm, forward-angled spear & outlined near hand gripping shaft
   const handX = torsoX + 7.5 - stride * 0.4;
-  const handY = -16 + yOff;
+  const handY = -16.5 + yOff;
+  const ux = 0.78;
+  const uy = -0.625;
+  const px = -uy;
+  const py = ux;
+
+  const buttX = handX - ux * 10.5;
+  const buttY = handY - uy * 10.5;
+  const tipX = handX + ux * 13.5;
+  const tipY = handY + uy * 13.5;
+  const hand2X = handX - ux * 6.5;
+  const hand2Y = handY - uy * 6.5;
+
+  // Far/right arm behind spear
   ctx.strokeStyle = col;
   ctx.lineWidth = 3.0;
   ctx.beginPath();
@@ -439,33 +459,43 @@ export function drawCentaur(ctx, { col, bob, stride, time }) {
   ctx.lineTo(handX, handY);
   ctx.stroke();
 
-  const buttX = handX - 7;
-  const buttY = handY + 5;
-  const tipX = handX + 9.5;
-  const tipY = -28 + yOff;
-
-  ctx.strokeStyle = '#d6a461';
+  // Wooden spear shaft & steel spearhead
+  ctx.strokeStyle = flash ? '#ffffff' : '#d6a461';
   ctx.lineWidth = 2.0;
   ctx.beginPath();
   ctx.moveTo(buttX, buttY);
   ctx.lineTo(tipX, tipY);
   ctx.stroke();
 
-  const dx = tipX - buttX;
-  const dy = tipY - buttY;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len;
-  const uy = dy / len;
-  const px = -uy;
-  const py = ux;
-
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = flash ? '#ffffff' : '#cbd5e1';
   ctx.beginPath();
   ctx.moveTo(tipX + ux * 5.5, tipY + uy * 5.5);
   ctx.lineTo(tipX + px * 2.3, tipY + py * 2.3);
   ctx.lineTo(tipX - px * 2.3, tipY - py * 2.3);
   ctx.closePath();
   ctx.fill();
+
+  // Gripped far fist cap over the shaft
+  ctx.fillStyle = col;
+  ctx.strokeStyle = darkCol;
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(handX, handY, 2.0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Outlined near/left arm & hand reaching across torso to grip lower shaft
+  ctx.beginPath();
+  ctx.moveTo(torsoX - 4.2, -21 + yOff);
+  ctx.quadraticCurveTo(torsoX - 3.2, -14.2 + yOff, hand2X, hand2Y);
+  ctx.strokeStyle = darkCol;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 2.8;
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 export function drawPurpleWorm(ctx, { col, bob, walkPhase, time }) {
