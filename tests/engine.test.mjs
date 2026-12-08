@@ -7,7 +7,7 @@ import {
   CHARACTER_CLASSES, OBJ, MON_ID, MONSTERS, SPELLS, DBOTTOM, VBOTTOM, MAXX, MAXY,
   WEAPON_IDS, POWERFUL_WEAPON_IDS, TOWN_FOUNTAIN_MAX_USES,
 } from '../src/engine/constants.js';
-import { HERO_BUFF_SPELL_FX } from '../src/render/renderer.js';
+import { HERO_BUFF_SPELL_FX, IsoRenderer } from '../src/render/renderer.js';
 import { gridToIso, isoToGrid } from '../src/render/isoMath.js';
 import { getMonsterDiaryInfo, getMonsterDiaryEntries } from '../src/engine/monsterDiary.js';
 import { splitTurnEvents, PLAYER_TO_MONSTER_DELAY, MONSTER_STAGGER_DELAY } from '../src/render/turnSequencer.js';
@@ -3512,4 +3512,293 @@ test('Fireball (bal), Cone of Cold (cld), and Sonic Spear (ssp) emit bespoke pro
   assert.ok(mleProj);
   assert.equal(mleProj.style, undefined);
   assert.ok(mleEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+});
+
+test('click pathfinding ignores non-visible monsters, preserves default blocking, and bump leaves hero on origin tile', () => {
+  const g = new UlarnGame();
+  g.startNewGame('h', 'PathTester', 0);
+  g.enterLevel(1, 10, 8, true);
+  g.timers.blind = 0;
+  g.timers.confuse = 0;
+  g.timers.awareness = 0;
+  g.timers.seeInvis = 0;
+  g.passives.orb = false;
+  g.passives.eyeOfLarn = false;
+  g.wizard = false;
+
+  const lv = g.currentLevel;
+  // Carve an isolated 1-tile-wide known horizontal corridor from x=9..21 at y=8
+  for (let x = 9; x <= 21; x++) {
+    for (let y = 7; y <= 9; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.know[x][y] = 1;
+      lv.item[x][y] = y === 8 ? 0 : OBJ.OWALL;
+    }
+  }
+  lv.item[9][8] = OBJ.OWALL;
+  lv.item[21][8] = OBJ.OWALL;
+
+  const isMonBlocking = (x, y, monId) => g.isMonsterVisibleAt(x, y, monId);
+
+  // 1. Out-of-sight monster (distance 6 > 4.8) does not block visibility-aware pathfinding
+  lv.mon[16][8] = MON_ID.ORC;
+  lv.hitp[16][8] = 10;
+  const pathThroughHidden = findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking);
+  assert.ok(pathThroughHidden && pathThroughHidden.length === 10, 'Should path through out-of-sight monster');
+  assert.equal(
+    findPath(lv, 10, 8, 20, 8),
+    null,
+    'Default findPath without predicate should still block on intermediate monsters',
+  );
+
+  // Awareness, Orb, and Wizard reveal the distant monster and block the path
+  g.timers.awareness = 10;
+  assert.equal(findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking), null);
+  g.timers.awareness = 0;
+
+  g.passives.orb = true;
+  assert.equal(findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking), null);
+  g.passives.orb = false;
+
+  g.wizard = true;
+  assert.equal(findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking), null);
+  g.wizard = false;
+  lv.mon[16][8] = 0;
+  lv.hitp[16][8] = 0;
+
+  // 2. In-sight Invisible Stalker ignores blocking until seeInvis is active
+  lv.mon[13][8] = MON_ID.INVISIBLESTALKER;
+  lv.hitp[13][8] = 20;
+  assert.ok(findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking), 'Hidden stalker should not block');
+  g.timers.seeInvis = 10;
+  assert.equal(findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking), null, 'Visible stalker should block');
+  g.timers.seeInvis = 0;
+  lv.mon[13][8] = 0;
+  lv.hitp[13][8] = 0;
+
+  // 3. In-sight Demon Lord+ ignores blocking until Eye of Larn is held
+  lv.mon[13][8] = MON_ID.DEMONLORD;
+  lv.hitp[13][8] = 100;
+  assert.ok(findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking), 'Unseen Demon Lord should not block');
+  g.passives.eyeOfLarn = true;
+  assert.equal(findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking), null, 'Revealed Demon Lord should block');
+  g.passives.eyeOfLarn = false;
+  lv.mon[13][8] = 0;
+  lv.hitp[13][8] = 0;
+
+  // 4. Blindness hides nearby normal monsters from pathfinding
+  lv.mon[13][8] = MON_ID.ORC;
+  lv.hitp[13][8] = 10;
+  g.timers.blind = 10;
+  assert.ok(findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking), 'Monster should not block while blind');
+  g.timers.blind = 0;
+  assert.equal(findPath(lv, 10, 8, 20, 8, false, true, isMonBlocking), null, 'Visible nearby orc should block');
+  lv.mon[13][8] = 0;
+  lv.hitp[13][8] = 0;
+
+  // 5. Renderer hover tooltip/highlight visibility helper does not leak out-of-sight or blind monsters
+  const rendererMock = { isMonsterTileVisible: IsoRenderer.prototype.isMonsterTileVisible };
+  lv.mon[16][8] = MON_ID.ORC;
+  lv.hitp[16][8] = 10;
+  assert.equal(IsoRenderer.prototype.isMonsterTileVisible(g, 16, 8, MON_ID.ORC), false);
+  assert.equal(IsoRenderer.prototype.describeTile.call(rendererMock, g, 16, 8), '');
+  lv.mon[12][8] = MON_ID.ORC;
+  lv.hitp[12][8] = 10;
+  assert.equal(IsoRenderer.prototype.isMonsterTileVisible(g, 12, 8, MON_ID.ORC), true);
+  assert.match(IsoRenderer.prototype.describeTile.call(rendererMock, g, 12, 8), /orc/i);
+  g.timers.blind = 5;
+  assert.equal(IsoRenderer.prototype.isMonsterTileVisible(g, 12, 8, MON_ID.ORC), false);
+  assert.equal(IsoRenderer.prototype.describeTile.call(rendererMock, g, 12, 8), '');
+  g.timers.blind = 0;
+  lv.mon[12][8] = 0;
+  lv.mon[16][8] = 0;
+
+  // 6. Bumping an adjacent hidden monster attacks it without advancing px/py (so px !== next.x stops walkQueue)
+  lv.mon[11][8] = MON_ID.INVISIBLESTALKER;
+  lv.hitp[11][8] = 5;
+  g.stats.dex = 30;
+  const moved = g.moveDir(2); // East toward (11, 8)
+  assert.equal(moved, true);
+  assert.equal(g.px, 10, 'Hero stays on (10, 8) when bumping hidden monster');
+  assert.equal(g.py, 8);
+});
+
+test('diagnostic stats track sickness source and remaining turns across sources, clearDiagnosticStats, save/load, and cure', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'SickTester', 0);
+
+  // 1. Fresh game has no sickness
+  assert.deepEqual(g.getDiagnosticStats().sickness, {
+    active: false,
+    source: null,
+    remainingTurns: 0,
+  });
+
+  // 2. Poison potion, drugs, and applySickness update source & remainingTurns matching timers.halfDam
+  g.quaffPotion(22);
+  let snap = g.getDiagnosticStats().sickness;
+  assert.equal(snap.active, true);
+  assert.equal(snap.source, 'poison potion');
+  assert.equal(snap.remainingTurns, g.timers.halfDam);
+  assert.ok(snap.remainingTurns >= 201 && snap.remainingTurns <= 400);
+
+  const prevTurns = g.timers.halfDam;
+  g.useDrugOnFloor(OBJ.OSPEED);
+  snap = g.getDiagnosticStats().sickness;
+  assert.equal(snap.active, true);
+  assert.equal(snap.source, 'speed');
+  assert.equal(snap.remainingTurns, g.timers.halfDam);
+  assert.ok(snap.remainingTurns >= prevTurns + 301);
+
+  g.useDrugOnFloor(OBJ.OHASH);
+  snap = g.getDiagnosticStats().sickness;
+  assert.equal(snap.source, 'hashish');
+  assert.equal(snap.remainingTurns, g.timers.halfDam);
+
+  g.applySickness(25, 'foul fountain water');
+  snap = g.getDiagnosticStats().sickness;
+  assert.equal(snap.source, 'foul fountain water');
+  assert.equal(snap.remainingTurns, g.timers.halfDam);
+
+  // 3. clearDiagnosticStats resets walkingSteps without clearing active sickness
+  g.enterLevel(0, 33, 8, true);
+  g.moveDir(2);
+  assert.ok(g.getDiagnosticStats().walkingSteps >= 1);
+  g.clearDiagnosticStats();
+  const afterClear = g.getDiagnosticStats();
+  assert.equal(afterClear.walkingSteps, 0);
+  assert.equal(afterClear.sickness.active, true);
+  assert.equal(afterClear.sickness.source, 'foul fountain water');
+  assert.equal(afterClear.sickness.remainingTurns, g.timers.halfDam);
+
+  // 4. saveGame / loadGame preserves sicknessSource & remainingTurns, and legacy saves default source to 'unknown'
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    assert.equal(g.saveGame(), true);
+    const reloaded = new UlarnGame();
+    assert.equal(reloaded.loadGame(), true);
+    assert.deepEqual(reloaded.getDiagnosticStats().sickness, g.getDiagnosticStats().sickness);
+
+    const legacyPayload = JSON.parse(store.get('ularn_iso_save_v1'));
+    delete legacyPayload.sicknessSource;
+    store.set('ularn_iso_save_v1', JSON.stringify(legacyPayload));
+    const legacyLoaded = new UlarnGame();
+    assert.equal(legacyLoaded.loadGame(), true);
+    assert.deepEqual(legacyLoaded.getDiagnosticStats().sickness, {
+      active: true,
+      source: 'unknown',
+      remainingTurns: reloaded.timers.halfDam,
+    });
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+
+  // 5. removeCurses + turn tick clears sickness back to inactive
+  g.removeCurses();
+  assert.equal(g.getDiagnosticStats().sickness.remainingTurns, 1);
+  g.waitTurn();
+  assert.deepEqual(g.getDiagnosticStats().sickness, {
+    active: false,
+    source: null,
+    remainingTurns: 0,
+  });
+});
+
+test('adjustTime matches original ULarn time_change[] semantics for time warp, college, and permanence', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'TimeTester', 0);
+
+  // 1. Backward adjustTime(-300) adds 300 turns (then regen() ticks 1) to TIME_CHANGE_KEYS,
+  //    without jumping to 99999 and without extending blind/confuse/coked.
+  g.applySickness(250, 'poison potion');
+  g.timers.protection = 100;
+  g.stats.moreDefenses += 2;
+  g.timers.blind = 20;
+  g.timers.confuse = 15;
+  g.timers.coked = 10;
+  g.stats.str += 33; g.stats.int += 33; g.stats.wis += 33;
+  g.stats.con += 33; g.stats.dex += 33; g.stats.cha += 33;
+
+  g.adjustTime(-300);
+  assert.equal(g.timers.halfDam, 549, '250 + 300 - 1 regen tick');
+  assert.equal(g.timers.protection, 399, '100 + 300 - 1 regen tick');
+  assert.equal(g.timers.blind, 19, 'blind is not in TIME_CHANGE_KEYS (only ticked by regen)');
+  assert.equal(g.timers.confuse, 14, 'confuse is not in TIME_CHANGE_KEYS');
+  assert.equal(g.timers.coked, 9, 'coked is not in TIME_CHANGE_KEYS');
+
+  // 2. Forward adjustTime(500) reduces >500 timers and immediately expires <=500 timers via regen()
+  g.adjustTime(500);
+  assert.equal(g.timers.halfDam, 48, '549 - 500 - 1 regen tick');
+  assert.equal(g.timers.protection, 0, '399 <= 500 clamps to 1 then expires in regen()');
+  assert.equal(g.timers.blind, 18);
+  assert.equal(g.timers.confuse, 13);
+  assert.equal(g.timers.coked, 8);
+
+  // Forward adjustTime past remaining halfDam expires sickness and clears sicknessSource
+  g.adjustTime(100);
+  assert.deepEqual(g.getDiagnosticStats().sickness, {
+    active: false,
+    source: null,
+    remainingTurns: 0,
+  });
+
+  // 3. takeCollegeCourse clears blind, confuse, and short halfDam via adjustTime + regen()
+  g.stats.gold = 1000;
+  g.applySickness(50, 'foul fountain water');
+  g.timers.blind = 40;
+  g.timers.confuse = 40;
+  const courseMsg = g.takeCollegeCourse(0); // 10 mobuls = 1000 turns
+  assert.match(courseMsg, /Completed/);
+  assert.equal(g.timers.blind, 0);
+  assert.equal(g.timers.confuse, 0);
+  assert.deepEqual(g.getDiagnosticStats().sickness, {
+    active: false,
+    source: null,
+    remainingTurns: 0,
+  });
+
+  // 4. Permanence (adjustTime(-99999) / executeSpell(38)) adds 99999 to TIME_CHANGE_KEYS
+  //    while leaving blind/confuse/coked un-extended.
+  g.applySickness(10, 'poison potion');
+  g.timers.protection = 10;
+  g.stats.moreDefenses += 2;
+  g.timers.blind = 5;
+  g.timers.confuse = 5;
+  g.timers.coked = 5;
+  g.adjustTime(-99999);
+  assert.equal(g.timers.halfDam, 100008);
+  assert.equal(g.timers.protection, 100008);
+  assert.equal(g.timers.blind, 4);
+  assert.equal(g.timers.confuse, 4);
+  assert.equal(g.timers.coked, 4);
+
+  // Also test executeSpell(38) (Permanence) directly when experienced and not confused
+  g.timers.confuse = 0;
+  g.timers.blind = 5;
+  g.timers.protection = 20;
+  g.stats.level = 15;
+  g.stats.int = 50;
+  g.stats.spells = 30;
+  let perCast = false;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.spellKnown[38] = true;
+    g.consumeEvents();
+    g.executeSpell(38, 0);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      perCast = true;
+      break;
+    }
+  }
+  assert.ok(perCast, 'Expected Permanence spell to cast within 20 attempts');
+  assert.equal(g.spellKnown[38], false);
+  assert.ok(g.timers.protection > 99999);
+  assert.ok(g.timers.blind < 5);
 });

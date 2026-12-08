@@ -42,7 +42,11 @@ globalThis.is_debug = is_debug;
 globalThis.showStats = function showStats() {
   if (!is_debug()) return;
   const stats = game.getDiagnosticStats();
-  console.log(`Diagnostic Stats — Walking steps: ${stats.walkingSteps}`);
+  const sick = stats.sickness;
+  const sickSummary = sick.active
+    ? `${sick.source} (${sick.remainingTurns} ${sick.remainingTurns === 1 ? 'turn' : 'turns'} remaining)`
+    : 'none';
+  console.log(`Diagnostic Stats — Walking steps: ${stats.walkingSteps} | Sickness: ${sickSummary}`);
   return stats;
 };
 
@@ -533,7 +537,16 @@ canvas.addEventListener('pointerdown', (ev) => {
   }
 
   // Distant tile -> A* pathfind and walk smoothly!
-  const path = findPath(game.currentLevel, game.px, game.py, tile.x, tile.y, game.timers.wtw > 0, true);
+  const path = findPath(
+    game.currentLevel,
+    game.px,
+    game.py,
+    tile.x,
+    tile.y,
+    game.timers.wtw > 0,
+    true,
+    (x, y, monId) => game.isMonsterVisibleAt(x, y, monId),
+  );
   if (path && path.length > 0) {
     walkQueue = path;
     renderer.previewPath = path.slice();
@@ -693,8 +706,8 @@ function frame(ts) {
         const moved = dir > 0 ? game.moveDir(dir) : false;
         flushEventsAndSync();
         walkStepTimer = 0.145; // matches smooth stride tempo!
-        // Stop auto-walk if blocked, took damage, changed floors, or stepped on an interactive prompt
-        if (!moved || game.stats.hp < hpBefore || game.level !== lvBefore || game.pendingPrompt) {
+        // Stop auto-walk if blocked, didn't reach next tile (e.g. bumped hidden monster/door), took damage, changed floors, or stepped on an interactive prompt
+        if (!moved || game.px !== next.x || game.py !== next.y || game.stats.hp < hpBefore || game.level !== lvBefore || game.pendingPrompt) {
           walkQueue = [];
           renderer.previewPath = [];
         }

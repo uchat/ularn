@@ -40,6 +40,15 @@ const TIMED_KEYS = [
   'halfDam', 'seeInvis', 'itching', 'clumsiness', 'wtw', 'coked',
 ];
 
+// Matches original ULarn object.c time_change[] (excludes blind, confuse, coked, timeStop)
+const TIME_CHANGE_KEYS = [
+  'hasteSelf', 'hero', 'altPro', 'protection', 'dexCount',
+  'strCount', 'giantStr', 'charm', 'invis', 'cancellation',
+  'aggravate', 'scareMonst', 'stealth', 'awareness', 'holdMonst', 'hasteMonst',
+  'fireResist', 'globe', 'spiritPro', 'undeadPro', 'halfDam', 'seeInvis',
+  'itching', 'clumsiness', 'wtw',
+];
+
 export class UlarnGame {
   constructor() {
     this.events = [];
@@ -73,6 +82,7 @@ export class UlarnGame {
     this.diagnosticStats = {
       walkingSteps: 0,
     };
+    this.sicknessSource = null;
 
     // Player stats & counters
     this.stats = {
@@ -170,9 +180,25 @@ export class UlarnGame {
     return this.balanceMode === 'casual';
   }
 
+  /** Apply sickness (half-damage) turns and record its latest source. */
+  applySickness(turns, source) {
+    if (turns <= 0) return;
+    this.timers.halfDam += turns;
+    this.sicknessSource = source;
+  }
+
   /** Return a snapshot of diagnostic counters. */
   getDiagnosticStats() {
-    return { ...this.diagnosticStats };
+    const remainingTurns = Math.max(0, this.timers?.halfDam || 0);
+    const active = remainingTurns > 0;
+    return {
+      ...this.diagnosticStats,
+      sickness: {
+        active,
+        source: active ? (this.sicknessSource || 'unknown') : null,
+        remainingTurns,
+      },
+    };
   }
 
   /** Reset all diagnostic counters to zero. */
@@ -1279,7 +1305,7 @@ export class UlarnGame {
       this.lastNum = 'foul fountain water';
       this.loseHp(dmg);
     } else if (x < 14) {
-      this.timers.halfDam += 200 + rnd(200);
+      this.applySickness(200 + rnd(200), 'foul fountain water');
       this.addLog('The water makes you violently ill!', 'danger');
     } else if (x < 17) {
       this.quaffPotion(17); // giant strength
@@ -1380,7 +1406,7 @@ export class UlarnGame {
       const trap = rnd(10);
       if (trap === 1) { this.timers.itching += rnd(1000) + 100; this.addLog('Itching powder covers your armor!', 'warn'); }
       else if (trap === 2) { this.timers.clumsiness += rnd(1600) + 200; this.addLog('You lose hand-eye coordination!', 'warn'); }
-      else if (trap === 3) { this.timers.halfDam += rnd(1600) + 200; this.addLog('A noxious cloud makes you sick!', 'warn'); }
+      else if (trap === 3) { this.applySickness(rnd(1600) + 200, 'exploding chest noxious cloud'); this.addLog('A noxious cloud makes you sick!', 'warn'); }
 
       this.clearFloor();
       if (rnd(100) < 69) this.createGemNear();
@@ -1431,7 +1457,7 @@ export class UlarnGame {
     if (obj === OBJ.OSPEED) {
       this.addLog('Whoa! Everything around you slows to a crawl!', 'magic');
       this.timers.hasteSelf += 200 + s.level;
-      this.timers.halfDam += 300 + rnd(200);
+      this.applySickness(300 + rnd(200), 'speed');
       s.int = Math.max(3, s.int - 2); s.wis = Math.max(3, s.wis - 2);
       s.con = Math.max(3, s.con - 2); s.dex = Math.max(3, s.dex - 2); s.str = Math.max(3, s.str - 2);
     } else if (obj === OBJ.OSHROOMS) {
@@ -1450,7 +1476,7 @@ export class UlarnGame {
       this.timers.hasteMonst += rnd(75) + 25;
       s.int += 2; s.wis += 2;
       s.con = Math.max(3, s.con - 2); s.dex = Math.max(3, s.dex - 2);
-      this.timers.halfDam += 300 + rnd(200);
+      this.applySickness(300 + rnd(200), 'hashish');
       this.timers.clumsiness += rnd(1800) + 200;
     } else if (obj === OBJ.OCOKE) {
       this.addLog('Pure adrenaline surges through your veins!', 'magic');
@@ -1638,7 +1664,7 @@ export class UlarnGame {
         break;
       }
       case 21: this.addLog("You don't seem affected... (Save this for your daughter at home!)", 'warn'); break;
-      case 22: this.timers.halfDam += 200 + rnd(200); this.addLog('Poison courses through your veins!', 'danger'); break;
+      case 22: this.applySickness(200 + rnd(200), 'poison potion'); this.addLog('Poison courses through your veins!', 'danger'); break;
       case 23: this.timers.seeInvis += rnd(1000) + 400; this.addLog('Your vision sharpens to pierce invisibility!', 'magic'); break;
     }
     this.recalc();
@@ -3402,7 +3428,10 @@ export class UlarnGame {
 
     if (t.blind > 0 && --t.blind <= 0) this.addLog('Your blindness lifts!', 'info');
     if (t.confuse > 0 && --t.confuse <= 0) this.addLog('You regain your senses.', 'info');
-    if (t.halfDam > 0 && --t.halfDam <= 0) this.addLog('Your nausea fades — full strength restored.', 'info');
+    if (t.halfDam > 0 && --t.halfDam <= 0) {
+      this.sicknessSource = null;
+      this.addLog('Your nausea fades — full strength restored.', 'info');
+    }
     if (t.seeInvis > 0 && !this.hasItem(OBJ.OAMULET) && --t.seeInvis <= 0) this.addLog('Your vision returns to normal.', 'muted');
 
     for (const k of ['charm', 'invis', 'cancellation', 'wtw', 'hasteSelf', 'aggravate', 'scareMonst', 'stealth', 'holdMonst', 'hasteMonst', 'fireResist', 'spiritPro', 'undeadPro']) {
@@ -3429,12 +3458,16 @@ export class UlarnGame {
   }
 
   adjustTime(delta) {
-    for (const k of TIMED_KEYS) {
+    for (const k of TIME_CHANGE_KEYS) {
       if (this.timers[k] > 0) {
-        if (delta < 0) this.timers[k] = 99999;
-        else this.timers[k] = this.timers[k] <= delta ? 1 : this.timers[k] - delta;
+        if (this.timers[k] < delta + 1) {
+          this.timers[k] = 1;
+        } else {
+          this.timers[k] -= delta;
+        }
       }
     }
+    this.regen();
   }
 
   // ==================== TOWN SERVICES (STORE / BANK / COLLEGE / TRADING / LRS / PAD) ====================
@@ -3651,6 +3684,7 @@ export class UlarnGame {
         outstandingTaxes: this.outstandingTaxes,
         stats: this.stats,
         timers: this.timers,
+        sicknessSource: this.sicknessSource,
         passives: this.passives,
         worldFlags: this.worldFlags,
         genocided: [...this.genocided],
@@ -3733,6 +3767,7 @@ export class UlarnGame {
       for (const k of TIMED_KEYS) {
         if (typeof this.timers[k] !== 'number' || Number.isNaN(this.timers[k])) this.timers[k] = 0;
       }
+      this.sicknessSource = (this.timers.halfDam > 0 && typeof p.sicknessSource === 'string') ? p.sicknessSource : null;
       this.passives = p.passives;
       this.worldFlags = p.worldFlags || {};
       this.genocided = new Set(p.genocided || []);

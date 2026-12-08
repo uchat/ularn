@@ -2171,7 +2171,8 @@ export class IsoRenderer {
       const { x: hx, y: hy } = this.hoveredTile;
       if (lv.know[hx][hy] || game.wizard) {
         const iso = gridToIso(hx, hy);
-        const isMon = lv.mon[hx][hy] > 0;
+        const hoverMon = lv.mon[hx][hy];
+        const isMon = hoverMon > 0 && this.isMonsterTileVisible(game, hx, hy, hoverMon);
         drawIsoDiamond(
           ctx, iso.x, iso.y, HALF_W - 2, HALF_H - 1,
           isMon ? 'rgba(239,68,68,0.22)' : 'rgba(250,204,21,0.16)',
@@ -3372,15 +3373,9 @@ export class IsoRenderer {
   describeTile(game, x, y) {
     const lv = game.currentLevel;
     const m = lv.mon[x][y];
-    if (m) {
-      if (m === MON_ID.INVISIBLESTALKER && game.timers.seeInvis <= 0 && !game.wizard) {
-        // hidden
-      } else if (m >= MON_ID.DEMONLORD && !game.passives.eyeOfLarn && !game.wizard) {
-        // hidden
-      } else {
-        const mon = MONSTERS[m];
-        return `${mon.name} (HP ${lv.hitp[x][y]}/${mon.hp} · LV ${mon.lv})`;
-      }
+    if (m && this.isMonsterTileVisible(game, x, y, m)) {
+      const mon = MONSTERS[m];
+      return `${mon.name} (HP ${lv.hitp[x][y]}/${mon.hp} · LV ${mon.lv})`;
     }
     if (game.level === 1 && x === 33 && y === MAXY - 1) {
       return 'Dungeon Exit — Ascend to Town';

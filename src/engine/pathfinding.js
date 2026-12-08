@@ -1,7 +1,7 @@
 import { MAXX, MAXY, OBJ } from './constants.js';
 
 // 8-way A* pathfinder for click-to-walk on the isometric grid.
-export function findPath(levelData, sx, sy, gx, gy, allowWalkThroughWalls = false, allowGoalOccupied = true) {
+export function findPath(levelData, sx, sy, gx, gy, allowWalkThroughWalls = false, allowGoalOccupied = true, isMonsterBlocking = null) {
   if (sx === gx && sy === gy) return [];
   if (gx < 0 || gx >= MAXX || gy < 0 || gy >= MAXY) return null;
 
@@ -15,7 +15,10 @@ export function findPath(levelData, sx, sy, gx, gy, allowWalkThroughWalls = fals
     const it = levelData.item[x][y];
     if (it === OBJ.OWALL && !allowWalkThroughWalls) return false;
     if (it === OBJ.OCLOSEDDOOR && !(x === gx && y === gy)) return false;
-    if (levelData.mon[x][y] && !(x === gx && y === gy)) return false;
+    const monId = levelData.mon[x][y];
+    if (monId && !(x === gx && y === gy)) {
+      if (!isMonsterBlocking || isMonsterBlocking(x, y, monId)) return false;
+    }
     // Don't auto-path through unseen tiles in dungeon except adjacent to known
     if (!levelData.know[x][y] && !(x === gx && y === gy)) return false;
     return true;
