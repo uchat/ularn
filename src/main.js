@@ -22,7 +22,7 @@ const canvas = document.getElementById('game-canvas');
 const minimap = document.getElementById('minimap-canvas');
 
 const game = new UlarnGame();
-const renderer = new IsoRenderer(canvas, minimap);
+const renderer = new IsoRenderer(canvas, minimap, FEATURES);
 const titleScene = new TitleScene(canvas, {
   onSelectHero(cls) {
     ui.showTitleHeroStats(cls);

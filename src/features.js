@@ -11,4 +11,7 @@ export const FEATURES = {
 
   /** Render a pulsing isometric indicator on the held tile while press-and-hold is active. */
   holdRepeatVisualFeedback: true,
+
+  /** Show floating +HP text above the hero when recovering HP. */
+  heroHealFloatingText: false,
 };

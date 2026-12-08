@@ -8,6 +8,7 @@ import { drawIsoDiamond } from './primitives.js';
 import { drawFloorTile, drawWallTile, drawPropOrBuilding, drawDungeonExit } from './tiles/drawTile.js';
 import { drawHero } from './hero/drawHero.js';
 import { drawMonster, isHugeMonster } from './monsters/drawMonster.js';
+import { FEATURES } from '../features.js';
 
 export const HERO_BUFF_SPELL_FX = {
   pro: { palette: ['#38bdf8', '#7dd3fc', '#bae6fd', '#e0f2fe', '#ffffff', '#0ea5e9'], ringStroke: '#7dd3fc', ringFill: 'rgba(56, 189, 248, 0.22)' },
@@ -24,11 +25,12 @@ export const HERO_BUFF_SPELL_FX = {
 };
 
 export class IsoRenderer {
-  constructor(canvas, minimapCanvas) {
+  constructor(canvas, minimapCanvas, features = FEATURES) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.minimapCanvas = minimapCanvas;
     this.minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+    this.features = features;
 
     // Camera state in iso world space
     this.cam = { x: 0, y: 0, zoom: 1.18, targetZoom: 1.18, panOffsetX: 0, panOffsetY: 0 };
@@ -774,7 +776,8 @@ export class IsoRenderer {
       ringFill: 'rgba(74, 222, 128, 0.22)',
     });
 
-    if (ev.amount > 0 && ev.showText !== false) {
+    const allowHeroText = Boolean((this.features || FEATURES).heroHealFloatingText);
+    if (ev.amount > 0 && ev.showText !== false && (isMonster || allowHeroText)) {
       const iso = gridToIso(ev.x, ev.y);
       this.pushFloatingText(
         iso.x,

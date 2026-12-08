@@ -2505,6 +2505,38 @@ test('FEATURES exposes centralized hold-repeat toggle switches as booleans', () 
   assert.equal(typeof FEATURES.holdRepeatAttack, 'boolean');
   assert.equal(typeof FEATURES.holdRepeatSelfWait, 'boolean');
   assert.equal(typeof FEATURES.holdRepeatVisualFeedback, 'boolean');
+  assert.equal(FEATURES.heroHealFloatingText, false);
+});
+
+test('spawnHealGlitter gates hero floating +HP text via heroHealFloatingText toggle while keeping glitter and monster +HP text', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'HealFxTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.currentLevel.know[21][8] = 1;
+  g.currentLevel.mon[21][8] = MON_ID.TROLL;
+
+  const mockCanvas = { getContext: () => ({}) };
+
+  // 1. Default (heroHealFloatingText: false) -> hero heal emits glitter burst but no floating text
+  const rOff = new IsoRenderer(mockCanvas, null, { ...FEATURES, heroHealFloatingText: false });
+  rOff.spawnHealGlitter({ target: 'hero', x: g.px, y: g.py, amount: 1, source: 'regen', subtle: true }, g);
+  assert.equal(rOff.glitterBursts.length, 1);
+  assert.equal(rOff.floatingTexts.length, 0);
+
+  // Monster heal still shows +HP floating text when heroHealFloatingText is false
+  rOff.spawnHealGlitter({ target: 'monster', x: 21, y: 8, amount: 1, monId: MON_ID.TROLL, source: 'regen', subtle: true }, g);
+  assert.equal(rOff.glitterBursts.length, 2);
+  assert.equal(rOff.floatingTexts.length, 1);
+  assert.equal(rOff.floatingTexts[0].text, '+1');
+
+  // 2. Enabled (heroHealFloatingText: true) -> hero heal shows +HP floating text unless showText: false
+  const rOn = new IsoRenderer(mockCanvas, null, { ...FEATURES, heroHealFloatingText: true });
+  rOn.spawnHealGlitter({ target: 'hero', x: g.px, y: g.py, amount: 1, source: 'regen', subtle: true }, g);
+  assert.equal(rOn.floatingTexts.length, 1);
+  assert.equal(rOn.floatingTexts[0].text, '+1');
+
+  rOn.spawnHealGlitter({ target: 'hero', x: g.px, y: g.py, amount: 50, source: 'lifeProt', showText: false }, g);
+  assert.equal(rOn.floatingTexts.length, 1, 'showText: false still suppresses floating text when toggle is true');
 });
 
 test('HoldRepeatController repeats attacks on surviving monster and stops on kill without stepping onto tile', () => {
