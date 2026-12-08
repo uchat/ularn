@@ -24,6 +24,7 @@ export class UIController {
     this.prevHudStats = null;
     this.statValEls = {};
     this._floatingCenterVisible = false;
+    this._lastBottomBarH = 0;
 
     this.els = {
       titleOverlay: document.getElementById('title-overlay'),
@@ -141,10 +142,12 @@ export class UIController {
     });
     this.els.titleInfoClose?.addEventListener('click', () => {
       this.closeTitleInfo();
+    this.syncBottomBarHeight();
     });
     this.els.titleInfoDialog?.addEventListener('click', (e) => {
       if (e.target === this.els.titleInfoDialog) {
         this.closeTitleInfo();
+    this.syncBottomBarHeight();
       }
     });
     this.els.btnRandomName?.addEventListener('click', () => {
@@ -371,10 +374,17 @@ export class UIController {
       const opening = !this.els.topRightPanel.classList.contains('mobile-open');
       this.els.topRightPanel.classList.toggle('mobile-open', opening);
       if (opening) {
+        if (this.activeDrawer) {
+          this.activeDrawer = null;
+          this.diaryView.stopAnimation();
+          this.renderDrawer();
+        }
         this.els.bottomLeftPanel?.classList.remove('mobile-open');
         this.els.bottomRightPanel?.classList.remove('mobile-open');
         this.els.btnMobileLog?.classList.remove('mobile-active');
         this.els.btnMobileStats?.classList.remove('mobile-active');
+        this.syncBottomBarHeight();
+        this.syncFloatingCenterButton();
       }
     });
 
@@ -383,8 +393,14 @@ export class UIController {
       this.els.bottomLeftPanel.classList.toggle('mobile-open', opening);
       this.els.btnMobileLog.classList.toggle('mobile-active', opening);
       if (opening) {
+        if (this.activeDrawer) {
+          this.activeDrawer = null;
+          this.diaryView.stopAnimation();
+          this.renderDrawer();
+        }
         this.els.topRightPanel?.classList.remove('mobile-open');
         this.els.logList.scrollTop = this.els.logList.scrollHeight;
+        this.syncFloatingCenterButton();
       }
     });
 
@@ -395,20 +411,40 @@ export class UIController {
       if (opening) {
         this.els.topRightPanel?.classList.remove('mobile-open');
       }
+      this.syncBottomBarHeight();
     });
 
     this.els.topLeftPanel?.addEventListener('click', () => {
       this.els.topLeftPanel.classList.toggle('mobile-open');
     });
+
+    if (this.els.bottomRightPanel && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => this.syncBottomBarHeight());
+      ro.observe(this.els.bottomRightPanel);
+    }
+    window.addEventListener('resize', () => this.syncBottomBarHeight());
   }
 
-  closeMobilePopovers() {
+  syncBottomBarHeight() {
+    const el = this.els.bottomRightPanel;
+    if (!el) return;
+    const h = Math.ceil(el.getBoundingClientRect().height);
+    if (h > 0 && h !== this._lastBottomBarH) {
+      this._lastBottomBarH = h;
+      document.documentElement.style.setProperty('--bottom-bar-h', `${h}px`);
+    }
+  }
+
+  closeMobilePopovers({ keepStats = false } = {}) {
     this.els.topLeftPanel?.classList.remove('mobile-open');
     this.els.topRightPanel?.classList.remove('mobile-open');
     this.els.bottomLeftPanel?.classList.remove('mobile-open');
-    this.els.bottomRightPanel?.classList.remove('mobile-open');
     this.els.btnMobileLog?.classList.remove('mobile-active');
-    this.els.btnMobileStats?.classList.remove('mobile-active');
+    if (!keepStats) {
+      this.els.bottomRightPanel?.classList.remove('mobile-open');
+      this.els.btnMobileStats?.classList.remove('mobile-active');
+    }
+    this.syncBottomBarHeight();
   }
 
   syncFloatingCenterButton() {
@@ -548,7 +584,7 @@ export class UIController {
       this.diaryView.stopAnimation();
     }
     if (this.activeDrawer) {
-      this.closeMobilePopovers();
+      this.closeMobilePopovers({ keepStats: true });
     }
     this.sync();
   }
@@ -557,6 +593,7 @@ export class UIController {
     this.activeDrawer = null;
     this.diaryView.stopAnimation();
     this.closeTitleInfo();
+    this.syncBottomBarHeight();
     this.closeMobilePopovers();
     if (this.game.pendingModal) {
       this.game.pendingModal = null;
@@ -582,6 +619,7 @@ export class UIController {
       return;
     }
     this.closeTitleInfo();
+    this.syncBottomBarHeight();
 
     // Top-left Hero stats
     const s = g.stats;

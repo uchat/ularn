@@ -1,6 +1,6 @@
 // Procedural Web Audio API sound effects (zero external assets required)
 
-const MASTER_VOLUME = 1.5; // Master gain multiplier (applied after each tone's envelope)
+const MASTER_VOLUME = 2.5; // Master gain multiplier (applied after each tone's envelope)
 
 class SoundEngine {
   constructor() {
