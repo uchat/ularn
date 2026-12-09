@@ -86,6 +86,7 @@ export class IsoRenderer {
     this.magicFires = [];
     this.vaporizeRocks = [];
     this.wallRises = [];
+    this.teleportVanishes = [];
     this.invisVeils = [];
     this.scarePulses = [];
     this.holdPulses = [];
@@ -294,6 +295,7 @@ export class IsoRenderer {
         this.magicFires = [];
         this.vaporizeRocks = [];
         this.wallRises = [];
+        this.teleportVanishes = [];
         this.invisVeils = [];
         this.scarePulses = [];
         this.holdPulses = [];
@@ -514,6 +516,7 @@ export class IsoRenderer {
         else if (ev.style === 'phantasm') this.spawnPhantasm(ev, game);
         else if (ev.style === 'demon') this.spawnDemonSlash(ev, game);
         else if (ev.style === 'makeWall') this.spawnMakeWall(ev, game);
+        else if (ev.style === 'teleportAway') this.spawnTeleportAway(ev, game);
       } else if (ev.type === 'aoe') {
         if (ev.style === 'cloudkill') {
           this.spawnCloudKill(ev.x, ev.y, game);
@@ -2437,6 +2440,62 @@ export class IsoRenderer {
     }
   }
 
+  /** Spawn a transporter-style pinching cyan beam, rising scan rings, and star glints for Teleport Away. */
+  spawnTeleportAway(ev, game) {
+    if (ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+      const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const iso = gridToIso(ev.x, ev.y);
+    const monId = ev.monId || 0;
+    const isHuge = monId > 0 && isHugeMonster(MONSTERS[monId]);
+    const colH = isHuge ? 50 : 38;
+    const colW = isHuge ? 16 : 12;
+    const starCols = ['#ffffff', '#e0f2fe', '#7dd3fc', '#fde047'];
+    const stars = [];
+
+    for (let i = 0; i < 6; i++) {
+      stars.push({
+        dx: (Math.random() - 0.5) * colW * 1.4,
+        y0: -4 - Math.random() * (colH * 0.78),
+        vy: -16 - Math.random() * 18,
+        size: 2.6 + Math.random() * 1.8,
+        delay: Math.random() * 0.14,
+        color: starCols[i % starCols.length],
+      });
+    }
+
+    this.teleportVanishes.push({
+      x: iso.x,
+      y: iso.y,
+      isHuge,
+      colH,
+      colW,
+      stars,
+      elapsed: 0,
+      duration: 0.72,
+    });
+
+    const moteCols = ['#ffffff', '#e0f2fe', '#7dd3fc', '#38bdf8', '#fde047'];
+    for (let i = 0; i < 14; i++) {
+      const life = 0.36 + Math.random() * 0.30;
+      this.particles.push({
+        wx: iso.x + (Math.random() - 0.5) * colW * 1.5,
+        wy: iso.y - Math.random() * colH,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -20 - Math.random() * 24,
+        gravity: -10,
+        drag: 1.8,
+        size: 1.4 + Math.random() * 1.1,
+        color: moteCols[i % moteCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
   update(dt, game) {
     this.time += dt;
     const pa = this.playerAnim;
@@ -2811,6 +2870,10 @@ export class IsoRenderer {
     for (let i = this.wallRises.length - 1; i >= 0; i--) {
       this.wallRises[i].elapsed += dt;
       if (this.wallRises[i].elapsed >= this.wallRises[i].duration) this.wallRises.splice(i, 1);
+    }
+    for (let i = this.teleportVanishes.length - 1; i >= 0; i--) {
+      this.teleportVanishes[i].elapsed += dt;
+      if (this.teleportVanishes[i].elapsed >= this.teleportVanishes[i].duration) this.teleportVanishes.splice(i, 1);
     }
     for (let i = this.invisVeils.length - 1; i >= 0; i--) {
       this.invisVeils[i].elapsed += dt;
@@ -3457,6 +3520,78 @@ export class IsoRenderer {
         ctx.fillStyle = c.color;
         ctx.fillRect(-c.w * 0.5, -c.h * 0.5, c.w, c.h);
         ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    for (const tv of this.teleportVanishes) {
+      const t = tv.elapsed;
+      const p = t / tv.duration;
+      const baseY = tv.y + 2;
+      ctx.save();
+
+      // Base flash ring expanding around the vacated tile
+      if (p < 0.75) {
+        const rp = p / 0.75;
+        const rx = (tv.isHuge ? 16 : 12) + rp * 12;
+        ctx.globalAlpha = (1 - rp) * 0.85;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.ellipse(tv.x, baseY, rx, rx * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Pinching vertical transporter column
+      if (p < 0.65) {
+        const bp = p / 0.65;
+        const beamAlpha = Math.sin(bp * Math.PI) * 0.85;
+        const w = tv.colW * (1 - bp * 0.72);
+        ctx.globalAlpha = beamAlpha;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.fillRect(tv.x - w, baseY - tv.colH, w * 2, tv.colH);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(tv.x - w * 0.35, baseY - tv.colH, w * 0.7, tv.colH);
+      }
+
+      // 2 rising horizontal transporter scan rings ascending the silhouette
+      const ringDelays = [0, 0.14];
+      const ringCols = ['#ffffff', '#7dd3fc'];
+      for (let i = 0; i < ringDelays.length; i++) {
+        const u = (t - ringDelays[i]) / 0.48;
+        if (u <= 0 || u >= 1) continue;
+        const ryPos = baseY - u * tv.colH;
+        const rx = tv.colW * (1 - u * 0.35);
+        ctx.globalAlpha = Math.sin(u * Math.PI) * 0.92;
+        ctx.strokeStyle = ringCols[i];
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(tv.x, ryPos, rx, rx * 0.45, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Crisp 4-point star sparkles rising through the beam
+      ctx.lineCap = 'round';
+      for (const s of tv.stars) {
+        const st = t - s.delay;
+        if (st <= 0) continue;
+        const su = st / (tv.duration - s.delay);
+        if (su >= 1) continue;
+        const sx = tv.x + s.dx * (1 - su * 0.4);
+        const sy = baseY + s.y0 + s.vy * st;
+        const r = s.size * (0.65 + 0.35 * Math.sin(su * Math.PI));
+        ctx.globalAlpha = (1 - su) * 0.95;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(sx - r, sy);
+        ctx.lineTo(sx + r, sy);
+        ctx.moveTo(sx, sy - r);
+        ctx.lineTo(sx, sy + r);
+        ctx.stroke();
       }
 
       ctx.restore();

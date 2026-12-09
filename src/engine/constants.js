@@ -378,7 +378,7 @@ export const SPELLS = [
   { code: 'sca', name: 'Scare Monster',        desc: 'Terrifies monsters so they flee in panic',                    target: 'self', color: '#ef4444' },
   { code: 'hld', name: 'Hold Monster',         desc: 'Freezes monsters in their tracks',                            target: 'self', color: '#38bdf8' },
   { code: 'stp', name: 'Time Stop',            desc: 'Halts all dungeon movement for a limited duration',           target: 'self', color: '#818cf8' },
-  { code: 'tel', name: 'Teleport Away',        desc: 'Teleports an adjacent monster elsewhere on the level',        target: 'dir' },
+  { code: 'tel', name: 'Teleport Away',        desc: 'Teleports an adjacent monster elsewhere on the level',        target: 'dir', color: '#38bdf8' },
   { code: 'mfi', name: 'Magic Fire',           desc: 'Creates a curtain of flames around the caster',               target: 'omni', color: '#ef4444' },
   { code: 'mkw', name: 'Make a Wall',          desc: 'Raises a solid stone wall in an adjacent tile',               target: 'dir', color: '#94a3b8' },
   { code: 'sph', name: 'Sphere of Annihilation', desc: 'Conjures a drifting void sphere that destroys everything',  target: 'dir' },

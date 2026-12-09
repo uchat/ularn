@@ -714,6 +714,16 @@ function ensureFxDialog() {
       sandboxGame.emit('sfx', { name: 'timeStop' });
       flushSandboxEvents('Time Stop (stp)', eventBar);
     }),
+    makeBtn('Teleport Away (tel)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'tel', name: 'Teleport Away', color: '#38bdf8', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.teleportMonsterDir(dir);
+      flushSandboxEvents('Teleport Away (tel)', eventBar);
+    }),
     makeBtn('Invisibility (inv)', () => {
       prepareStage({ monId: selectedMonId });
       sandboxGame.timers.invis = 20;

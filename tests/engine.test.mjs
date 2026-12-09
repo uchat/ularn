@@ -5211,3 +5211,89 @@ test('Hold Monster (hld) and Time Stop (stp) set timers, emit themed spellCast +
   assert.ok(stopBeats[0].events.some((e) => e.type === 'sfx' && e.name === 'timeStop'));
   assert.equal(stopBeats[1].delay, PLAYER_TO_MONSTER_DELAY);
 });
+
+test('Teleport Away (tel) emits teleportAway directSpellFx + teleport SFX at source tile, fizzles when empty, and sequences in Beat 1', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'TeleportTest', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.spellKnown[30] = true;
+  g.stats.level = 12;
+  g.stats.int = 25;
+
+  const lv = g.currentLevel;
+  const resetBoard = (withOrc) => {
+    for (let x = 0; x < MAXX; x++) {
+      for (let y = 0; y < MAXY; y++) {
+        lv.mon[x][y] = 0;
+        lv.hitp[x][y] = 0;
+        lv.item[x][y] = 0;
+      }
+    }
+    if (withOrc) {
+      lv.mon[21][8] = MON_ID.ORC;
+      lv.hitp[21][8] = MONSTERS[MON_ID.ORC].hp;
+    }
+  };
+
+  // 1. Casting tel at adjacent Orc emits directSpellFx(teleportAway) + sfx('teleport') + monsterAppear(teleport)
+  let castEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    resetBoard(true);
+    g.stats.spells = 30;
+    g.timers.confuse = 0;
+    g.timers.timeStop = 0;
+    g.consumeEvents();
+    g.executeSpell(30, 2);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      castEvents = evs;
+      break;
+    }
+  }
+  assert.ok(castEvents, 'Expected tel cast to succeed within 20 attempts');
+  assert.equal(lv.mon[21][8], 0);
+  const appear = castEvents.find((e) => e.type === 'monsterAppear');
+  assert.ok(appear, 'Expected monsterAppear event at destination');
+  assert.equal(appear.source, 'teleport');
+  assert.equal(appear.monId, MON_ID.ORC);
+
+  const fx = castEvents.find((e) => e.type === 'directSpellFx');
+  assert.ok(fx, 'Expected directSpellFx event from tel');
+  assert.equal(fx.style, 'teleportAway');
+  assert.equal(fx.fromX, 20);
+  assert.equal(fx.fromY, 8);
+  assert.equal(fx.x, 21);
+  assert.equal(fx.y, 8);
+  assert.equal(fx.monId, MON_ID.ORC);
+  assert.equal(fx.color, '#38bdf8');
+  assert.ok(castEvents.some((e) => e.type === 'sfx' && e.name === 'teleport'));
+  assert.ok(!castEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+
+  // 2. Empty tile emits spellFizzle(reason: 'noTarget', color: '#38bdf8') + sfx('fizzle'), no directSpellFx or teleport sfx
+  resetBoard(false);
+  g.consumeEvents();
+  g.teleportMonsterDir(2);
+  const emptyEvents = g.consumeEvents();
+  const fizzle = emptyEvents.find((e) => e.type === 'spellFizzle');
+  assert.ok(fizzle);
+  assert.equal(fizzle.reason, 'noTarget');
+  assert.equal(fizzle.color, '#38bdf8');
+  assert.ok(emptyEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.ok(!emptyEvents.some((e) => e.type === 'directSpellFx'));
+  assert.ok(!emptyEvents.some((e) => e.type === 'sfx' && e.name === 'teleport'));
+
+  // 3. splitTurnEvents sequences directSpellFx(teleportAway) + sfx('teleport') in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'tel', name: 'Teleport Away', color: '#38bdf8', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'teleport' },
+    { type: 'directSpellFx', style: 'teleportAway', fromX: 20, fromY: 8, x: 21, y: 8, monId: MON_ID.ORC, color: '#38bdf8' },
+    { type: 'monsterAttack', fromX: 22, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'directSpellFx' && e.style === 'teleportAway'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'teleport'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});

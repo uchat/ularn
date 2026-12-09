@@ -2617,8 +2617,25 @@ export class UlarnGame {
       this.emitSpellFizzle(cx, cy, { color: '#38bdf8', reason: 'noTarget', replaceSpellSfx: true });
       return;
     }
+    const monId = lv.mon[tx][ty];
     this.teleportMonster(tx, ty);
     this.addLog('The monster vanishes in a flash of light!', 'magic');
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+        this.events.splice(i, 1);
+        break;
+      }
+    }
+    this.emit('sfx', { name: 'teleport' });
+    this.emit('directSpellFx', {
+      style: 'teleportAway',
+      fromX: this.px,
+      fromY: this.py,
+      x: tx,
+      y: ty,
+      monId,
+      color: '#38bdf8',
+    });
   }
 
   makeWallDir(dir) {
