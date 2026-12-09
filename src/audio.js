@@ -262,6 +262,36 @@ class SoundEngine {
         this.noise(0.16, 1500, 420, 0.085, 0.07, 1.4);
         this.tone(240, 0.14, 'triangle', 0.055, 88, 0.05);
         break;
+      case 'vaporize':
+        this.tone(110, 0.28, 'triangle', 0.1, 42, 0);
+        this.noise(0.18, 900, 260, 0.12, 0, 1.2);
+        this.noise(0.28, 1600, 480, 0.08, 0.06, 1.5);
+        this.tone(185, 0.12, 'sawtooth', 0.045, 72, 0.04);
+        break;
+      case 'makeWall':
+        this.noise(0.18, 420, 1250, 0.1, 0, 1.4);
+        this.tone(72, 0.22, 'triangle', 0.11, 125, 0);
+        this.tone(95, 0.16, 'sine', 0.11, 46, 0.14);
+        this.noise(0.14, 1400, 620, 0.055, 0.13, 1.8);
+        break;
+      case 'scare':
+        this.tone(110, 0.36, 'sawtooth', 0.065, 62, 0);
+        this.tone(156, 0.32, 'sawtooth', 0.05, 88, 0.02);
+        this.noise(0.28, 1800, 620, 0.075, 0.01, 2.8);
+        this.tone(620, 0.24, 'sine', 0.04, 240, 0.04);
+        break;
+      case 'hold':
+        this.tone(1320, 0.14, 'triangle', 0.055, 880, 0);
+        this.noise(0.16, 4200, 1800, 0.06, 0.01, 3.2);
+        this.tone(990, 0.24, 'sine', 0.05, 660, 0.04);
+        this.tone(330, 0.22, 'triangle', 0.05, 220, 0.09);
+        break;
+      case 'timeStop':
+        this.tone(1120, 0.04, 'triangle', 0.05, 980, 0);
+        this.tone(880, 0.05, 'triangle', 0.045, 720, 0.1);
+        this.tone(360, 0.42, 'sine', 0.08, 72, 0.04);
+        this.tone(540, 0.38, 'triangle', 0.045, 216, 0.08);
+        break;
       case 'levelup':
         [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.07, null, i * 0.09));
         break;

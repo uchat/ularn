@@ -4902,3 +4902,312 @@ test('Summon Demon (sum) emits demon directSpellFx + demonSlash SFX on hit/refle
   assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
   assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
 });
+
+test('Vaporize Rock (vpr) emits vaporize aoe with crumbled tile coords, replaces spell sfx, and sequences in Beat 1', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'VaporTest', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.spellKnown[20] = true;
+  g.stats.level = 10;
+  g.stats.int = 25;
+  g.difficulty = 0;
+
+  const lv = g.currentLevel;
+  const resetBoard = (withTargets) => {
+    for (let x = 0; x < MAXX; x++) {
+      for (let y = 0; y < MAXY; y++) {
+        lv.mon[x][y] = 0;
+        lv.hitp[x][y] = 0;
+        lv.item[x][y] = 0;
+      }
+    }
+    if (withTargets) {
+      lv.item[21][8] = OBJ.OWALL;
+      lv.item[19][8] = OBJ.OSTATUE;
+      lv.mon[20][9] = MON_ID.XORN;
+      lv.hitp[20][9] = 300;
+    }
+  };
+
+  // 1. Casting vpr adjacent to wall, statue, and Xorn vaporizes tiles and replaces spell SFX
+  let castEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    resetBoard(true);
+    g.stats.spells = 30;
+    g.timers.timeStop = 0;
+    g.consumeEvents();
+    g.executeSpell(20, 0);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      castEvents = evs;
+      break;
+    }
+  }
+  assert.ok(castEvents, 'Expected vpr cast to succeed within 20 attempts');
+  assert.equal(lv.item[21][8], 0);
+  assert.equal(lv.item[19][8], OBJ.OBOOK);
+
+  const aoeEv = castEvents.find((e) => e.type === 'aoe');
+  assert.ok(aoeEv, 'Expected aoe event from vpr');
+  assert.equal(aoeEv.style, 'vaporize');
+  assert.equal(aoeEv.x, 20);
+  assert.equal(aoeEv.y, 8);
+  assert.equal(aoeEv.color, '#94a3b8');
+  assert.equal(aoeEv.tiles.length, 2);
+  assert.ok(aoeEv.tiles.some((t) => t.x === 21 && t.y === 8 && t.kind === 'wall'));
+  assert.ok(aoeEv.tiles.some((t) => t.x === 19 && t.y === 8 && t.kind === 'statue'));
+  assert.ok(castEvents.some((e) => e.type === 'sfx' && e.name === 'vaporize'));
+  assert.ok(!castEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+  assert.ok(castEvents.some((e) => e.type === 'monsterHit' && e.x === 20 && e.y === 9));
+
+  // 2. Open space emits empty tiles array + vaporize SFX
+  resetBoard(false);
+  g.consumeEvents();
+  g.vaporizeRock();
+  const openEvents = g.consumeEvents();
+  const openAoe = openEvents.find((e) => e.type === 'aoe');
+  assert.ok(openAoe);
+  assert.equal(openAoe.style, 'vaporize');
+  assert.deepEqual(openAoe.tiles, []);
+  assert.ok(openEvents.some((e) => e.type === 'sfx' && e.name === 'vaporize'));
+
+  // 3. splitTurnEvents sequences aoe(vaporize) + sfx('vaporize') in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'vpr', name: 'Vaporize Rock', color: '#94a3b8', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'vaporize' },
+    { type: 'aoe', x: 20, y: 8, color: '#94a3b8', style: 'vaporize', tiles: [{ x: 21, y: 8, kind: 'wall' }] },
+    { type: 'monsterAttack', fromX: 21, fromY: 9, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'aoe' && e.style === 'vaporize'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'vaporize'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});
+
+test('Make a Wall (mkw) raises wall with directSpellFx(makeWall) + makeWall SFX, fizzles when blocked, and sequences in Beat 1', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'WallTest', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.spellKnown[32] = true;
+  g.stats.level = 12;
+  g.stats.int = 25;
+
+  const lv = g.currentLevel;
+  for (let x = 0; x < MAXX; x++) {
+    for (let y = 0; y < MAXY; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+
+  // 1. Casting mkw into an open adjacent tile raises OWALL, emits directSpellFx(makeWall), and replaces spell SFX
+  let castEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    lv.item[21][8] = 0;
+    lv.know[21][8] = 0;
+    g.stats.spells = 30;
+    g.timers.confuse = 0;
+    g.timers.timeStop = 0;
+    g.consumeEvents();
+    g.executeSpell(32, 2);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      castEvents = evs;
+      break;
+    }
+  }
+  assert.ok(castEvents, 'Expected mkw cast to succeed within 20 attempts');
+  assert.equal(lv.item[21][8], OBJ.OWALL);
+  assert.equal(lv.know[21][8], 1);
+
+  const fx = castEvents.find((e) => e.type === 'directSpellFx');
+  assert.ok(fx, 'Expected directSpellFx event from mkw');
+  assert.equal(fx.style, 'makeWall');
+  assert.equal(fx.fromX, 20);
+  assert.equal(fx.fromY, 8);
+  assert.equal(fx.x, 21);
+  assert.equal(fx.y, 8);
+  assert.equal(fx.color, '#94a3b8');
+  assert.ok(castEvents.some((e) => e.type === 'sfx' && e.name === 'makeWall'));
+  assert.ok(!castEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+
+  // 2. Blocked tile emits spellFizzle(reason: 'blocked', color: '#94a3b8') + sfx('fizzle'), no directSpellFx or makeWall
+  g.consumeEvents();
+  g.makeWallDir(2);
+  const blockedEvents = g.consumeEvents();
+  const fizzle = blockedEvents.find((e) => e.type === 'spellFizzle');
+  assert.ok(fizzle);
+  assert.equal(fizzle.reason, 'blocked');
+  assert.equal(fizzle.color, '#94a3b8');
+  assert.ok(blockedEvents.some((e) => e.type === 'sfx' && e.name === 'fizzle'));
+  assert.ok(!blockedEvents.some((e) => e.type === 'directSpellFx'));
+  assert.ok(!blockedEvents.some((e) => e.type === 'sfx' && e.name === 'makeWall'));
+
+  // 3. splitTurnEvents sequences directSpellFx(makeWall) + sfx('makeWall') in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'mkw', name: 'Make a Wall', color: '#94a3b8', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'makeWall' },
+    { type: 'directSpellFx', style: 'makeWall', fromX: 20, fromY: 8, x: 21, y: 8, color: '#94a3b8' },
+    { type: 'monsterAttack', fromX: 21, fromY: 9, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'directSpellFx' && e.style === 'makeWall'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'makeWall'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});
+
+test('Scare Monster (sca) sets scareMonst timer, emits crimson spellCast + scare SFX, and sequences in Beat 1', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'ScareTest', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.spellKnown[27] = true;
+  g.stats.level = 10;
+  g.stats.int = 25;
+
+  const lv = g.currentLevel;
+  for (let x = 0; x < MAXX; x++) {
+    for (let y = 0; y < MAXY; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+    }
+  }
+
+  // 1. Casting sca sets scareMonst timer, emits spellCast(#ef4444), and replaces spell SFX with scare
+  let castEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.scareMonst = 0;
+    g.timers.timeStop = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(27, 0);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      castEvents = evs;
+      break;
+    }
+  }
+  assert.ok(castEvents, 'Expected sca cast to succeed within 20 attempts');
+  assert.ok(g.timers.scareMonst > 0);
+
+  const castEv = castEvents.find((e) => e.type === 'spellCast');
+  assert.ok(castEv, 'Expected spellCast event from sca');
+  assert.equal(castEv.code, 'sca');
+  assert.equal(castEv.color, '#ef4444');
+  assert.equal(castEv.fromX, 20);
+  assert.equal(castEv.fromY, 8);
+  assert.ok(castEvents.some((e) => e.type === 'sfx' && e.name === 'scare'));
+  assert.ok(!castEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+
+  // 2. splitTurnEvents sequences spellCast(sca) + sfx('scare') in Beat 1 ahead of monsterAttack in Beat 2
+  const beats = splitTurnEvents([
+    { type: 'spellCast', code: 'sca', name: 'Scare Monster', color: '#ef4444', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'scare' },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(beats.length, 2);
+  assert.equal(beats[0].delay, 0);
+  assert.ok(beats[0].events.some((e) => e.type === 'spellCast' && e.code === 'sca'));
+  assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'scare'));
+  assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
+  assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});
+
+test('Hold Monster (hld) and Time Stop (stp) set timers, emit themed spellCast + custom SFX, and sequence in Beat 1', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'ControlTest', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.spellKnown[28] = true;
+  g.spellKnown[29] = true;
+  g.stats.level = 12;
+  g.stats.int = 25;
+
+  const lv = g.currentLevel;
+  for (let x = 0; x < MAXX; x++) {
+    for (let y = 0; y < MAXY; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+    }
+  }
+
+  // 1. Casting hld sets holdMonst timer, emits spellCast(#38bdf8), and replaces spell SFX with hold
+  let holdEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.holdMonst = 0;
+    g.timers.timeStop = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(28, 0);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      holdEvents = evs;
+      break;
+    }
+  }
+  assert.ok(holdEvents, 'Expected hld cast to succeed within 20 attempts');
+  assert.ok(g.timers.holdMonst > 0);
+  const holdCast = holdEvents.find((e) => e.type === 'spellCast');
+  assert.ok(holdCast, 'Expected spellCast event from hld');
+  assert.equal(holdCast.code, 'hld');
+  assert.equal(holdCast.color, '#38bdf8');
+  assert.equal(holdCast.fromX, 20);
+  assert.equal(holdCast.fromY, 8);
+  assert.ok(holdEvents.some((e) => e.type === 'sfx' && e.name === 'hold'));
+  assert.ok(!holdEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+
+  // 2. Casting stp sets timeStop timer, emits spellCast(#818cf8), and replaces spell SFX with timeStop
+  let stopEvents = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    g.timers.timeStop = 0;
+    g.stats.spells = 30;
+    g.consumeEvents();
+    g.executeSpell(29, 0);
+    const evs = g.consumeEvents();
+    if (!evs.some((e) => e.type === 'spellFizzle')) {
+      stopEvents = evs;
+      break;
+    }
+  }
+  assert.ok(stopEvents, 'Expected stp cast to succeed within 20 attempts');
+  assert.ok(g.timers.timeStop > 0);
+  const stopCast = stopEvents.find((e) => e.type === 'spellCast');
+  assert.ok(stopCast, 'Expected spellCast event from stp');
+  assert.equal(stopCast.code, 'stp');
+  assert.equal(stopCast.color, '#818cf8');
+  assert.equal(stopCast.fromX, 20);
+  assert.equal(stopCast.fromY, 8);
+  assert.ok(stopEvents.some((e) => e.type === 'sfx' && e.name === 'timeStop'));
+  assert.ok(!stopEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+
+  // 3. splitTurnEvents sequences hld and stp events in Beat 1 ahead of monsterAttack in Beat 2
+  const holdBeats = splitTurnEvents([
+    { type: 'spellCast', code: 'hld', name: 'Hold Monster', color: '#38bdf8', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'hold' },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(holdBeats.length, 2);
+  assert.equal(holdBeats[0].delay, 0);
+  assert.ok(holdBeats[0].events.some((e) => e.type === 'spellCast' && e.code === 'hld'));
+  assert.ok(holdBeats[0].events.some((e) => e.type === 'sfx' && e.name === 'hold'));
+  assert.equal(holdBeats[1].delay, PLAYER_TO_MONSTER_DELAY);
+
+  const stopBeats = splitTurnEvents([
+    { type: 'spellCast', code: 'stp', name: 'Time Stop', color: '#818cf8', fromX: 20, fromY: 8 },
+    { type: 'sfx', name: 'timeStop' },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 4 },
+    { type: 'sfx', name: 'hurt' },
+  ]);
+  assert.equal(stopBeats.length, 2);
+  assert.equal(stopBeats[0].delay, 0);
+  assert.ok(stopBeats[0].events.some((e) => e.type === 'spellCast' && e.code === 'stp'));
+  assert.ok(stopBeats[0].events.some((e) => e.type === 'sfx' && e.name === 'timeStop'));
+  assert.equal(stopBeats[1].delay, PLAYER_TO_MONSTER_DELAY);
+});

@@ -2213,14 +2213,35 @@ export class UlarnGame {
         this.timers.scareMonst += rnd(10) + clev;
         if (this.hasItem(OBJ.OHANDofFEAR)) this.timers.scareMonst *= 3;
         this.addLog('Dread radiates from you — monsters flee in terror!', 'magic');
+        for (let i = this.events.length - 1; i >= 0; i--) {
+          if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+            this.events.splice(i, 1);
+            break;
+          }
+        }
+        this.emit('sfx', { name: 'scare' });
         break;
       case 28: // hld
         this.timers.holdMonst += rnd(10) + clev;
         this.addLog('Monsters freeze in their tracks!', 'magic');
+        for (let i = this.events.length - 1; i >= 0; i--) {
+          if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+            this.events.splice(i, 1);
+            break;
+          }
+        }
+        this.emit('sfx', { name: 'hold' });
         break;
       case 29: // stp
         this.timers.timeStop += rnd(20) + (clev << 1);
         this.addLog('Time itself grinds to a halt!', 'magic');
+        for (let i = this.events.length - 1; i >= 0; i--) {
+          if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+            this.events.splice(i, 1);
+            break;
+          }
+        }
+        this.emit('sfx', { name: 'timeStop' });
         break;
       case 30: // tel
         this.teleportMonsterDir(dir);
@@ -2496,23 +2517,26 @@ export class UlarnGame {
 
   vaporizeRock() {
     const lv = this.currentLevel;
-    this.emit('aoe', { x: this.px, y: this.py, color: '#94a3b8' });
+    const tiles = [];
     let anyKilled = false;
     for (let x = Math.max(1, this.px - 1); x <= Math.min(MAXX - 2, this.px + 1); x++) {
       for (let y = Math.max(1, this.py - 1); y <= Math.min(MAXY - 2, this.py + 1); y++) {
         const it = lv.item[x][y];
         if (it === OBJ.OWALL && this.level < VBOTTOM - 2) {
           lv.item[x][y] = 0;
+          tiles.push({ x, y, kind: 'wall' });
         } else if (it === OBJ.OSTATUE) {
           if (!(this.difficulty > 3 && rnd(60) < 30)) {
             lv.item[x][y] = OBJ.OBOOK;
             lv.iarg[x][y] = this.level;
+            tiles.push({ x, y, kind: 'statue' });
           }
         } else if (it === OBJ.OTHRONE) {
           lv.item[x][y] = OBJ.OTHRONE2;
           lv.mon[x][y] = MON_ID.GNOMEKING;
           lv.hitp[x][y] = MONSTERS[MON_ID.GNOMEKING].hp;
           this.emitMonsterAppear(x, y, MON_ID.GNOMEKING, { source: 'throne' });
+          tiles.push({ x, y, kind: 'throne' });
         } else if (it === OBJ.OALTAR) {
           this.addLog('FOOL! Vaporizing next to an altar summons Demon Princes!', 'danger');
           lv.mon[x][y] = MON_ID.DEMONPRINCE;
@@ -2526,6 +2550,14 @@ export class UlarnGame {
         }
       }
     }
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+        this.events.splice(i, 1);
+        break;
+      }
+    }
+    this.emit('sfx', { name: 'vaporize' });
+    this.emit('aoe', { x: this.px, y: this.py, color: '#94a3b8', style: 'vaporize', tiles });
     if (anyKilled) this.emit('sfx', { name: 'kill' });
   }
 
@@ -2608,6 +2640,14 @@ export class UlarnGame {
       lv.item[tx][ty] = OBJ.OWALL;
       lv.know[tx][ty] = 1;
       this.addLog('A solid stone wall rises from the floor!', 'magic');
+      for (let i = this.events.length - 1; i >= 0; i--) {
+        if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {
+          this.events.splice(i, 1);
+          break;
+        }
+      }
+      this.emit('sfx', { name: 'makeWall' });
+      this.emit('directSpellFx', { style: 'makeWall', fromX: this.px, fromY: this.py, x: tx, y: ty, color: '#94a3b8' });
     } else {
       this.addLog("You can't make a wall there.", 'warn');
       this.emitSpellFizzle(cx, cy, { color: '#94a3b8', reason: 'blocked', replaceSpellSfx: true });

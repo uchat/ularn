@@ -674,6 +674,46 @@ function ensureFxDialog() {
       sandboxGame.directSpell(35, 150, 'A summoned demon tears into your foe!', dir, { style: 'demon' });
       flushSandboxEvents('Summon Demon (sum)', eventBar);
     }),
+    makeBtn('Vaporize Rock (vpr)', () => {
+      prepareStage({ monId: 0 });
+      const lv = sandboxGame.currentLevel;
+      lv.item[HERO_X - 1][HERO_Y - 1] = OBJ.OWALL;
+      lv.item[HERO_X][HERO_Y - 1] = OBJ.OWALL;
+      lv.item[HERO_X + 1][HERO_Y - 1] = OBJ.OWALL;
+      lv.item[HERO_X + 1][HERO_Y] = OBJ.OSTATUE;
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'vpr', name: 'Vaporize Rock', color: '#94a3b8', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.vaporizeRock();
+      flushSandboxEvents('Vaporize Rock (vpr)', eventBar);
+    }),
+    makeBtn('Make a Wall (mkw)', () => {
+      prepareStage({ monId: 0 });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'mkw', name: 'Make a Wall', color: '#94a3b8', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.makeWallDir(dir);
+      flushSandboxEvents('Make a Wall (mkw)', eventBar);
+    }),
+    makeBtn('Scare Monster (sca)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('spellCast', { code: 'sca', name: 'Scare Monster', color: '#ef4444', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.emit('sfx', { name: 'scare' });
+      flushSandboxEvents('Scare Monster (sca)', eventBar);
+    }),
+    makeBtn('Hold Monster (hld)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('spellCast', { code: 'hld', name: 'Hold Monster', color: '#38bdf8', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.emit('sfx', { name: 'hold' });
+      flushSandboxEvents('Hold Monster (hld)', eventBar);
+    }),
+    makeBtn('Time Stop (stp)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('spellCast', { code: 'stp', name: 'Time Stop', color: '#818cf8', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.emit('sfx', { name: 'timeStop' });
+      flushSandboxEvents('Time Stop (stp)', eventBar);
+    }),
     makeBtn('Invisibility (inv)', () => {
       prepareStage({ monId: selectedMonId });
       sandboxGame.timers.invis = 20;

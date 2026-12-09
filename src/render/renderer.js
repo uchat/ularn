@@ -84,7 +84,12 @@ export class IsoRenderer {
     this.cloudKills = [];
     this.floods = [];
     this.magicFires = [];
+    this.vaporizeRocks = [];
+    this.wallRises = [];
     this.invisVeils = [];
+    this.scarePulses = [];
+    this.holdPulses = [];
+    this.timeStops = [];
     this.webSnares = [];
     this.sleepEffects = [];
     this.deathRays = [];
@@ -287,7 +292,12 @@ export class IsoRenderer {
         this.cloudKills = [];
         this.floods = [];
         this.magicFires = [];
+        this.vaporizeRocks = [];
+        this.wallRises = [];
         this.invisVeils = [];
+        this.scarePulses = [];
+        this.holdPulses = [];
+        this.timeStops = [];
         this.webSnares = [];
         this.sleepEffects = [];
         this.deathRays = [];
@@ -487,6 +497,12 @@ export class IsoRenderer {
       } else if (ev.type === 'spellCast') {
         if (ev.code === 'inv') {
           this.spawnInvisVeil(ev.fromX ?? game.px, ev.fromY ?? game.py);
+        } else if (ev.code === 'sca') {
+          this.spawnScarePulse(ev.fromX ?? game.px, ev.fromY ?? game.py);
+        } else if (ev.code === 'hld') {
+          this.spawnHoldPulse(ev.fromX ?? game.px, ev.fromY ?? game.py);
+        } else if (ev.code === 'stp') {
+          this.spawnTimeStop(ev.fromX ?? game.px, ev.fromY ?? game.py);
         } else if (HERO_BUFF_SPELL_FX[ev.code]) {
           this.spawnHeroBuffGlitter(ev, game);
         }
@@ -497,6 +513,7 @@ export class IsoRenderer {
         else if (ev.style === 'dehydrate') this.spawnDehydration(ev, game);
         else if (ev.style === 'phantasm') this.spawnPhantasm(ev, game);
         else if (ev.style === 'demon') this.spawnDemonSlash(ev, game);
+        else if (ev.style === 'makeWall') this.spawnMakeWall(ev, game);
       } else if (ev.type === 'aoe') {
         if (ev.style === 'cloudkill') {
           this.spawnCloudKill(ev.x, ev.y, game);
@@ -504,6 +521,8 @@ export class IsoRenderer {
           this.spawnFlood(ev.x, ev.y, game);
         } else if (ev.style === 'magicfire') {
           this.spawnMagicFire(ev.x, ev.y, game);
+        } else if (ev.style === 'vaporize') {
+          this.spawnVaporizeRock(ev, game);
         } else {
           this.aoeRings.push({ x: ev.x, y: ev.y, color: ev.color, progress: 0 });
         }
@@ -2160,6 +2179,264 @@ export class IsoRenderer {
     }
   }
 
+  /** Spawn crumbling stone dust puffs & rubble chips bursting from Vaporize Rock tiles. */
+  spawnVaporizeRock(ev, game) {
+    const center = gridToIso(ev.x, ev.y);
+    const baseStoneCols = ['#94a3b8', '#64748b', '#cbd5e1', '#475569'];
+    const smokeRgb = ['148, 163, 184', '100, 116, 139', '203, 213, 225'];
+    const tiles = [];
+
+    for (const src of ev.tiles || []) {
+      const iso = gridToIso(src.x, src.y);
+      const chipCols = src.kind === 'throne'
+        ? [...baseStoneCols, '#eab308']
+        : src.kind === 'statue'
+          ? [...baseStoneCols, '#e2e8f0']
+          : baseStoneCols;
+      const chips = [];
+      for (let i = 0; i < 5; i++) {
+        chips.push({
+          dx: (Math.random() - 0.5) * 18,
+          dy: -6 - Math.random() * 14,
+          vx: (Math.random() - 0.5) * 56,
+          vy: -34 - Math.random() * 36,
+          w: 3 + Math.random() * 3.5,
+          h: 2.5 + Math.random() * 2.5,
+          rot: Math.random() * Math.PI * 2,
+          rotSpd: (Math.random() - 0.5) * 14,
+          color: chipCols[i % chipCols.length],
+        });
+      }
+      tiles.push({ x: iso.x, y: iso.y, chips });
+
+      for (let i = 0; i < 5; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 8 + Math.random() * 14;
+        const life = 0.45 + Math.random() * 0.25;
+        this.particles.push({
+          wx: iso.x + Math.cos(a) * 6,
+          wy: iso.y - 10 + Math.sin(a) * 3,
+          vx: Math.cos(a) * spd,
+          vy: -14 - Math.random() * 14,
+          gravity: -8,
+          drag: 2.4,
+          size: 6 + Math.random() * 4,
+          grow: 10 + Math.random() * 5,
+          soft: true,
+          alpha: 0.68,
+          rgb: smokeRgb[i % smokeRgb.length],
+          color: '#cbd5e1',
+          life,
+          maxLife: life,
+        });
+      }
+
+      for (let i = 0; i < 4; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 22 + Math.random() * 34;
+        const life = 0.34 + Math.random() * 0.22;
+        this.particles.push({
+          wx: iso.x + (Math.random() - 0.5) * 12,
+          wy: iso.y - 10 + (Math.random() - 0.5) * 6,
+          vx: Math.cos(a) * spd,
+          vy: -20 - Math.random() * 26,
+          gravity: 120,
+          size: 1.4 + Math.random() * 1.0,
+          color: i % 2 === 0 ? '#cbd5e1' : '#94a3b8',
+          life,
+          maxLife: life,
+        });
+      }
+    }
+
+    this.vaporizeRocks.push({
+      cx: center.x,
+      cy: center.y,
+      tiles,
+      elapsed: 0,
+      duration: 0.78,
+    });
+
+    this.shakeAmt = Math.max(this.shakeAmt, tiles.length > 0 ? 5.0 : 2.2);
+  }
+
+  /** Spawn wall-rise emergence, stone-dust puffs, seismic ring, and rubble chips for Make a Wall. */
+  spawnMakeWall(ev, game) {
+    if (ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+      const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const iso = gridToIso(ev.x, ev.y);
+    const chipCols = ['#94a3b8', '#64748b', '#cbd5e1', '#475569'];
+    const smokeRgb = ['148, 163, 184', '100, 116, 139', '203, 213, 225'];
+    const chips = [];
+
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const spd = 20 + Math.random() * 32;
+      chips.push({
+        dx: Math.cos(a) * (8 + Math.random() * 8),
+        dy: Math.sin(a) * 4,
+        vx: Math.cos(a) * spd,
+        vy: -26 - Math.random() * 28,
+        w: 2.5 + Math.random() * 2.5,
+        h: 2 + Math.random() * 2,
+        rot: Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 14,
+        color: chipCols[i % chipCols.length],
+      });
+    }
+
+    this.wallRises.push({
+      gx: ev.x,
+      gy: ev.y,
+      x: iso.x,
+      y: iso.y,
+      chips,
+      elapsed: 0,
+      duration: 0.68,
+    });
+
+    this.shakeAmt = Math.max(this.shakeAmt, 3.8);
+
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 10 + Math.random() * 14;
+      const life = 0.44 + Math.random() * 0.24;
+      this.particles.push({
+        wx: iso.x + Math.cos(a) * (8 + Math.random() * 8),
+        wy: iso.y + 2 + Math.sin(a) * 4,
+        vx: Math.cos(a) * spd,
+        vy: -16 - Math.random() * 16,
+        gravity: -6,
+        drag: 2.3,
+        size: 5 + Math.random() * 3.5,
+        grow: 9 + Math.random() * 5,
+        soft: true,
+        alpha: 0.66,
+        rgb: smokeRgb[i % smokeRgb.length],
+        color: '#cbd5e1',
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  /** Spawn expanding crimson dread shockwaves and terror streaks around the hero for Scare Monster. */
+  spawnScarePulse(gx, gy) {
+    const iso = gridToIso(gx, gy);
+    this.scarePulses.push({
+      cx: iso.x,
+      cy: iso.y,
+      elapsed: 0,
+      duration: 0.78,
+    });
+    this.shakeAmt = Math.max(this.shakeAmt, 2.8);
+
+    const sparkCols = ['#ef4444', '#dc2626', '#fca5a5', '#991b1b'];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
+      const spd = 28 + Math.random() * 44;
+      const life = 0.38 + Math.random() * 0.24;
+      this.particles.push({
+        wx: iso.x + Math.cos(a) * 10,
+        wy: iso.y - 6 + Math.sin(a) * 5,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.5 - 10,
+        gravity: -6,
+        size: 1.6 + Math.random() * 1.0,
+        color: sparkCols[i % sparkCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 12 + Math.random() * 16;
+      const life = 0.46 + Math.random() * 0.22;
+      this.particles.push({
+        wx: iso.x + Math.cos(a) * 8,
+        wy: iso.y - 8 + Math.sin(a) * 4,
+        vx: Math.cos(a) * spd,
+        vy: -10 - Math.random() * 12,
+        gravity: -5,
+        drag: 2.2,
+        size: 6 + Math.random() * 3.5,
+        grow: 11 + Math.random() * 5,
+        soft: true,
+        alpha: 0.44,
+        rgb: i % 2 === 0 ? '185, 28, 28' : '127, 29, 29',
+        color: '#b91c1c',
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  /** Spawn an expanding hexagonal frost-lock ring and ice crystal motes for Hold Monster. */
+  spawnHoldPulse(gx, gy) {
+    const iso = gridToIso(gx, gy);
+    this.holdPulses.push({
+      cx: iso.x,
+      cy: iso.y,
+      elapsed: 0,
+      duration: 0.78,
+    });
+    this.shakeAmt = Math.max(this.shakeAmt, 2.0);
+
+    const frostCols = ['#e0f2fe', '#7dd3fc', '#38bdf8', '#ffffff'];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const spd = 22 + Math.random() * 32;
+      const life = 0.42 + Math.random() * 0.24;
+      this.particles.push({
+        wx: iso.x + Math.cos(a) * 10,
+        wy: iso.y - 4 + Math.sin(a) * 5,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.5 - 8,
+        gravity: -8,
+        drag: 2.8,
+        size: 1.5 + Math.random() * 1.0,
+        color: frostCols[i % frostCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  /** Spawn staggered indigo temporal ripples, freezing clock dial, and braking motes for Time Stop. */
+  spawnTimeStop(gx, gy) {
+    const iso = gridToIso(gx, gy);
+    this.timeStops.push({
+      cx: iso.x,
+      cy: iso.y,
+      elapsed: 0,
+      duration: 0.92,
+    });
+
+    const timeCols = ['#e0e7ff', '#a5b4fc', '#818cf8', '#6366f1'];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const spd = 24 + Math.random() * 28;
+      const life = 0.56 + Math.random() * 0.26;
+      this.particles.push({
+        wx: iso.x + Math.cos(a) * 10,
+        wy: iso.y - 4 + Math.sin(a) * 5,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.5 - 6,
+        gravity: -3,
+        drag: 3.5,
+        size: 1.5 + Math.random() * 1.0,
+        color: timeCols[i % timeCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
   update(dt, game) {
     this.time += dt;
     const pa = this.playerAnim;
@@ -2527,9 +2804,29 @@ export class IsoRenderer {
       this.magicFires[i].elapsed += dt;
       if (this.magicFires[i].elapsed >= this.magicFires[i].duration) this.magicFires.splice(i, 1);
     }
+    for (let i = this.vaporizeRocks.length - 1; i >= 0; i--) {
+      this.vaporizeRocks[i].elapsed += dt;
+      if (this.vaporizeRocks[i].elapsed >= this.vaporizeRocks[i].duration) this.vaporizeRocks.splice(i, 1);
+    }
+    for (let i = this.wallRises.length - 1; i >= 0; i--) {
+      this.wallRises[i].elapsed += dt;
+      if (this.wallRises[i].elapsed >= this.wallRises[i].duration) this.wallRises.splice(i, 1);
+    }
     for (let i = this.invisVeils.length - 1; i >= 0; i--) {
       this.invisVeils[i].elapsed += dt;
       if (this.invisVeils[i].elapsed >= this.invisVeils[i].duration) this.invisVeils.splice(i, 1);
+    }
+    for (let i = this.scarePulses.length - 1; i >= 0; i--) {
+      this.scarePulses[i].elapsed += dt;
+      if (this.scarePulses[i].elapsed >= this.scarePulses[i].duration) this.scarePulses.splice(i, 1);
+    }
+    for (let i = this.holdPulses.length - 1; i >= 0; i--) {
+      this.holdPulses[i].elapsed += dt;
+      if (this.holdPulses[i].elapsed >= this.holdPulses[i].duration) this.holdPulses.splice(i, 1);
+    }
+    for (let i = this.timeStops.length - 1; i >= 0; i--) {
+      this.timeStops[i].elapsed += dt;
+      if (this.timeStops[i].elapsed >= this.timeStops[i].duration) this.timeStops.splice(i, 1);
     }
     for (let i = this.webSnares.length - 1; i >= 0; i--) {
       this.webSnares[i].elapsed += dt;
@@ -2704,7 +3001,10 @@ export class IsoRenderer {
 
         if (it === OBJ.OWALL) {
           const occ = this.wallAnim[gy * MAXX + gx];
-          const cutAmt = this.wallMode === 'xray' ? 0 : (this.wallMode === 'low' ? 0.88 : occ);
+          const rise = this.wallRises.find((w) => w.gx === gx && w.gy === gy && w.elapsed < 0.24);
+          const riseCut = rise ? (1 - rise.elapsed / 0.24) ** 2 : 0;
+          const baseCut = this.wallMode === 'xray' ? 0 : (this.wallMode === 'low' ? 0.88 : occ);
+          const cutAmt = Math.max(baseCut, riseCut);
           const alpha = this.wallMode === 'xray'
             ? (1 - occ * 0.72)
             : (this.wallMode === 'cutaway' ? (1 - occ * 0.22) : 1);
@@ -3076,6 +3376,92 @@ export class IsoRenderer {
       ctx.restore();
     }
 
+    for (const vr of this.vaporizeRocks) {
+      const t = vr.elapsed;
+      ctx.save();
+
+      if (t < 0.42) {
+        const rp = t / 0.42;
+        const rx = 14 + rp * 26;
+        ctx.globalAlpha = (1 - rp) * 0.72;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(vr.cx, vr.cy, rx, rx * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const fadeAlpha = t > vr.duration - 0.22
+        ? Math.max(0, (vr.duration - t) / 0.22)
+        : 1;
+
+      for (const tile of vr.tiles) {
+        if (t < 0.40) {
+          const tp = t / 0.40;
+          const rx = 12 + tp * 14;
+          ctx.globalAlpha = (1 - tp) * 0.78;
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.34)';
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(tile.x, tile.y, rx, rx * 0.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        ctx.globalAlpha = fadeAlpha;
+        for (const c of tile.chips) {
+          const px = tile.x + c.dx + c.vx * t;
+          const rawY = tile.y + c.dy + c.vy * t + 0.5 * 190 * t * t;
+          const py = Math.min(tile.y + 4, rawY);
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(c.rot + c.rotSpd * t);
+          ctx.fillStyle = c.color;
+          ctx.fillRect(-c.w * 0.5, -c.h * 0.5, c.w, c.h);
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    for (const wr of this.wallRises) {
+      const t = wr.elapsed;
+      ctx.save();
+
+      if (t < 0.46) {
+        const rp = t / 0.46;
+        const rx = 14 + rp * 18;
+        ctx.globalAlpha = (1 - rp) * 0.80;
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.24)';
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(wr.x, wr.y + 2, rx, rx * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      const fadeAlpha = t > wr.duration - 0.20
+        ? Math.max(0, (wr.duration - t) / 0.20)
+        : 1;
+      ctx.globalAlpha = fadeAlpha;
+      for (const c of wr.chips) {
+        const px = wr.x + c.dx + c.vx * t;
+        const rawY = wr.y + c.dy + c.vy * t + 0.5 * 185 * t * t;
+        const py = Math.min(wr.y + 6, rawY);
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(c.rot + c.rotSpd * t);
+        ctx.fillStyle = c.color;
+        ctx.fillRect(-c.w * 0.5, -c.h * 0.5, c.w, c.h);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
     for (const iv of this.invisVeils) {
       const iso = gridToIso(this.playerAnim.gx, this.playerAnim.gy);
       const p = iv.elapsed / iv.duration;
@@ -3108,6 +3494,210 @@ export class IsoRenderer {
         ctx.fillRect(iso.x - 14, bandY - 2.5, 28, 5);
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(iso.x - 12, bandY - 0.8, 24, 1.6);
+      }
+
+      ctx.restore();
+    }
+
+    for (const sp of this.scarePulses) {
+      ctx.save();
+
+      // Wave 1: Expanding smooth crimson dread shockwave along the ground
+      if (sp.elapsed < 0.56) {
+        const u = sp.elapsed / 0.56;
+        const rx = 14 + u * 64;
+        const ry = rx * 0.5;
+        ctx.globalAlpha = Math.sin(u * Math.PI) * 0.85;
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.16)';
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(sp.cx, sp.cy + 1, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Wave 2: Jagged crimson/rose terror burst ring
+      const u2 = (sp.elapsed - 0.14) / 0.58;
+      if (u2 > 0 && u2 < 1) {
+        const rx = 12 + u2 * 58;
+        const pts = 24;
+        ctx.globalAlpha = Math.sin(u2 * Math.PI) * 0.82;
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        for (let i = 0; i < pts; i++) {
+          const a = (i / pts) * Math.PI * 2;
+          const mult = i % 2 === 0 ? 1 : 1.15;
+          const x = sp.cx + Math.cos(a) * rx * mult;
+          const y = sp.cy + 1 + Math.sin(a) * rx * 0.5 * mult;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // 8 outward radial terror streaks along the isometric ground plane
+      if (sp.elapsed < 0.48) {
+        const rp = sp.elapsed / 0.48;
+        const r0 = 16 + rp * 28;
+        const r1 = r0 + 12;
+        ctx.globalAlpha = (1 - rp) * 0.82;
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const ca = Math.cos(a);
+          const sa = Math.sin(a) * 0.5;
+          ctx.moveTo(sp.cx + ca * r0, sp.cy + 1 + sa * r0);
+          ctx.lineTo(sp.cx + ca * r1, sp.cy + 1 + sa * r1);
+        }
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    for (const hp of this.holdPulses) {
+      const p = hp.elapsed / hp.duration;
+      const ease = 1 - (1 - Math.min(1, p / 0.65)) ** 3;
+      const fade = p < 0.12 ? p / 0.12 : (p < 0.65 ? 1 : Math.max(0, 1 - (p - 0.65) / 0.35));
+      ctx.save();
+
+      // Outer hexagonal frost-lock ring expanding outward
+      const rx = 14 + ease * 52;
+      const ry = rx * 0.5;
+      ctx.globalAlpha = fade * 0.88;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const vx = hp.cx + Math.cos(a) * rx;
+        const vy = hp.cy + 1 + Math.sin(a) * ry;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 6 crisp frost crystal diamonds at the hexagon vertices
+      if (p >= 0.08 && p < 0.85) {
+        ctx.fillStyle = '#e0f2fe';
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 1.1;
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const vx = hp.cx + Math.cos(a) * rx;
+          const vy = hp.cy + 1 + Math.sin(a) * ry;
+          const r = 3.6;
+          ctx.beginPath();
+          ctx.moveTo(vx, vy - r);
+          ctx.lineTo(vx + r, vy);
+          ctx.lineTo(vx, vy + r);
+          ctx.lineTo(vx - r, vy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // Inner contracting pale-cyan lock ring clamping shut
+      const lockRx = 32 - ease * 12;
+      ctx.globalAlpha = fade * 0.9;
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(hp.cx, hp.cy + 1, lockRx, lockRx * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    for (const ts of this.timeStops) {
+      ctx.save();
+
+      // 2 staggered expanding indigo temporal ripple rings
+      const delays = [0, 0.16];
+      for (let i = 0; i < delays.length; i++) {
+        const u = (ts.elapsed - delays[i]) / 0.68;
+        if (u <= 0 || u >= 1) continue;
+        const ease = 1 - (1 - u) ** 2;
+        const rx = 12 + ease * 72;
+        const ry = rx * 0.5;
+        ctx.globalAlpha = Math.sin(u * Math.PI) * 0.86;
+        if (i === 0) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(99, 102, 241, 0.15)';
+          ctx.strokeStyle = '#818cf8';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(ts.cx, ts.cy + 1, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.setLineDash([6, 5]);
+          ctx.strokeStyle = '#c7d2fe';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(ts.cx, ts.cy + 1, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Isometric clock dial & hands sweeping briefly then freezing dead still
+      if (ts.elapsed < 0.82) {
+        const dialAlpha = ts.elapsed < 0.10
+          ? ts.elapsed / 0.10
+          : (ts.elapsed < 0.58 ? 1 : Math.max(0, 1 - (ts.elapsed - 0.58) / 0.24));
+        const rx = 26;
+        const ry = 13;
+        ctx.setLineDash([]);
+        ctx.globalAlpha = dialAlpha * 0.92;
+        ctx.strokeStyle = '#a5b4fc';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(ts.cx, ts.cy + 1, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 12 radial hour tick marks around the dial
+        ctx.strokeStyle = '#c7d2fe';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          ctx.moveTo(ts.cx + ca * rx * 0.84, ts.cy + 1 + sa * ry * 0.84);
+          ctx.lineTo(ts.cx + ca * rx, ts.cy + 1 + sa * ry);
+        }
+        ctx.stroke();
+
+        // Hands snap to a stop after 0.26s
+        const sweep = Math.min(1, ts.elapsed / 0.26);
+        const s = 1 - (1 - sweep) ** 3;
+        const minA = -Math.PI * 0.5 + s * Math.PI * 1.45;
+        const hrA = -Math.PI * 0.5 + s * Math.PI * 0.35;
+
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(ts.cx, ts.cy + 1);
+        ctx.lineTo(ts.cx + Math.cos(minA) * rx * 0.78, ts.cy + 1 + Math.sin(minA) * ry * 0.78);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#e0e7ff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(ts.cx, ts.cy + 1);
+        ctx.lineTo(ts.cx + Math.cos(hrA) * rx * 0.48, ts.cy + 1 + Math.sin(hrA) * ry * 0.48);
+        ctx.stroke();
       }
 
       ctx.restore();
