@@ -1,7 +1,7 @@
 {
-  "name": "ularn-isometric-web",
+  "name": "ularn-2000",
   "version": "1.0.0",
-  "description": "Web-based isometric remake of the classic roguelike Ularn with walking animations",
+  "description": "ULarn 2000 — Web-based isometric remake of the classic roguelike Ularn with walking animations",
   "type": "module",
   "scripts": {
     "generate-data": "node scripts/generate-data.mjs",

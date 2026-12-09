@@ -927,7 +927,7 @@ export class UIController {
     } else if (this.activeDrawer === 'help') {
       panel.innerHTML = `
         <div class="drawer-header">
-          <h3>Ularn Controls & Quest Guide</h3>
+          <h3>ULarn 2000 Controls & Quest Guide</h3>
           <button class="close-x" id="drawer-close-btn">✕</button>
         </div>
         <div class="drawer-body help-body">
