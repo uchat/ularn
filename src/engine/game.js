@@ -2396,6 +2396,7 @@ export class UlarnGame {
     let power = dmg;
     let steps = 0;
     let anyKilled = false;
+    const shatteredTiles = [];
     while (power > 0 && steps++ < 200) {
       x += dx;
       y += dy;
@@ -2430,18 +2431,21 @@ export class UlarnGame {
         if (it === OBJ.OWALL) {
           if (power >= 50 + this.difficulty && this.level < VBOTTOM - 2 && x > 0 && x < MAXX - 1 && y > 0 && y < MAXY - 1) {
             lv.item[x][y] = 0;
+            shatteredTiles.push({ x, y, kind: 'wall' });
             this.addLog('The blast shatters the stone wall!', 'magic');
           }
           break;
         } else if (it === OBJ.OCLOSEDDOOR) {
           if (power >= 40) {
             lv.item[x][y] = 0;
+            shatteredTiles.push({ x, y, kind: 'door' });
             this.addLog('The door is blasted to splinters!', 'magic');
           }
           break;
         } else if (it === OBJ.OTHRONE) {
           if (power > 33) {
             lv.item[x][y] = OBJ.OTHRONE2;
+            shatteredTiles.push({ x, y, kind: 'throne' });
             this.createMonsterNear(MON_ID.GNOMEKING, 'throne');
             this.addLog('Your blast shatters the throne, angering the Gnome King!', 'danger');
           }
@@ -2450,6 +2454,7 @@ export class UlarnGame {
           if (power > 44 && !(this.difficulty > 3 && rnd(60) < 30)) {
             lv.item[x][y] = OBJ.OBOOK;
             lv.iarg[x][y] = this.level;
+            shatteredTiles.push({ x, y, kind: 'statue' });
             this.addLog('The Himmel statue crumbles, revealing a spellbook!', 'loot');
           }
           break;
@@ -2479,6 +2484,17 @@ export class UlarnGame {
       this.emit('sfx', { name: customSfx });
     }
     this.emit('projectile', style ? { path, color, style } : { path, color });
+    if (shatteredTiles.length > 0) {
+      this.emit('sfx', { name: 'vaporize' });
+      this.emit('aoe', {
+        x: shatteredTiles[0].x,
+        y: shatteredTiles[0].y,
+        color: '#94a3b8',
+        style: 'vaporize',
+        tiles: shatteredTiles,
+        noHeroRing: true,
+      });
+    }
     if (anyKilled) this.emit('sfx', { name: 'kill' });
   }
 

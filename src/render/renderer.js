@@ -2192,11 +2192,13 @@ export class IsoRenderer {
 
     for (const src of ev.tiles || []) {
       const iso = gridToIso(src.x, src.y);
-      const chipCols = src.kind === 'throne'
-        ? [...baseStoneCols, '#eab308']
-        : src.kind === 'statue'
-          ? [...baseStoneCols, '#e2e8f0']
-          : baseStoneCols;
+      const chipCols = src.kind === 'door'
+        ? ['#92400e', '#b45309', '#78350f', '#d97706']
+        : src.kind === 'throne'
+          ? [...baseStoneCols, '#eab308']
+          : src.kind === 'statue'
+            ? [...baseStoneCols, '#e2e8f0']
+            : baseStoneCols;
       const chips = [];
       for (let i = 0; i < 5; i++) {
         chips.push({
@@ -2256,6 +2258,7 @@ export class IsoRenderer {
     this.vaporizeRocks.push({
       cx: center.x,
       cy: center.y,
+      showCenterRing: !ev.noHeroRing,
       tiles,
       elapsed: 0,
       duration: 0.78,
@@ -3450,7 +3453,7 @@ export class IsoRenderer {
       const t = vr.elapsed;
       ctx.save();
 
-      if (t < 0.42) {
+      if (vr.showCenterRing !== false && t < 0.42) {
         const rp = t / 0.42;
         const rx = 14 + rp * 26;
         ctx.globalAlpha = (1 - rp) * 0.72;

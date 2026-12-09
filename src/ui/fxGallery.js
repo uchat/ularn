@@ -686,6 +686,15 @@ function ensureFxDialog() {
       sandboxGame.vaporizeRock();
       flushSandboxEvents('Vaporize Rock (vpr)', eventBar);
     }),
+    makeBtn('Pulverization Ray', () => {
+      prepareStage({ monId: 0 });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.currentLevel.item[HERO_X + off.dx * 2][HERO_Y + off.dy * 2] = OBJ.OWALL;
+      sandboxGame.fireMissile(22, 150, 'The pulverization ray blasts', dir, '#f43f5e');
+      flushSandboxEvents('Pulverization Ray', eventBar);
+    }),
     makeBtn('Make a Wall (mkw)', () => {
       prepareStage({ monId: 0 });
       sandboxGame.timers.confuse = 0;

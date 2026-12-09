@@ -5363,3 +5363,74 @@ test('Player teleports (Warp, Scroll of Teleportation, teleport trap) emit telep
     Math.random = origRandom;
   }
 });
+
+test('Scroll of Pulverization emits vaporize aoe (noHeroRing) and vaporize SFX when shattering walls, statues, thrones, or doors', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'PulvTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.difficulty = 0;
+
+  const lv = g.currentLevel;
+  const resetBoard = () => {
+    for (let x = 0; x < MAXX; x++) {
+      for (let y = 0; y < MAXY; y++) {
+        lv.mon[x][y] = 0;
+        lv.hitp[x][y] = 0;
+        lv.item[x][y] = 0;
+      }
+    }
+  };
+
+  // 1. Shattering a stone wall via Scroll of Pulverization (isScrollRay + dir 2 East)
+  resetBoard();
+  lv.item[22][8] = OBJ.OWALL;
+  g.consumeEvents();
+  g.pendingDirection = { spellIdx: 22, code: 'pulv', name: 'Pulverization', isScrollRay: true };
+  g.castSpellInDirection(2);
+  const wallEvs = g.consumeEvents();
+  assert.equal(lv.item[22][8], 0);
+  const wallProj = wallEvs.find((e) => e.type === 'projectile');
+  assert.ok(wallProj);
+  assert.equal(wallProj.color, '#f43f5e');
+  assert.equal(wallProj.style, undefined);
+  const wallAoe = wallEvs.find((e) => e.type === 'aoe');
+  assert.ok(wallAoe);
+  assert.equal(wallAoe.style, 'vaporize');
+  assert.equal(wallAoe.x, 22);
+  assert.equal(wallAoe.y, 8);
+  assert.equal(wallAoe.color, '#94a3b8');
+  assert.equal(wallAoe.noHeroRing, true);
+  assert.deepEqual(wallAoe.tiles, [{ x: 22, y: 8, kind: 'wall' }]);
+  assert.ok(wallEvs.some((e) => e.type === 'sfx' && e.name === 'vaporize'));
+
+  // 2. Shattering a statue, throne, and closed door
+  for (const [objId, expectedItem, kind] of [
+    [OBJ.OSTATUE, OBJ.OBOOK, 'statue'],
+    [OBJ.OTHRONE, OBJ.OTHRONE2, 'throne'],
+    [OBJ.OCLOSEDDOOR, 0, 'door'],
+  ]) {
+    resetBoard();
+    lv.item[22][8] = objId;
+    g.consumeEvents();
+    g.pendingDirection = { spellIdx: 22, code: 'pulv', name: 'Pulverization', isScrollRay: true };
+    g.castSpellInDirection(2);
+    const evs = g.consumeEvents();
+    assert.equal(lv.item[22][8], expectedItem);
+    const aoe = evs.find((e) => e.type === 'aoe');
+    assert.ok(aoe, `Expected vaporize aoe for ${kind}`);
+    assert.equal(aoe.style, 'vaporize');
+    assert.equal(aoe.noHeroRing, true);
+    assert.deepEqual(aoe.tiles, [{ x: 22, y: 8, kind }]);
+    assert.ok(evs.some((e) => e.type === 'sfx' && e.name === 'vaporize'));
+  }
+
+  // 3. Low-power missile failing to shatter wall emits no vaporize aoe or vaporize SFX
+  resetBoard();
+  lv.item[22][8] = OBJ.OWALL;
+  g.consumeEvents();
+  g.fireMissile(1, 30, 'Magic missile strikes', 2, '#60a5fa');
+  const weakEvs = g.consumeEvents();
+  assert.equal(lv.item[22][8], OBJ.OWALL);
+  assert.ok(!weakEvs.some((e) => e.type === 'aoe' && e.style === 'vaporize'));
+  assert.ok(!weakEvs.some((e) => e.type === 'sfx' && e.name === 'vaporize'));
+});
