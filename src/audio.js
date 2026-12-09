@@ -245,6 +245,23 @@ class SoundEngine {
         this.tone(165, 0.36, 'sawtooth', 0.08, 52, 0.03);
         this.tone(98, 0.44, 'triangle', 0.095, 38, 0.05);
         break;
+      case 'dehydrate':
+        this.noise(0.32, 1100, 3400, 0.085, 0, 2.0);
+        this.tone(420, 0.24, 'triangle', 0.05, 190, 0.02);
+        this.noise(0.18, 2800, 1400, 0.055, 0.16, 2.6);
+        break;
+      case 'phantasm':
+        this.tone(520, 0.24, 'sine', 0.05, 780, 0);
+        this.tone(555, 0.26, 'triangle', 0.045, 360, 0.02);
+        this.tone(1040, 0.18, 'sine', 0.035, 1320, 0.08);
+        this.tone(880, 0.22, 'triangle', 0.035, 580, 0.14);
+        break;
+      case 'demonSlash':
+        this.tone(150, 0.24, 'sawtooth', 0.085, 58, 0);
+        this.noise(0.14, 2600, 650, 0.11, 0.01, 1.8);
+        this.noise(0.16, 1500, 420, 0.085, 0.07, 1.4);
+        this.tone(240, 0.14, 'triangle', 0.055, 88, 0.05);
+        break;
       case 'levelup':
         [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.07, null, i * 0.09));
         break;

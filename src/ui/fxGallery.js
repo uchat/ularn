@@ -644,6 +644,36 @@ function ensureFxDialog() {
       sandboxGame.directSpell(26, 2000, 'Its heart stops instantly!', dir, { style: 'death' });
       flushSandboxEvents('Finger of Death (fgr)', eventBar);
     }),
+    makeBtn('Dehydration (dry)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'dry', name: 'Dehydration', color: '#f59e0b', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.directSpell(21, 110, 'The creature shrivels from intense dehydration!', dir, { style: 'dehydrate' });
+      flushSandboxEvents('Dehydration (dry)', eventBar);
+    }),
+    makeBtn('Phantasmal Forces (pha)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'pha', name: 'Phantasmal Forces', color: '#c084fc', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.directSpell(12, 34, 'The monster believes your deadly illusions!', dir, { style: 'phantasm' });
+      flushSandboxEvents('Phantasmal Forces (pha)', eventBar);
+    }),
+    makeBtn('Summon Demon (sum)', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.timers.confuse = 0;
+      const off = MON_OFFSETS[offsetIdx];
+      const dir = DIR_OFF.findIndex(([dx, dy]) => dx === off.dx && dy === off.dy);
+      sandboxGame.emit('sfx', { name: 'spell' });
+      sandboxGame.emit('spellCast', { code: 'sum', name: 'Summon Demon', color: '#f97316', fromX: HERO_X, fromY: HERO_Y });
+      sandboxGame.directSpell(35, 150, 'A summoned demon tears into your foe!', dir, { style: 'demon' });
+      flushSandboxEvents('Summon Demon (sum)', eventBar);
+    }),
     makeBtn('Invisibility (inv)', () => {
       prepareStage({ monId: selectedMonId });
       sandboxGame.timers.invis = 20;

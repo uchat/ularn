@@ -2112,7 +2112,7 @@ export class UlarnGame {
         this.addLog('A monster is conjured beside you!', 'warn');
         break;
       case 12: // pha
-        if (rnd(11) + 7 <= s.wis) this.directSpell(x, rnd(20) + 20 + clev, 'The monster believes your deadly illusions!', dir);
+        if (rnd(11) + 7 <= s.wis) this.directSpell(x, rnd(20) + 20 + clev, 'The monster believes your deadly illusions!', dir, { style: 'phantasm' });
         else {
           this.addLog("It didn't believe your illusions!", 'muted');
           this.emitSpellFizzle(tx, ty, { color: spColor, reason: 'dud', replaceSpellSfx: true });
@@ -2156,7 +2156,7 @@ export class UlarnGame {
         this.vaporizeRock();
         break;
       case 21: // dry
-        this.directSpell(x, 100 + clev, 'The creature shrivels from intense dehydration!', dir);
+        this.directSpell(x, 100 + clev, 'The creature shrivels from intense dehydration!', dir, { style: 'dehydrate' });
         break;
       case 22: // lit
         this.fireMissile(x, rnd(25) + 20 + (clev << 1), 'A crackling lightning bolt strikes', dir, '#fde047', { style: 'lightning' });
@@ -2242,7 +2242,7 @@ export class UlarnGame {
         this.pendingModal = 'genocide';
         return;
       case 35: // sum
-        if (rnd(100) > 30) this.directSpell(x, 150, 'A summoned demon tears into your foe!', dir);
+        if (rnd(100) > 30) this.directSpell(x, 150, 'A summoned demon tears into your foe!', dir, { style: 'demon' });
         else if (rnd(100) > 15) {
           this.addLog('Nothing seems to happen.', 'muted');
           this.emitSpellFizzle(tx, ty, { color: sp.color || '#f97316', reason: 'dud', replaceSpellSfx: true });
@@ -2310,7 +2310,13 @@ export class UlarnGame {
           ? 'sleep'
           : style === 'death'
             ? 'deathRay'
-            : null;
+            : style === 'dehydrate'
+              ? 'dehydrate'
+              : style === 'phantasm'
+                ? 'phantasm'
+                : style === 'demon'
+                  ? 'demonSlash'
+                  : null;
       if (customSfx) {
         for (let i = this.events.length - 1; i >= 0; i--) {
           if (this.events[i].type === 'sfx' && this.events[i].name === 'spell') {

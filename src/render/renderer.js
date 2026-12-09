@@ -88,6 +88,9 @@ export class IsoRenderer {
     this.webSnares = [];
     this.sleepEffects = [];
     this.deathRays = [];
+    this.dehydrations = [];
+    this.phantasms = [];
+    this.demonSlashes = [];
     this.glitterBursts = [];
     this.floatingTexts = [];
     this.hoveredTile = null;
@@ -288,6 +291,9 @@ export class IsoRenderer {
         this.webSnares = [];
         this.sleepEffects = [];
         this.deathRays = [];
+        this.dehydrations = [];
+        this.phantasms = [];
+        this.demonSlashes = [];
         this.glitterBursts = [];
         this.wallAnim.fill(0);
       } else if (ev.type === 'playerMove') {
@@ -488,6 +494,9 @@ export class IsoRenderer {
         if (ev.style === 'web') this.spawnWebSnare(ev, game);
         else if (ev.style === 'sleep') this.spawnSleepEffect(ev, game);
         else if (ev.style === 'death') this.spawnDeathRay(ev, game);
+        else if (ev.style === 'dehydrate') this.spawnDehydration(ev, game);
+        else if (ev.style === 'phantasm') this.spawnPhantasm(ev, game);
+        else if (ev.style === 'demon') this.spawnDemonSlash(ev, game);
       } else if (ev.type === 'aoe') {
         if (ev.style === 'cloudkill') {
           this.spawnCloudKill(ev.x, ev.y, game);
@@ -1965,6 +1974,192 @@ export class IsoRenderer {
     }
   }
 
+  /** Spawn a contracting parched-earth ring and siphoning moisture droplets for Dehydration. */
+  spawnDehydration(ev, game) {
+    if (!ev.reflected && ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+      const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const toIso = gridToIso(ev.x, ev.y);
+    const monId = game?.currentLevel?.mon[ev.x]?.[ev.y] || 0;
+    const isHuge = !ev.reflected && monId > 0 && isHugeMonster(MONSTERS[monId]);
+    const bodyH = isHuge ? 22 : 14;
+    const spread = isHuge ? 15 : 11;
+
+    const drops = [];
+    for (let i = 0; i < 9; i++) {
+      const ox = (Math.random() - 0.5) * spread * 2;
+      const oy = (Math.random() - 0.5) * 12;
+      drops.push({
+        sx: toIso.x + ox,
+        sy: toIso.y - bodyH + oy,
+        dx: ox * 1.4 + (Math.random() - 0.5) * 10,
+        rise: 26 + Math.random() * 16,
+        r: 2.0 + Math.random() * 1.0,
+        delay: Math.random() * 0.18,
+        life: 0.52 + Math.random() * 0.20,
+      });
+    }
+
+    this.dehydrations.push({
+      x: toIso.x,
+      y: toIso.y,
+      isHuge,
+      drops,
+      elapsed: 0,
+      duration: 0.92,
+      seed: Math.random() * 100,
+    });
+
+    this.shakeAmt = Math.max(this.shakeAmt, 2.5);
+
+    const sandCols = ['#f59e0b', '#fbbf24', '#d97706', '#fef3c7'];
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 18 + Math.random() * 26;
+      const life = 0.34 + Math.random() * 0.20;
+      this.particles.push({
+        wx: toIso.x + (Math.random() - 0.5) * 12,
+        wy: toIso.y - 12,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.5 - 10,
+        gravity: 70,
+        size: 1.5 + Math.random() * 0.9,
+        color: sandCols[i % sandCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+    for (let k = 0; k < 4; k++) {
+      const life = 0.42 + Math.random() * 0.24;
+      this.particles.push({
+        wx: toIso.x + (Math.random() - 0.5) * 14,
+        wy: toIso.y - 14 + (Math.random() - 0.5) * 6,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -24 - Math.random() * 12,
+        gravity: -8,
+        drag: 1.8,
+        size: 5.5 + Math.random() * 2.5,
+        grow: 7,
+        soft: true,
+        alpha: 0.36,
+        rgb: '186, 230, 253',
+        color: '#bae6fd',
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  /** Spawn shimmering violet illusion ripples and twin closing mirage silhouettes for Phantasmal Forces. */
+  spawnPhantasm(ev, game) {
+    if (!ev.reflected && ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+      const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const toIso = gridToIso(ev.x, ev.y);
+    const monId = game?.currentLevel?.mon[ev.x]?.[ev.y] || 0;
+    const isHuge = !ev.reflected && monId > 0 && isHugeMonster(MONSTERS[monId]);
+    const cy = toIso.y - (isHuge ? 22 : 16);
+
+    this.phantasms.push({
+      x: toIso.x,
+      y: cy,
+      isHuge,
+      elapsed: 0,
+      duration: 0.88,
+      seed: Math.random() * 100,
+    });
+
+    this.shakeAmt = Math.max(this.shakeAmt, 2.2);
+
+    const sparkCols = ['#f5d0fe', '#e879f9', '#c084fc', '#ffffff'];
+    for (let i = 0; i < 8; i++) {
+      const life = 0.36 + Math.random() * 0.24;
+      this.particles.push({
+        wx: toIso.x + (Math.random() - 0.5) * 18,
+        wy: cy + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.5) * 38,
+        vy: -14 - Math.random() * 18,
+        gravity: -12,
+        size: 1.5 + Math.random() * 0.9,
+        color: sparkCols[i % sparkCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  /** Spawn a hellfire summoning ring, 3 staggered fiery claw slashes, and brimstone embers for Summon Demon. */
+  spawnDemonSlash(ev, game) {
+    if (!ev.reflected && ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+      const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
+      this.playerAnim.flipX = f.flipX;
+      this.playerAnim.isBack = f.isBack;
+    }
+
+    const toIso = gridToIso(ev.x, ev.y);
+    const monId = game?.currentLevel?.mon[ev.x]?.[ev.y] || 0;
+    const isHuge = !ev.reflected && monId > 0 && isHugeMonster(MONSTERS[monId]);
+    const cy = toIso.y - (isHuge ? 24 : 16);
+    const footY = toIso.y + 4;
+    const flipX = (ev.fromX !== undefined && (ev.x - ev.fromX - (ev.y - ev.fromY)) < 0) ? -1 : 1;
+
+    this.demonSlashes.push({
+      x: toIso.x,
+      y: cy,
+      footY,
+      isHuge,
+      flipX,
+      elapsed: 0,
+      duration: 0.68,
+    });
+
+    this.shakeAmt = Math.max(this.shakeAmt, 4.5);
+
+    const sparkCols = ['#fef08a', '#fb923c', '#ef4444', '#f97316'];
+    for (let i = 0; i < 10; i++) {
+      const life = 0.28 + Math.random() * 0.24;
+      const spread = (Math.random() - 0.5) * 32;
+      this.particles.push({
+        wx: toIso.x + (Math.random() - 0.5) * 14,
+        wy: cy + (Math.random() - 0.5) * 10,
+        vx: flipX * (22 + Math.random() * 44) + spread,
+        vy: 12 + Math.random() * 34 - 18,
+        gravity: 48,
+        size: 1.5 + Math.random() * 1.1,
+        color: sparkCols[i % sparkCols.length],
+        life,
+        maxLife: life,
+      });
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const life = 0.42 + Math.random() * 0.2;
+      this.particles.push({
+        wx: toIso.x + Math.cos(a) * 6,
+        wy: cy + Math.sin(a) * 4,
+        vx: Math.cos(a) * (10 + Math.random() * 12),
+        vy: -14 - Math.random() * 14,
+        gravity: -8,
+        drag: 2.4,
+        size: 5 + Math.random() * 3.5,
+        grow: 8 + Math.random() * 4,
+        soft: true,
+        alpha: 0.55,
+        rgb: i % 2 === 0 ? '234, 88, 12' : '127, 29, 29',
+        color: '#ea580c',
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
   update(dt, game) {
     this.time += dt;
     const pa = this.playerAnim;
@@ -2347,6 +2542,18 @@ export class IsoRenderer {
     for (let i = this.deathRays.length - 1; i >= 0; i--) {
       this.deathRays[i].elapsed += dt;
       if (this.deathRays[i].elapsed >= this.deathRays[i].duration) this.deathRays.splice(i, 1);
+    }
+    for (let i = this.dehydrations.length - 1; i >= 0; i--) {
+      this.dehydrations[i].elapsed += dt;
+      if (this.dehydrations[i].elapsed >= this.dehydrations[i].duration) this.dehydrations.splice(i, 1);
+    }
+    for (let i = this.phantasms.length - 1; i >= 0; i--) {
+      this.phantasms[i].elapsed += dt;
+      if (this.phantasms[i].elapsed >= this.phantasms[i].duration) this.phantasms.splice(i, 1);
+    }
+    for (let i = this.demonSlashes.length - 1; i >= 0; i--) {
+      this.demonSlashes[i].elapsed += dt;
+      if (this.demonSlashes[i].elapsed >= this.demonSlashes[i].duration) this.demonSlashes.splice(i, 1);
     }
     for (let i = this.glitterBursts.length - 1; i >= 0; i--) {
       const gb = this.glitterBursts[i];
@@ -3152,6 +3359,198 @@ export class IsoRenderer {
         ctx.moveTo(sx + 1.6, sy + 4.0);
         ctx.lineTo(sx + 1.6, sy + 6.4);
         ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    for (const dh of this.dehydrations) {
+      const p = dh.elapsed / dh.duration;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (p < 0.85) {
+        const gp = p / 0.85;
+        const shrink = 1.12 - gp * 0.38;
+        const gAlpha = gp < 0.15
+          ? gp / 0.15
+          : Math.max(0, 1 - (gp - 0.15) / 0.85);
+        const rx = (dh.isHuge ? 22 : 16) * shrink;
+        const ry = rx * 0.5;
+
+        ctx.globalAlpha = gAlpha;
+        ctx.fillStyle = 'rgba(217, 119, 6, 0.24)';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(dh.x, dh.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 1.3;
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + 0.45 + Math.sin(dh.seed + i) * 0.2;
+          const midA = a + (i % 2 === 0 ? 0.22 : -0.22);
+          ctx.beginPath();
+          ctx.moveTo(dh.x + Math.cos(a) * rx * 0.18, dh.y + Math.sin(a) * ry * 0.18);
+          ctx.lineTo(dh.x + Math.cos(midA) * rx * 0.56, dh.y + Math.sin(midA) * ry * 0.56);
+          ctx.lineTo(dh.x + Math.cos(a) * rx * 0.92, dh.y + Math.sin(a) * ry * 0.92);
+          ctx.stroke();
+        }
+      }
+
+      for (const d of dh.drops) {
+        const u = (dh.elapsed - d.delay) / d.life;
+        if (u <= 0 || u >= 1) continue;
+        const ease = 1 - (1 - u) * (1 - u);
+        const dx = d.sx + d.dx * ease;
+        const dy = d.sy - d.rise * ease;
+        const dAlpha = u < 0.15
+          ? u / 0.15
+          : Math.max(0, 1 - (u - 0.45) / 0.55);
+
+        ctx.globalAlpha = dAlpha * 0.55;
+        ctx.strokeStyle = u < 0.55 ? '#7dd3fc' : '#fef3c7';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(dx - d.dx * 0.14, dy + d.rise * 0.14);
+        ctx.lineTo(dx, dy);
+        ctx.stroke();
+
+        ctx.globalAlpha = dAlpha;
+        ctx.fillStyle = u < 0.55 ? '#bae6fd' : '#fef3c7';
+        ctx.beginPath();
+        ctx.arc(dx, dy, d.r * (1 - u * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    for (const ph of this.phantasms) {
+      const p = ph.elapsed / ph.duration;
+      ctx.save();
+
+      const delays = [0, 0.14, 0.28];
+      const rippleCols = ['#e879f9', '#c084fc', '#a855f7'];
+      for (let i = 0; i < delays.length; i++) {
+        const u = (ph.elapsed - delays[i]) / 0.56;
+        if (u <= 0 || u >= 1) continue;
+        const shimmerX = Math.sin(ph.elapsed * 22 + ph.seed + i * 2.1) * 3.5;
+        const rx = (ph.isHuge ? 10 : 7) + u * (ph.isHuge ? 22 : 17);
+        const ry = rx * 0.72;
+        ctx.setLineDash(i === 1 ? [4, 4] : []);
+        ctx.globalAlpha = Math.sin(u * Math.PI) * 0.88;
+        ctx.strokeStyle = rippleCols[i];
+        ctx.lineWidth = 2.0 - i * 0.25;
+        ctx.beginPath();
+        ctx.ellipse(ph.x + shimmerX, ph.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (p >= 0.06 && p < 0.78) {
+        const mp = (p - 0.06) / 0.72;
+        const mAlpha = Math.sin(mp * Math.PI) * 0.75;
+        const spread = ph.isHuge ? 24 : 18;
+        const off = spread * (1 - mp * 0.78);
+        const waveY = Math.sin(mp * Math.PI * 2 + ph.seed) * 3;
+
+        ctx.setLineDash([]);
+        ctx.globalAlpha = mAlpha;
+        for (const side of [-1, 1]) {
+          const mx = ph.x + side * off;
+          const my = ph.y + side * waveY;
+          ctx.fillStyle = 'rgba(192, 132, 252, 0.38)';
+          ctx.strokeStyle = '#f5d0fe';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(mx, my - 11);
+          ctx.lineTo(mx + 6, my);
+          ctx.lineTo(mx, my + 11);
+          ctx.lineTo(mx - 6, my);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(mx, my - 1.5, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    for (const ds of this.demonSlashes) {
+      const p = ds.elapsed / ds.duration;
+      ctx.save();
+
+      // Brief hellfire summoning ring at the target's feet
+      if (p < 0.68) {
+        const rp = p / 0.68;
+        const rx = (ds.isHuge ? 16 : 12) + rp * 12;
+        const ry = rx * 0.5;
+        ctx.globalAlpha = Math.sin(rp * Math.PI) * 0.85;
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.26)';
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(ds.x, ds.footY, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 3 staggered diagonal fiery claw slashes ripping across the target
+      const delays = [0, 0.045, 0.09];
+      const offsets = [-8, 0, 8];
+      const scale = ds.isHuge ? 1.25 : 1;
+      const len = ds.isHuge ? 32 : 24;
+      ctx.lineCap = 'round';
+
+      for (let i = 0; i < delays.length; i++) {
+        const u = (ds.elapsed - delays[i]) / 0.48;
+        if (u <= 0 || u >= 1) continue;
+        const drawT = Math.min(1, u / 0.28);
+        const alpha = u < 0.28 ? 0.95 : Math.max(0, 1 - (u - 0.28) / 0.72);
+        const off = offsets[i] * scale;
+
+        const sx = ds.x - ds.flipX * (len * 0.5) + off * 0.55;
+        const sy = ds.y - len * 0.44 + off * 0.55;
+        const exFull = ds.x + ds.flipX * (len * 0.5) + off * 0.55;
+        const eyFull = ds.y + len * 0.44 + off * 0.55;
+        const ex = sx + (exFull - sx) * drawT;
+        const ey = sy + (eyFull - sy) * drawT;
+        const cpx = (sx + ex) * 0.5 + ds.flipX * 4 * scale;
+        const cpy = (sy + ey) * 0.5 - 4 * scale;
+
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+        ctx.stroke();
+
+        if (u < 0.55) {
+          ctx.globalAlpha = alpha * (1 - u / 0.55);
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+          ctx.stroke();
+        }
       }
 
       ctx.restore();
