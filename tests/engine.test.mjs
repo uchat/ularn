@@ -1397,6 +1397,14 @@ test('summoned demon backfire emits heavy fire monsterBreath and fire sfx withou
   g.stats.level = 15;
   g.stats.int = 25;
 
+  const lv = g.currentLevel;
+  for (let x = 0; x < MAXX; x++) {
+    for (let y = 0; y < MAXY; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+    }
+  }
+
   let triggered = false;
   for (let attempt = 0; attempt < 500 && !triggered; attempt++) {
     g.stats.hp = 200;
@@ -5296,4 +5304,62 @@ test('Teleport Away (tel) emits teleportAway directSpellFx + teleport SFX at sou
   assert.ok(beats[0].events.some((e) => e.type === 'sfx' && e.name === 'teleport'));
   assert.equal(beats[1].delay, PLAYER_TO_MONSTER_DELAY);
   assert.ok(beats[1].events.some((e) => e.type === 'monsterAttack'));
+});
+
+test('Player teleports (Warp, Scroll of Teleportation, teleport trap) emit teleportArrive FX after levelChange and deduplicated teleport SFX', () => {
+  const origRandom = Math.random;
+  try {
+    const g = new UlarnGame();
+    g.startNewGame('f', 'WarpTester', 0);
+    g.enterLevel(5, 20, 8, true);
+    g.stats.level = 12;
+    g.wizard = false;
+
+    // 1. Cross-floor Z Warp via selfTeleportCommand: emits levelChange THEN teleportArrive FX + single teleport SFX, no stairs SFX
+    Math.random = () => 0.1; // rnd(151)=16 >= 3 (survives), rnd(5)+5-3 = 3 (cross-floor)
+    g.consumeEvents();
+    g.selfTeleportCommand();
+    const warpEvs = g.consumeEvents();
+    const lvlIdx = warpEvs.findIndex((e) => e.type === 'levelChange');
+    const arriveIdx = warpEvs.findIndex((e) => e.type === 'directSpellFx' && e.style === 'teleportArrive');
+    assert.ok(lvlIdx >= 0, 'Expected levelChange on cross-floor warp');
+    assert.ok(arriveIdx > lvlIdx, 'Expected teleportArrive after levelChange so new-floor FX survives clear');
+    const arriveFx = warpEvs[arriveIdx];
+    assert.equal(arriveFx.x, g.px);
+    assert.equal(arriveFx.y, g.py);
+    assert.equal(arriveFx.color, '#38bdf8');
+    assert.equal(warpEvs.filter((e) => e.type === 'sfx' && e.name === 'teleport').length, 1);
+    assert.ok(!warpEvs.some((e) => e.type === 'sfx' && e.name === 'stairs'));
+
+    // 2. Scroll of Teleportation via readScroll(8): replaces generic magic SFX with single teleport SFX and emits teleportArrive
+    g.enterLevel(5, 20, 8, true);
+    Math.random = () => 0.5; // same-floor teleport
+    g.consumeEvents();
+    g.readScroll(8);
+    const scrollEvs = g.consumeEvents();
+    const scrollArrive = scrollEvs.find((e) => e.type === 'directSpellFx' && e.style === 'teleportArrive');
+    assert.ok(scrollArrive, 'Expected teleportArrive FX on Scroll of Teleportation');
+    assert.equal(scrollArrive.x, g.px);
+    assert.equal(scrollArrive.y, g.py);
+    assert.equal(scrollEvs.filter((e) => e.type === 'sfx' && e.name === 'teleport').length, 1);
+    assert.ok(!scrollEvs.some((e) => e.type === 'sfx' && e.name === 'magic'));
+
+    // 3. Teleport trap (sfx('teleport') emitted before teleportPlayer(false)): does not double-emit teleport SFX
+    g.consumeEvents();
+    g.emit('sfx', { name: 'teleport' });
+    g.teleportPlayer(false);
+    const trapEvs = g.consumeEvents();
+    assert.ok(trapEvs.some((e) => e.type === 'directSpellFx' && e.style === 'teleportArrive'));
+    assert.equal(trapEvs.filter((e) => e.type === 'sfx' && e.name === 'teleport').length, 1);
+
+    // 4. Rock death on selfTeleportCommand emits no teleportArrive FX
+    Math.random = () => 0.0; // rnd(151)=1 < 3 -> materialized inside solid rock
+    g.consumeEvents();
+    g.selfTeleportCommand();
+    const deathEvs = g.consumeEvents();
+    assert.equal(g.state, 'dead');
+    assert.ok(!deathEvs.some((e) => e.type === 'directSpellFx' && e.style === 'teleportArrive'));
+  } finally {
+    Math.random = origRandom;
+  }
 });

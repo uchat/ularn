@@ -724,6 +724,12 @@ function ensureFxDialog() {
       sandboxGame.teleportMonsterDir(dir);
       flushSandboxEvents('Teleport Away (tel)', eventBar);
     }),
+    makeBtn('Warp / Teleport In', () => {
+      prepareStage({ monId: selectedMonId });
+      sandboxGame.emit('sfx', { name: 'teleport' });
+      sandboxGame.emit('directSpellFx', { style: 'teleportArrive', x: HERO_X, y: HERO_Y, color: '#38bdf8' });
+      flushSandboxEvents('Warp / Teleport In', eventBar);
+    }),
     makeBtn('Invisibility (inv)', () => {
       prepareStage({ monId: selectedMonId });
       sandboxGame.timers.invis = 20;

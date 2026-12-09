@@ -517,6 +517,7 @@ export class IsoRenderer {
         else if (ev.style === 'demon') this.spawnDemonSlash(ev, game);
         else if (ev.style === 'makeWall') this.spawnMakeWall(ev, game);
         else if (ev.style === 'teleportAway') this.spawnTeleportAway(ev, game);
+        else if (ev.style === 'teleportArrive') this.spawnTeleportAway(ev, game, { arrive: true });
       } else if (ev.type === 'aoe') {
         if (ev.style === 'cloudkill') {
           this.spawnCloudKill(ev.x, ev.y, game);
@@ -2440,27 +2441,32 @@ export class IsoRenderer {
     }
   }
 
-  /** Spawn a transporter-style pinching cyan beam, rising scan rings, and star glints for Teleport Away. */
-  spawnTeleportAway(ev, game) {
-    if (ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
+  /** Spawn a transporter-style cyan beam, scan rings, and star glints (vanish or flipped arrival). */
+  spawnTeleportAway(ev, game, { arrive = false } = {}) {
+    if (arrive) {
+      const pa = this.playerAnim;
+      pa.gx = pa.fromX = pa.toX = ev.x;
+      pa.gy = pa.fromY = pa.toY = ev.y;
+      pa.t = 1;
+    } else if (ev.fromX !== undefined && (ev.x !== ev.fromX || ev.y !== ev.fromY)) {
       const f = deltaToFacing(ev.x - ev.fromX, ev.y - ev.fromY);
       this.playerAnim.flipX = f.flipX;
       this.playerAnim.isBack = f.isBack;
     }
 
     const iso = gridToIso(ev.x, ev.y);
-    const monId = ev.monId || 0;
-    const isHuge = monId > 0 && isHugeMonster(MONSTERS[monId]);
-    const colH = isHuge ? 50 : 38;
-    const colW = isHuge ? 16 : 12;
+    const monId = arrive ? 0 : (ev.monId || 0);
+    const isHuge = !arrive && monId > 0 && isHugeMonster(MONSTERS[monId]);
+    const colH = arrive ? 40 : (isHuge ? 50 : 38);
+    const colW = arrive ? 13 : (isHuge ? 16 : 12);
     const starCols = ['#ffffff', '#e0f2fe', '#7dd3fc', '#fde047'];
     const stars = [];
 
     for (let i = 0; i < 6; i++) {
       stars.push({
         dx: (Math.random() - 0.5) * colW * 1.4,
-        y0: -4 - Math.random() * (colH * 0.78),
-        vy: -16 - Math.random() * 18,
+        y0: arrive ? (-colH + Math.random() * (colH * 0.72)) : (-4 - Math.random() * (colH * 0.78)),
+        vy: arrive ? (12 + Math.random() * 14) : (-16 - Math.random() * 18),
         size: 2.6 + Math.random() * 1.8,
         delay: Math.random() * 0.14,
         color: starCols[i % starCols.length],
@@ -2471,6 +2477,7 @@ export class IsoRenderer {
       x: iso.x,
       y: iso.y,
       isHuge,
+      arrive,
       colH,
       colW,
       stars,
@@ -2485,9 +2492,9 @@ export class IsoRenderer {
         wx: iso.x + (Math.random() - 0.5) * colW * 1.5,
         wy: iso.y - Math.random() * colH,
         vx: (Math.random() - 0.5) * 18,
-        vy: -20 - Math.random() * 24,
-        gravity: -10,
-        drag: 1.8,
+        vy: arrive ? (-6 + Math.random() * 18) : (-20 - Math.random() * 24),
+        gravity: arrive ? 12 : -10,
+        drag: arrive ? 2.2 : 1.8,
         size: 1.4 + Math.random() * 1.1,
         color: moteCols[i % moteCols.length],
         life,
@@ -3531,10 +3538,10 @@ export class IsoRenderer {
       const baseY = tv.y + 2;
       ctx.save();
 
-      // Base flash ring expanding around the vacated tile
+      // Base flash ring expanding around the tile
       if (p < 0.75) {
         const rp = p / 0.75;
-        const rx = (tv.isHuge ? 16 : 12) + rp * 12;
+        const rx = tv.arrive ? (8 + rp * 16) : ((tv.isHuge ? 16 : 12) + rp * 12);
         ctx.globalAlpha = (1 - rp) * 0.85;
         ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
         ctx.strokeStyle = '#38bdf8';
@@ -3545,11 +3552,11 @@ export class IsoRenderer {
         ctx.stroke();
       }
 
-      // Pinching vertical transporter column
+      // Vertical transporter column (flaring open on arrival, pinching shut on vanish)
       if (p < 0.65) {
         const bp = p / 0.65;
         const beamAlpha = Math.sin(bp * Math.PI) * 0.85;
-        const w = tv.colW * (1 - bp * 0.72);
+        const w = tv.arrive ? (tv.colW * (0.28 + bp * 0.72)) : (tv.colW * (1 - bp * 0.72));
         ctx.globalAlpha = beamAlpha;
         ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
         ctx.fillRect(tv.x - w, baseY - tv.colH, w * 2, tv.colH);
@@ -3557,14 +3564,14 @@ export class IsoRenderer {
         ctx.fillRect(tv.x - w * 0.35, baseY - tv.colH, w * 0.7, tv.colH);
       }
 
-      // 2 rising horizontal transporter scan rings ascending the silhouette
+      // 2 horizontal transporter scan rings sweeping across the silhouette
       const ringDelays = [0, 0.14];
       const ringCols = ['#ffffff', '#7dd3fc'];
       for (let i = 0; i < ringDelays.length; i++) {
         const u = (t - ringDelays[i]) / 0.48;
         if (u <= 0 || u >= 1) continue;
-        const ryPos = baseY - u * tv.colH;
-        const rx = tv.colW * (1 - u * 0.35);
+        const ryPos = tv.arrive ? (baseY - (1 - u) * tv.colH) : (baseY - u * tv.colH);
+        const rx = tv.arrive ? (tv.colW * (0.65 + u * 0.35)) : (tv.colW * (1 - u * 0.35));
         ctx.globalAlpha = Math.sin(u * Math.PI) * 0.92;
         ctx.strokeStyle = ringCols[i];
         ctx.lineWidth = 1.6;
@@ -3573,15 +3580,16 @@ export class IsoRenderer {
         ctx.stroke();
       }
 
-      // Crisp 4-point star sparkles rising through the beam
+      // Crisp 4-point star sparkles drifting through the beam
       ctx.lineCap = 'round';
       for (const s of tv.stars) {
         const st = t - s.delay;
         if (st <= 0) continue;
         const su = st / (tv.duration - s.delay);
         if (su >= 1) continue;
-        const sx = tv.x + s.dx * (1 - su * 0.4);
-        const sy = baseY + s.y0 + s.vy * st;
+        const sx = tv.x + s.dx * (tv.arrive ? (0.6 + su * 0.4) : (1 - su * 0.4));
+        const rawSy = baseY + s.y0 + s.vy * st;
+        const sy = tv.arrive ? Math.min(baseY - 2, rawSy) : rawSy;
         const r = s.size * (0.65 + 0.35 * Math.sin(su * Math.PI));
         ctx.globalAlpha = (1 - su) * 0.95;
         ctx.strokeStyle = s.color;

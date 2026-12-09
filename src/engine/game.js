@@ -2773,13 +2773,28 @@ export class UlarnGame {
     }
     if (!this.wizard) this.stats.teleFlag = dest !== 0;
     if (dest !== this.level) {
-      this.enterLevel(dest);
+      this.enterLevel(dest, null, null, true, null);
     } else {
       this.px = rnd(MAXX - 2);
       this.py = rnd(MAXY - 2);
       this.positionPlayer();
       this.revealAround(this.px, this.py);
     }
+    if (!this.events.some((e) => e.type === 'sfx' && e.name === 'teleport')) {
+      for (let i = this.events.length - 1; i >= 0; i--) {
+        if (this.events[i].type === 'sfx' && this.events[i].name === 'magic') {
+          this.events.splice(i, 1);
+          break;
+        }
+      }
+      this.emit('sfx', { name: 'teleport' });
+    }
+    this.emit('directSpellFx', {
+      style: 'teleportArrive',
+      x: this.px,
+      y: this.py,
+      color: '#38bdf8',
+    });
   }
 
   selfTeleportCommand() {
