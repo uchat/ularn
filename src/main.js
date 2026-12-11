@@ -142,7 +142,27 @@ function flushPendingBeats() {
   ui.sync();
 }
 
+let beforeUnloadAttached = false;
+
+function handleBeforeUnload(ev) {
+  if (!game.shouldConfirmUnload()) return;
+  ev.preventDefault();
+  ev.returnValue = '';
+}
+
+function syncBeforeUnloadGuard() {
+  const shouldGuard = game.shouldConfirmUnload();
+  if (shouldGuard && !beforeUnloadAttached) {
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    beforeUnloadAttached = true;
+  } else if (!shouldGuard && beforeUnloadAttached) {
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+    beforeUnloadAttached = false;
+  }
+}
+
 function flushEventsAndSync() {
+  syncBeforeUnloadGuard();
   const events = game.consumeEvents();
   const beats = splitTurnEvents(events);
   if (beats.length <= 1) {
@@ -260,6 +280,7 @@ const ui = new UIController(game, renderer, {
     ui.resetDiaryState();
     ui.hideTitleTooltip();
     game.state = 'title';
+    syncBeforeUnloadGuard();
     canvas.style.cursor = 'default';
     ui.resetTitleSelection();
     titleScene.resetForTitle();

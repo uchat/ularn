@@ -5601,3 +5601,35 @@ test('TitleScene auto-stages latest saved hero and exposes smart archway metadat
     globalThis.localStorage = prevStorage;
   }
 });
+
+test('shouldConfirmUnload returns true only during active gameplay', () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    const g = new UlarnGame();
+    assert.equal(g.shouldConfirmUnload(), false, 'title screen does not prompt on reload');
+
+    g.startNewGame('f', 'Tester', 0);
+    assert.equal(g.shouldConfirmUnload(), true, 'active new game prompts on reload');
+    assert.equal(g.saveGame(), true);
+
+    g.die('fell into a pit');
+    assert.equal(g.state, 'dead');
+    assert.equal(g.shouldConfirmUnload(), false, 'dead game over screen does not prompt');
+
+    const reloaded = new UlarnGame();
+    assert.equal(reloaded.shouldConfirmUnload(), false);
+    assert.equal(reloaded.loadGame('f'), true);
+    assert.equal(reloaded.shouldConfirmUnload(), true, 'loaded active game prompts on reload');
+
+    reloaded.state = 'won';
+    assert.equal(reloaded.shouldConfirmUnload(), false, 'victory screen does not prompt');
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});

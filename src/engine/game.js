@@ -4310,4 +4310,8 @@ export class UlarnGame {
       return false;
     }
   }
+
+  shouldConfirmUnload() {
+    return this.state === 'playing';
+  }
 }
