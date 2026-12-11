@@ -22,7 +22,7 @@ import {
   TouchGestureController, clampPanOffset,
   TOUCH_PAN_THRESHOLD_PX, TOUCH_HOLD_DELAY,
 } from '../src/touchGestures.js';
-import { clampTitlePanOffset, TITLE_PAN_BOUNDS } from '../src/render/titleScene.js';
+import { TitleScene, clampTitlePanOffset, TITLE_PAN_BOUNDS } from '../src/render/titleScene.js';
 
 test('isometric projection round-trip accuracy', () => {
   for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
@@ -1560,14 +1560,25 @@ test('UlarnGame.getSaveSummary returns null without save and summarizes saved ch
     assert.equal(g.saveGame(), true);
 
     const summary = UlarnGame.getSaveSummary();
-    assert.deepEqual(summary, {
-      name: 'Sir Gimli',
-      cls: 'Dwarf',
-      classId: 'g',
-      level: 1,
-      floor: 'Town (H)',
-      balanceMode: 'casual',
-    });
+    assert.ok(Number.isFinite(summary?.savedAt) && summary.savedAt > 0);
+    assert.deepEqual(
+      {
+        name: summary.name,
+        cls: summary.cls,
+        classId: summary.classId,
+        level: summary.level,
+        floor: summary.floor,
+        balanceMode: summary.balanceMode,
+      },
+      {
+        name: 'Sir Gimli',
+        cls: 'Dwarf',
+        classId: 'g',
+        level: 1,
+        floor: 'Town (H)',
+        balanceMode: 'casual',
+      },
+    );
 
     g.enterLevel(4, 20, 8, true);
     g.stats.teleFlag = true;
@@ -3066,10 +3077,11 @@ test('Monster Diary records only actual combat kills, clears on new game, and pe
     assert.equal(reloaded.monsterDiaryUnread, false);
 
     // Legacy save without monsterDiary field defaults cleanly to {}
-    const parsed = JSON.parse(store.get('ularn_iso_save_v1'));
+    const slotKey = UlarnGame.getSlotKey(g.classId);
+    const parsed = JSON.parse(store.get(slotKey));
     delete parsed.monsterDiary;
     delete parsed.monsterDiarySeq;
-    store.set('ularn_iso_save_v1', JSON.stringify(parsed));
+    store.set(slotKey, JSON.stringify(parsed));
     const legacyLoaded = new UlarnGame();
     assert.equal(legacyLoaded.loadGame(), true);
     assert.deepEqual(legacyLoaded.monsterDiary, {});
@@ -3731,9 +3743,10 @@ test('diagnostic stats track sickness source and remaining turns across sources,
     assert.equal(reloaded.loadGame(), true);
     assert.deepEqual(reloaded.getDiagnosticStats().sickness, g.getDiagnosticStats().sickness);
 
-    const legacyPayload = JSON.parse(store.get('ularn_iso_save_v1'));
+    const slotKey = UlarnGame.getSlotKey(g.classId);
+    const legacyPayload = JSON.parse(store.get(slotKey));
     delete legacyPayload.sicknessSource;
-    store.set('ularn_iso_save_v1', JSON.stringify(legacyPayload));
+    store.set(slotKey, JSON.stringify(legacyPayload));
     const legacyLoaded = new UlarnGame();
     assert.equal(legacyLoaded.loadGame(), true);
     assert.deepEqual(legacyLoaded.getDiagnosticStats().sickness, {
@@ -5433,4 +5446,158 @@ test('Scroll of Pulverization emits vaporize aoe (noHeroRing) and vaporize SFX w
   assert.equal(lv.item[22][8], OBJ.OWALL);
   assert.ok(!weakEvs.some((e) => e.type === 'aoe' && e.style === 'vaporize'));
   assert.ok(!weakEvs.some((e) => e.type === 'sfx' && e.name === 'vaporize'));
+});
+
+test('8-slot per-hero saves isolate slots, silently overwrite same hero, and track latest save', () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    const elf = new UlarnGame();
+    elf.startNewGame('d', 'Legolas', 0);
+    assert.equal(elf.saveGame(), true);
+
+    const dwarf = new UlarnGame();
+    dwarf.startNewGame('g', 'Gimli', 1, 'casual');
+    dwarf.enterLevel(2, 15, 8, true);
+    assert.equal(dwarf.saveGame(), true);
+
+    const wiz = new UlarnGame();
+    wiz.startNewGame('b', 'Gandalf', 0);
+    wiz.enterLevel(5, 20, 8, true);
+    assert.equal(wiz.saveGame(), true);
+
+    const all = UlarnGame.getAllSaveSummaries();
+    assert.deepEqual(Object.keys(all).sort(), ['b', 'd', 'g']);
+    assert.equal(UlarnGame.getLatestSaveSummary()?.classId, 'b');
+    assert.equal(UlarnGame.hasSave('d'), true);
+    assert.equal(UlarnGame.hasSave('a'), false);
+
+    // Overwriting Elf updates Elf slot without disturbing Dwarf/Wizard, and makes Elf the latest save
+    elf.startNewGame('d', 'Thranduil', 0);
+    elf.enterLevel(3, 18, 8, true);
+    assert.equal(elf.saveGame(), true);
+
+    const after = UlarnGame.getAllSaveSummaries();
+    assert.equal(after.d.name, 'Thranduil');
+    assert.equal(after.d.floor, 'Dungeon 3');
+    assert.equal(after.g.name, 'Gimli');
+    assert.equal(after.b.name, 'Gandalf');
+    assert.equal(UlarnGame.getLatestSaveSummary()?.classId, 'd');
+
+    // loadGame(classId) loads the specific hero, while loadGame() loads the latest save
+    const loadedDwarf = new UlarnGame();
+    assert.equal(loadedDwarf.loadGame('g'), true);
+    assert.equal(loadedDwarf.playerName, 'Gimli');
+    assert.equal(loadedDwarf.classId, 'g');
+    assert.equal(loadedDwarf.level, 2);
+
+    const loadedLatest = new UlarnGame();
+    assert.equal(loadedLatest.loadGame(), true);
+    assert.equal(loadedLatest.playerName, 'Thranduil');
+    assert.equal(loadedLatest.classId, 'd');
+    assert.equal(loadedLatest.level, 3);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('legacy ularn_iso_save_v1 migrates automatically into hero slot and survives saving another hero', () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    // Produce a valid payload, then move it into the legacy v1 key without savedAt
+    const legacyHero = new UlarnGame();
+    legacyHero.startNewGame('h', 'Stallone', 0);
+    assert.equal(legacyHero.saveGame(), true);
+    const v2Key = UlarnGame.getSlotKey('h');
+    const payload = JSON.parse(store.get(v2Key));
+    delete payload.savedAt;
+    store.delete(v2Key);
+    store.set('ularn_iso_save_v1', JSON.stringify(payload));
+
+    assert.equal(UlarnGame.hasSave(), true);
+    assert.equal(UlarnGame.hasSave('h'), true);
+    const summary = UlarnGame.getSaveSummary('h');
+    assert.equal(summary?.name, 'Stallone');
+    assert.equal(summary?.classId, 'h');
+    assert.equal(store.has('ularn_iso_save_v1'), false);
+    assert.equal(store.has(v2Key), true);
+
+    // Saving a different hero preserves the migrated Rambo slot
+    const ogre = new UlarnGame();
+    ogre.startNewGame('a', 'Shrek', 0);
+    assert.equal(ogre.saveGame(), true);
+    assert.equal(UlarnGame.hasSave('h'), true);
+    assert.equal(UlarnGame.hasSave('a'), true);
+
+    const reloadedLegacy = new UlarnGame();
+    assert.equal(reloadedLegacy.loadGame('h'), true);
+    assert.equal(reloadedLegacy.playerName, 'Stallone');
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('TitleScene auto-stages latest saved hero and exposes smart archway metadata', () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const mockCanvas = {
+    clientWidth: 1280,
+    clientHeight: 800,
+    getContext: () => ({}),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 800 }),
+  };
+  try {
+    const selected = [];
+    const scene = new TitleScene(mockCanvas, {
+      onSelectHero(cls) {
+        selected.push(cls.id);
+      },
+    });
+
+    // With 0 saves, resetForTitle leaves stage empty
+    scene.resetForTitle();
+    assert.equal(scene.selectedClassId, null);
+    assert.equal(scene.getStagedHero(), null);
+    assert.equal(selected.length, 0);
+
+    // Save two heroes; resetForTitle auto-stages the latest one onto the stage
+    const g1 = new UlarnGame();
+    g1.startNewGame('a', 'Grog', 0);
+    g1.saveGame();
+    const g2 = new UlarnGame();
+    g2.startNewGame('e', 'Garrett', 0);
+    g2.enterLevel(2, 20, 8, true);
+    g2.saveGame();
+
+    scene.resetForTitle();
+    assert.equal(scene.selectedClassId, 'e');
+    assert.equal(scene.getStagedHero()?.cls.id, 'e');
+    assert.equal(selected.at(-1), 'e');
+    assert.equal(scene.getSaveSummaryFor('e')?.name, 'Garrett');
+    assert.equal(scene.getSaveSummaryFor('e')?.floor, 'Dungeon 2');
+    assert.equal(scene.getSaveSummaryFor('b'), null);
+
+    // Selecting an unsaved hero via stageHeroImmediately updates staged save lookup
+    scene.stageHeroImmediately('b');
+    assert.equal(scene.getStagedHero()?.cls.id, 'b');
+    assert.equal(scene.getSaveSummaryFor('b'), null);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
 });

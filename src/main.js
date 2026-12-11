@@ -187,6 +187,29 @@ function startNewRun(classId, name, difficulty, balanceMode) {
   flushEventsAndSync();
 }
 
+function loadSavedRun(classId) {
+  if (!game.loadGame(classId)) return false;
+  walkQueue = [];
+  pendingBeats = [];
+  isDragging = false;
+  dragPointerId = null;
+  dragMode = null;
+  cancelHoldRepeat();
+  cancelTouchGestures();
+  deathDialogTimer = 0;
+  ui.deferEndgameDialog = false;
+  ui.activeDrawer = null;
+  ui.resetDiaryState();
+  ui.hideTitleTooltip();
+  ui.setTitleLaunching(false);
+  ui.resetStatTracking();
+  ui.clearLogToasts();
+  canvas.style.cursor = '';
+  renderer.snapCameraToPlayer(game);
+  flushEventsAndSync();
+  return true;
+}
+
 const ui = new UIController(game, renderer, {
   onCycleHero(delta) {
     titleScene.cycleHero(delta);
@@ -206,27 +229,21 @@ const ui = new UIController(game, renderer, {
   onNewGame(classId, name, difficulty, balanceMode) {
     startNewRun(classId, name, difficulty, balanceMode);
   },
-  onLoadGame() {
-    if (titleScene.isLaunching) return;
-    if (game.loadGame()) {
-      walkQueue = [];
-      pendingBeats = [];
-      isDragging = false;
-      dragPointerId = null;
-      dragMode = null;
-      cancelHoldRepeat();
-      cancelTouchGestures();
-      deathDialogTimer = 0;
-      ui.deferEndgameDialog = false;
-      ui.activeDrawer = null;
-      ui.resetDiaryState();
-      ui.hideTitleTooltip();
+  onLoadGame(classId) {
+    const activeClassId = classId || titleScene.selectedClassId;
+    if (titleScene.isLaunching || !activeClassId || !UlarnGame.hasSave(activeClassId)) return;
+    ui.activeDrawer = null;
+    ui.renderDrawer();
+    ui.hideTitleTooltip();
+    ui.setTitleLaunching(true);
+    const started = titleScene.startLaunch(() => {
+      if (!loadSavedRun(activeClassId)) {
+        ui.setTitleLaunching(false);
+      }
+    }, activeClassId);
+    if (!started) {
       ui.setTitleLaunching(false);
-      ui.resetStatTracking();
-      ui.clearLogToasts();
-      canvas.style.cursor = '';
-      renderer.snapCameraToPlayer(game);
-      flushEventsAndSync();
+      loadSavedRun(activeClassId);
     }
   },
   onReturnToTitle() {
@@ -244,8 +261,8 @@ const ui = new UIController(game, renderer, {
     ui.hideTitleTooltip();
     game.state = 'title';
     canvas.style.cursor = 'default';
-    titleScene.resetForTitle();
     ui.resetTitleSelection();
+    titleScene.resetForTitle();
     ui.sync();
   },
   onWait() {
@@ -382,9 +399,13 @@ window.addEventListener('keydown', (ev) => {
       titleScene.cycleHero(1);
       return;
     }
-    if (ev.key === 'Enter' && titleScene.selectedClassId && ev.target?.tagName !== 'BUTTON') {
+    if (ev.key === 'Enter' && titleScene.hasStagedHero() && ev.target?.tagName !== 'BUTTON') {
       ev.preventDefault();
-      ui.triggerStartGame();
+      if (titleScene.getSaveSummaryFor(titleScene.selectedClassId)) {
+        ui.triggerContinueGame(titleScene.selectedClassId);
+      } else {
+        ui.triggerStartGame();
+      }
     }
     return;
   }
@@ -612,7 +633,11 @@ function handleTitleTap(clientX, clientY) {
     ui.toggleDrawer('scores');
   } else if (hit?.type === 'archway' && hit.canEnter) {
     ui.hideTitleTooltip();
-    ui.triggerStartGame();
+    if (hit.saveSummary) {
+      ui.triggerContinueGame(hit.classId);
+    } else {
+      ui.triggerStartGame();
+    }
   }
 }
 
@@ -1003,7 +1028,7 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 
-titleScene.refreshGraveyard();
+titleScene.resetForTitle();
 canvas.style.cursor = 'default';
 ui.sync();
 requestAnimationFrame(frame);

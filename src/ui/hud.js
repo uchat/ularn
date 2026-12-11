@@ -160,7 +160,7 @@ export class UIController {
     });
 
     this.els.continueBtn.addEventListener('click', () => {
-      this.cb.onLoadGame();
+      this.triggerContinueGame();
     });
 
     this.resetTitleSelection();
@@ -225,7 +225,7 @@ export class UIController {
 
     this.els.titleStatsPanel.classList.remove('hidden');
     this.els.startBtn.disabled = this.titleLaunching;
-    this.els.startBtn.textContent = 'Enter the Caverns of Ularn';
+    this.els.startBtn.textContent = 'Start New Game';
     this.refreshContinueButton();
   }
 
@@ -277,7 +277,7 @@ export class UIController {
     if (this.els.btnRandomName) this.els.btnRandomName.disabled = launching;
     if (this.els.diffSelect) this.els.diffSelect.disabled = launching;
     if (this.els.balanceSelect) this.els.balanceSelect.disabled = launching;
-    if (this.els.continueBtn) this.els.continueBtn.disabled = launching;
+    this.refreshContinueButton();
     if (this.els.btnHeroPrev) this.els.btnHeroPrev.disabled = launching;
     if (this.els.btnHeroNext) this.els.btnHeroNext.disabled = launching;
     if (this.els.btnTitleScores) this.els.btnTitleScores.disabled = launching;
@@ -293,29 +293,58 @@ export class UIController {
     this.cb.onRequestLaunch(this.selectedClassId, name, diff, balance);
   }
 
+  triggerContinueGame(classId = null) {
+    const targetId = classId || this.selectedClassId;
+    if (!targetId || this.titleLaunching) return;
+    if (!UlarnGame.hasSave(targetId)) return;
+    this.cb.onLoadGame(targetId);
+  }
+
   refreshContinueButton() {
-    const summary = UlarnGame.getSaveSummary();
-    if (!summary) {
+    const hasAnySave = UlarnGame.hasSave();
+    if (!hasAnySave) {
       this.els.continueRow?.classList.add('hidden');
       this.els.continueBtn?.classList.remove('continue-accent');
+      if (this.els.continueBtn) this.els.continueBtn.disabled = true;
       return;
     }
     this.els.continueRow?.classList.remove('hidden');
-    this.els.continueBtn.textContent = `▶ Continue · ${summary.name} (Lv ${summary.level} ${summary.cls} · ${summary.floor})`;
-    this.els.continueBtn.classList.toggle('continue-accent', !this.selectedClassId);
+    const summary = this.selectedClassId ? UlarnGame.getSaveSummary(this.selectedClassId) : null;
+    if (summary) {
+      this.els.continueBtn.disabled = this.titleLaunching;
+      this.els.continueBtn.textContent = `▶ Continue · ${summary.name} (Lv ${summary.level} ${summary.cls} · ${summary.floor})`;
+      this.els.continueBtn.classList.add('continue-accent');
+    } else {
+      this.els.continueBtn.disabled = true;
+      this.els.continueBtn.classList.remove('continue-accent');
+      const cls = CHARACTER_CLASSES.find((c) => c.id === this.selectedClassId);
+      this.els.continueBtn.textContent = cls ? `No Saved Game for ${cls.name}` : 'Select a Saved Hero to Continue';
+    }
   }
 
   updateTitleTooltip(hit, clientX, clientY) {
     const tip = this.els.titleTooltip;
     if (!tip) return;
-    if (!hit || (hit.type !== 'graveyard' && hit.type !== 'archway')) {
+    if (!hit || (hit.type !== 'graveyard' && hit.type !== 'archway' && hit.type !== 'hero')) {
       this.hideTitleTooltip();
       return;
     }
-    if (hit.type === 'archway') {
-      tip.textContent = hit.canEnter
-        ? 'Enter the Caverns of Ularn'
-        : 'Select a Hero first to enter Town';
+    if (hit.type === 'hero') {
+      const s = hit.saveSummary;
+      if (!s) {
+        this.hideTitleTooltip();
+        return;
+      }
+      tip.textContent = `Saved: ${s.name} · Lv ${s.level} ${s.cls} · ${s.floor}`;
+    } else if (hit.type === 'archway') {
+      if (!hit.canEnter) {
+        tip.textContent = 'Select a Hero first to enter Town';
+      } else if (hit.saveSummary) {
+        const s = hit.saveSummary;
+        tip.textContent = `▶ Continue · ${s.name} (Lv ${s.level} ${s.cls} · ${s.floor})`;
+      } else {
+        tip.textContent = `Start New Game as ${hit.className}`;
+      }
     } else if (hit.isSignpost || !hit.entry) {
       tip.textContent = 'Hall of Fame — Click to view runs';
     } else {

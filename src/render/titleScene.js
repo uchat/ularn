@@ -9,6 +9,7 @@ import {
   drawTombstone,
   drawVictoryMonument,
   drawGraveyardSignpost,
+  drawFloppyIcon,
 } from './tiles/titleProps.js';
 
 const GRID_W = 11;
@@ -108,6 +109,7 @@ export class TitleScene {
     this.camInitialized = false;
 
     this.plotEntries = [];
+    this.saveSummaries = {};
     this.heroes = CHARACTER_CLASSES.map((cls, idx) => {
       const slot = HERO_SLOTS[idx] || { gx: 3 + idx * 0.6, gy: 4 };
       const startItems = cls.startItems();
@@ -145,6 +147,53 @@ export class TitleScene {
     });
 
     this.refreshGraveyard();
+    this.refreshSaves();
+  }
+
+  refreshSaves() {
+    this.saveSummaries = UlarnGame.getAllSaveSummaries();
+  }
+
+  getSaveSummaryFor(classId) {
+    return classId ? (this.saveSummaries[classId] || null) : null;
+  }
+
+  getLatestSavedClassId() {
+    let latestId = null;
+    let latestSavedAt = -Infinity;
+    for (const h of this.heroes) {
+      const summary = this.saveSummaries[h.cls.id];
+      if (!summary) continue;
+      if (!latestId || summary.savedAt > latestSavedAt) {
+        latestId = h.cls.id;
+        latestSavedAt = summary.savedAt;
+      }
+    }
+    return latestId;
+  }
+
+  getStagedHero() {
+    return this.heroes.find((h) => h.state === 'on_stage') || null;
+  }
+
+  stageHeroImmediately(classId) {
+    const hero = this.heroes.find((h) => h.cls.id === classId);
+    if (!hero) return false;
+    const stageIso = gridToIso(STAGE_POS.gx, STAGE_POS.gy);
+    hero.gx = STAGE_POS.gx;
+    hero.gy = STAGE_POS.gy;
+    hero.fromWx = hero.ctrlWx = hero.toWx = stageIso.x;
+    hero.fromWy = hero.ctrlWy = hero.toWy = stageIso.y;
+    hero.state = 'on_stage';
+    hero.stageLift = 6;
+    hero.pathProgress = 1;
+    hero.walkAmt = 0;
+    hero.isBack = false;
+    hero.flipX = false;
+    hero.attackAmt = 0;
+    this.selectedClassId = hero.cls.id;
+    this.cb.onSelectHero?.(hero.cls);
+    return true;
   }
 
   /**
@@ -165,7 +214,7 @@ export class TitleScene {
   /**
    * Reset stage selection and hero positions when entering/returning to the title screen.
    */
-  resetForTitle() {
+  resetForTitle({ autoStageLatest = true } = {}) {
     this.selectedClassId = null;
     this.hovered = null;
     this.isLaunching = false;
@@ -195,6 +244,11 @@ export class TitleScene {
     }
 
     this.refreshGraveyard();
+    this.refreshSaves();
+    if (autoStageLatest) {
+      const latestId = this.getLatestSavedClassId();
+      if (latestId) this.stageHeroImmediately(latestId);
+    }
   }
 
   spawnDust(gx, gy, lift = 0, color = '#d6d3d1', count = 3) {
@@ -297,9 +351,10 @@ export class TitleScene {
     this.selectHero(this.heroes[nextIdx].cls.id);
   }
 
-  startLaunch(onComplete) {
-    if (this.isLaunching || !this.selectedClassId) return false;
-    const hero = this.heroes.find((h) => h.cls.id === this.selectedClassId);
+  startLaunch(onComplete, classId = null) {
+    const targetId = classId || this.selectedClassId;
+    if (this.isLaunching || !targetId) return false;
+    const hero = this.heroes.find((h) => h.cls.id === targetId);
     if (!hero) return false;
 
     this.isLaunching = true;
@@ -462,7 +517,7 @@ export class TitleScene {
             h.walkAmt = 0;
             h.isBack = false;
             h.flipX = false;
-            if (h.cls.id === this.selectedClassId) {
+            if (h.cls.id === this.selectedClassId && !this.isLaunching) {
               this.cb.onSelectHero?.(h.cls);
             }
           } else if (h.state === 'walking_to_lineup') {
@@ -549,7 +604,12 @@ export class TitleScene {
       const dx = (sx - sp.x) / heroRx;
       const dy = (sy - (sp.y - 14 * z)) / heroRy;
       if (dx * dx + dy * dy <= 1) {
-        return { type: 'hero', classId: hero.cls.id, hero };
+        return {
+          type: 'hero',
+          classId: hero.cls.id,
+          hero,
+          saveSummary: this.getSaveSummaryFor(hero.cls.id),
+        };
       }
     }
 
@@ -562,7 +622,14 @@ export class TitleScene {
       const dx = (sx - sp.x) / rx;
       const dy = (sy - (sp.y - 24 * z)) / ry;
       if (dx * dx + dy * dy <= 1) {
-        return { type: 'archway', canEnter: this.hasStagedHero() };
+        const staged = this.getStagedHero();
+        return {
+          type: 'archway',
+          canEnter: Boolean(staged),
+          classId: staged?.cls.id || null,
+          className: staged?.cls.name || null,
+          saveSummary: staged ? this.getSaveSummaryFor(staged.cls.id) : null,
+        };
       }
     }
 
@@ -629,12 +696,16 @@ export class TitleScene {
     return this.hitTest(clientX, clientY);
   }
 
-  drawHeroLabel(ctx, x, y, name, selected, hovered) {
+  drawHeroLabel(ctx, x, y, name, selected, hovered, hasSave = false) {
     ctx.save();
     ctx.font = selected || hovered
       ? 'bold 9.5px "Segoe UI", system-ui, sans-serif'
       : '600 9px "Segoe UI", system-ui, sans-serif';
-    const w = ctx.measureText(name).width + 10;
+    const iconSize = 8.5;
+    const gap = 3.5;
+    const textW = ctx.measureText(name).width;
+    const contentW = hasSave ? iconSize + gap + textW : textW;
+    const w = contentW + 10;
     ctx.fillStyle = selected
       ? 'rgba(180, 83, 9, 0.88)'
       : hovered
@@ -644,7 +715,9 @@ export class TitleScene {
       ? 'rgba(250, 204, 21, 0.9)'
       : hovered
         ? 'rgba(250, 204, 21, 0.65)'
-        : 'rgba(148, 163, 184, 0.3)';
+        : hasSave
+          ? 'rgba(56, 189, 248, 0.6)'
+          : 'rgba(148, 163, 184, 0.3)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(x - w / 2, y, w, 13, 4);
@@ -652,9 +725,16 @@ export class TitleScene {
     ctx.stroke();
 
     ctx.fillStyle = selected ? '#fef08a' : hovered ? '#fef3c7' : '#cbd5e1';
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(name, x, y + 6.5);
+    if (hasSave) {
+      const startX = x - contentW / 2;
+      drawFloppyIcon(ctx, startX, y + (13 - iconSize) / 2, iconSize);
+      ctx.textAlign = 'left';
+      ctx.fillText(name, startX + iconSize + gap, y + 6.5);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillText(name, x, y + 6.5);
+    }
     ctx.restore();
   }
 
@@ -732,10 +812,13 @@ export class TitleScene {
     {
       const iso = gridToIso(ARCHWAY_POS.gx, ARCHWAY_POS.gy);
       const archwayHovered = this.hovered?.type === 'archway' && this.hovered.canEnter;
+      const archwayMode = !this.selectedClassId
+        ? 'idle'
+        : (this.getSaveSummaryFor(this.selectedClassId) ? 'continue' : 'new_game');
       drawables.push({
         depth: ARCHWAY_POS.gx + ARCHWAY_POS.gy,
         order: 2,
-        draw: () => drawTownArchway(ctx, iso.x, iso.y, this.time, archwayHovered),
+        draw: () => drawTownArchway(ctx, iso.x, iso.y, this.time, archwayHovered, archwayMode),
       });
     }
 
@@ -803,7 +886,7 @@ export class TitleScene {
           });
 
           if (!isDeparting) {
-            this.drawHeroLabel(ctx, iso.x, hy + 6, hero.cls.name, selected, hovered);
+            this.drawHeroLabel(ctx, iso.x, hy + 6, hero.cls.name, selected, hovered, Boolean(this.saveSummaries[hero.cls.id]));
           }
         },
       });

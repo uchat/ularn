@@ -344,6 +344,15 @@ html, body {
   color: #fef3c7;
 }
 
+.secondary-btn:disabled {
+  background: rgba(30, 41, 59, 0.55);
+  color: var(--muted);
+  border-color: var(--border-soft);
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
 .continue-btn.continue-accent {
   background: rgba(14, 116, 144, 0.35);
   border-color: rgba(56, 189, 248, 0.65);

@@ -12,7 +12,8 @@ import {
   rnd, rund, generateLevel, fillMonst, makeMonst, newObject,
 } from './levelgen.js';
 
-const SAVE_KEY = 'ularn_iso_save_v1';
+const LEGACY_SAVE_KEY = 'ularn_iso_save_v1';
+const SAVE_SLOT_PREFIX = 'ularn_iso_save_v2_';
 const SCORES_KEY = 'ularn_iso_scores_v1';
 
 const RUST_ARMOR = {
@@ -4067,9 +4068,95 @@ export class UlarnGame {
     }
   }
 
+  static getSlotKey(classId) {
+    const cls = CHARACTER_CLASSES.find((c) => c.id === classId) || CHARACTER_CLASSES[5];
+    return `${SAVE_SLOT_PREFIX}${cls.id}`;
+  }
+
+  static _summarizePayload(p, fallbackClassId = null) {
+    if (!p || typeof p !== 'object') return null;
+    const cls = CHARACTER_CLASSES.find((c) => c.id === p.classId)
+      || (fallbackClassId ? CHARACTER_CLASSES.find((c) => c.id === fallbackClassId) : null)
+      || CHARACTER_CLASSES[5];
+    const levelIdx = Number.isInteger(p.level) ? p.level : 0;
+    const floor = p.stats?.teleFlag ? 'Floor ??' : (LEVEL_NAMES[levelIdx] || 'Town (H)');
+    return {
+      name: p.playerName || 'Adventurer',
+      cls: cls.name,
+      classId: cls.id,
+      level: Number(p.stats?.level) || 1,
+      floor,
+      balanceMode: p.balanceMode === 'casual' ? 'casual' : 'classic',
+      savedAt: Number.isFinite(Number(p.savedAt)) ? Number(p.savedAt) : 0,
+    };
+  }
+
+  static migrateLegacySave() {
+    try {
+      const storage = globalThis.localStorage;
+      if (!storage) return;
+      const raw = storage.getItem(LEGACY_SAVE_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      const cls = CHARACTER_CLASSES.find((c) => c.id === p?.classId) || CHARACTER_CLASSES[5];
+      const slotKey = UlarnGame.getSlotKey(cls.id);
+      if (!storage.getItem(slotKey)) {
+        const migrated = (p && typeof p === 'object') ? { ...p } : {};
+        if (!Number.isFinite(Number(migrated.savedAt))) migrated.savedAt = Date.now();
+        storage.setItem(slotKey, JSON.stringify(migrated));
+      }
+      storage.removeItem(LEGACY_SAVE_KEY);
+    } catch {
+      // Ignore corrupt legacy data
+    }
+  }
+
+  static getAllSaveSummaries() {
+    const summaries = {};
+    try {
+      UlarnGame.migrateLegacySave();
+      const storage = globalThis.localStorage;
+      if (!storage) return summaries;
+      for (const cls of CHARACTER_CLASSES) {
+        const raw = storage.getItem(UlarnGame.getSlotKey(cls.id));
+        if (!raw) continue;
+        try {
+          const p = JSON.parse(raw);
+          const summary = UlarnGame._summarizePayload(p, cls.id);
+          if (summary) summaries[cls.id] = summary;
+        } catch {
+          // Ignore corrupt slot
+        }
+      }
+    } catch {
+      // Ignore storage access failure
+    }
+    return summaries;
+  }
+
+  static getLatestSaveSummary() {
+    const all = UlarnGame.getAllSaveSummaries();
+    let latest = null;
+    for (const cls of CHARACTER_CLASSES) {
+      const summary = all[cls.id];
+      if (!summary) continue;
+      if (!latest || summary.savedAt > latest.savedAt) {
+        latest = summary;
+      }
+    }
+    return latest;
+  }
+
   saveGame() {
     try {
+      UlarnGame.migrateLegacySave();
+      let maxSavedAt = 0;
+      for (const s of Object.values(UlarnGame.getAllSaveSummaries())) {
+        if (s.savedAt > maxSavedAt) maxSavedAt = s.savedAt;
+      }
+      const savedAt = Math.max(Date.now(), maxSavedAt + 1);
       const payload = {
+        savedAt,
         playerName: this.playerName,
         classId: this.classId,
         rambo: this.rambo,
@@ -4105,8 +4192,9 @@ export class UlarnGame {
         facing: this.facing,
         diagnosticStats: this.diagnosticStats,
       };
-      globalThis.localStorage?.setItem(SAVE_KEY, JSON.stringify(payload));
-      this.addLog('Game saved to browser storage!', 'info');
+      const slotKey = UlarnGame.getSlotKey(this.classId);
+      globalThis.localStorage?.setItem(slotKey, JSON.stringify(payload));
+      this.addLog(`Game saved to ${this.classDef.name} slot!`, 'info');
       return true;
     } catch {
       this.addLog('Failed to save game.', 'danger');
@@ -4114,38 +4202,38 @@ export class UlarnGame {
     }
   }
 
-  static hasSave() {
+  static hasSave(classId = null) {
     try {
-      return Boolean(globalThis.localStorage?.getItem(SAVE_KEY));
+      UlarnGame.migrateLegacySave();
+      if (classId) {
+        return Boolean(globalThis.localStorage?.getItem(UlarnGame.getSlotKey(classId)));
+      }
+      return Boolean(UlarnGame.getLatestSaveSummary());
     } catch {
       return false;
     }
   }
 
-  static getSaveSummary() {
+  static getSaveSummary(classId = null) {
     try {
-      const raw = globalThis.localStorage?.getItem(SAVE_KEY);
-      if (!raw) return null;
-      const p = JSON.parse(raw);
-      const cls = CHARACTER_CLASSES.find((c) => c.id === p.classId) || CHARACTER_CLASSES[5];
-      const levelIdx = Number.isInteger(p.level) ? p.level : 0;
-      const floor = p.stats?.teleFlag ? 'Floor ??' : (LEVEL_NAMES[levelIdx] || 'Town (H)');
-      return {
-        name: p.playerName || 'Adventurer',
-        cls: cls.name,
-        classId: cls.id,
-        level: Number(p.stats?.level) || 1,
-        floor,
-        balanceMode: p.balanceMode === 'casual' ? 'casual' : 'classic',
-      };
+      UlarnGame.migrateLegacySave();
+      if (classId) {
+        const raw = globalThis.localStorage?.getItem(UlarnGame.getSlotKey(classId));
+        if (!raw) return null;
+        return UlarnGame._summarizePayload(JSON.parse(raw), classId);
+      }
+      return UlarnGame.getLatestSaveSummary();
     } catch {
       return null;
     }
   }
 
-  loadGame() {
+  loadGame(classId = null) {
     try {
-      const raw = globalThis.localStorage?.getItem(SAVE_KEY);
+      UlarnGame.migrateLegacySave();
+      const targetClassId = classId || UlarnGame.getLatestSaveSummary()?.classId;
+      if (!targetClassId) return false;
+      const raw = globalThis.localStorage?.getItem(UlarnGame.getSlotKey(targetClassId));
       if (!raw) return false;
       const p = JSON.parse(raw);
       const cls = CHARACTER_CLASSES.find((c) => c.id === p.classId) || CHARACTER_CLASSES[5];

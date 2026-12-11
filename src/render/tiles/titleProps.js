@@ -72,7 +72,7 @@ export function drawStageTile(ctx, cx, cy, { hasHero = false, hovered = false, t
  * Simple 2:1 isometric stone Town Archway serving as the expedition departure gate.
  * Pillars align along the +gx axis so departing heroes jog NE (-gy) cleanly through the opening.
  */
-export function drawTownArchway(ctx, cx, cy, time = 0, hovered = false) {
+export function drawTownArchway(ctx, cx, cy, time = 0, hovered = false, mode = 'idle') {
   ctx.save();
 
   // Soft ground shadow
@@ -172,6 +172,16 @@ export function drawTownArchway(ctx, cx, cy, time = 0, hovered = false) {
     '#1e293b',
     0.6,
   );
+  const keystoneFill = !hovered
+    ? '#e2e8f0'
+    : mode === 'continue'
+      ? '#38bdf8'
+      : '#facc15';
+  const keystoneStroke = !hovered
+    ? '#334155'
+    : mode === 'continue'
+      ? '#0284c7'
+      : '#ca8a04';
   drawPolygon(
     ctx,
     [
@@ -180,19 +190,20 @@ export function drawTownArchway(ctx, cx, cy, time = 0, hovered = false) {
       [cx + 0.5, cy + 3.75 - zTop],
       [cx - 7.5, cy - 0.25 - zTop],
     ],
-    hovered ? '#facc15' : '#e2e8f0',
-    hovered ? '#ca8a04' : '#334155',
+    keystoneFill,
+    keystoneStroke,
     hovered ? 0.9 : 0.7,
   );
 
-  drawBuildingSign(
-    ctx,
-    cx,
-    cy - 53,
-    'TOWN',
-    hovered ? 'rgba(180, 83, 9, 0.92)' : 'rgba(15,23,42,0.88)',
-    hovered ? '#fef08a' : '#fef3c7',
-  );
+  if (mode === 'new_game' || mode === 'continue') {
+    const isContinue = mode === 'continue';
+    const signText = isContinue ? 'CONTINUE' : 'NEW GAME';
+    const signBg = isContinue
+      ? (hovered ? 'rgba(2, 132, 199, 0.95)' : 'rgba(14, 116, 144, 0.9)')
+      : (hovered ? 'rgba(217, 119, 6, 0.96)' : 'rgba(180, 83, 9, 0.88)');
+    const signTextColor = isContinue ? '#e0f2fe' : '#fef08a';
+    drawBuildingSign(ctx, cx, cy - 53, signText, signBg, signTextColor);
+  }
   ctx.restore();
 }
 
@@ -502,6 +513,51 @@ export function drawGraveyardSignpost(ctx, cx, cy, hovered = false) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, cx, cy - 35);
+
+  ctx.restore();
+}
+
+/**
+ * Draw a flat Canvas 2D 3.5" floppy diskette save badge at (x, y) with side length `size`.
+ */
+export function drawFloppyIcon(ctx, x, y, size = 8.5) {
+  const s = size;
+  const notch = s * 0.22;
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Chamfered 3.5" diskette body
+  ctx.fillStyle = '#38bdf8';
+  ctx.strokeStyle = '#0c4a6e';
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(s - notch, 0);
+  ctx.lineTo(s, notch);
+  ctx.lineTo(s, s);
+  ctx.lineTo(0, s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Top metal sliding shutter + dark write-window slot
+  const shX = s * 0.2;
+  const shW = s * 0.56;
+  const shH = s * 0.34;
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(shX, 0.4, shW, shH);
+  ctx.fillStyle = '#0c4a6e';
+  ctx.fillRect(shX + shW * 0.58, 0.8, shW * 0.22, shH * 0.72);
+
+  // Bottom paper label + subtle ruled line
+  const lbX = s * 0.16;
+  const lbY = s * 0.52;
+  const lbW = s * 0.68;
+  const lbH = s * 0.42;
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(lbX, lbY, lbW, lbH);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(lbX + lbW * 0.14, lbY + lbH * 0.48, lbW * 0.72, Math.max(0.65, s * 0.08));
 
   ctx.restore();
 }
