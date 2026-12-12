@@ -43,11 +43,30 @@ globalThis.is_debug = is_debug;
 globalThis.showStats = function showStats() {
   if (!is_debug()) return;
   const stats = game.getDiagnosticStats();
-  const sick = stats.sickness;
-  const sickSummary = sick.active
-    ? `${sick.source} (${sick.remainingTurns} ${sick.remainingTurns === 1 ? 'turn' : 'turns'} remaining)`
+  const curseList = Object.values(stats.curses || {});
+  const activeCurses = curseList.filter((c) => c.active);
+  const activeSummary = activeCurses.length > 0
+    ? activeCurses
+      .map((c) => `${c.name} (${c.remainingTurns} ${c.remainingTurns === 1 ? 'turn' : 'turns'}, ${c.source})`)
+      .join(', ')
     : 'none';
-  console.log(`Diagnostic Stats — Walking steps: ${stats.walkingSteps} | Sickness: ${sickSummary}`);
+  console.log(
+    `Diagnostic Stats — Walking steps: ${stats.walkingSteps} | Active curses (${activeCurses.length}/${curseList.length}): ${activeSummary}`,
+  );
+  const rows = curseList.map((c) => ({
+    curse: c.name,
+    key: c.key,
+    status: c.status,
+    remainingTurns: c.remainingTurns,
+    source: c.source ?? '-',
+    affectedByTimeWarp: c.affectedByTimeWarp ? 'yes' : 'no',
+    effect: c.effect,
+  }));
+  if (typeof console.table === 'function') {
+    console.table(rows);
+  } else {
+    console.log(rows);
+  }
   return stats;
 };
 

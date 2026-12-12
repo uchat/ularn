@@ -3746,6 +3746,7 @@ test('diagnostic stats track sickness source and remaining turns across sources,
     const slotKey = UlarnGame.getSlotKey(g.classId);
     const legacyPayload = JSON.parse(store.get(slotKey));
     delete legacyPayload.sicknessSource;
+    delete legacyPayload.curseSources;
     store.set(slotKey, JSON.stringify(legacyPayload));
     const legacyLoaded = new UlarnGame();
     assert.equal(legacyLoaded.loadGame(), true);
@@ -3767,6 +3768,158 @@ test('diagnostic stats track sickness source and remaining turns across sources,
     source: null,
     remainingTurns: 0,
   });
+});
+
+test('diagnostic stats track all 7 curses, status, remainingTurns, source, metadata, save/load, and cures', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'CurseTester', 0);
+
+  // 1. Fresh game has all 7 curses inactive with expected metadata
+  const expectedKeys = ['blind', 'confuse', 'aggravate', 'hasteMonst', 'itching', 'clumsiness', 'halfDam'];
+  let curses = g.getDiagnosticStats().curses;
+  assert.deepEqual(Object.keys(curses), expectedKeys);
+  for (const key of expectedKeys) {
+    assert.equal(curses[key].key, key);
+    assert.equal(curses[key].status, 'inactive');
+    assert.equal(curses[key].active, false);
+    assert.equal(curses[key].remainingTurns, 0);
+    assert.equal(curses[key].source, null);
+    assert.equal(typeof curses[key].name, 'string');
+    assert.ok(curses[key].name.length > 0);
+    assert.equal(typeof curses[key].effect, 'string');
+    assert.ok(curses[key].effect.length > 0);
+    assert.equal(curses[key].affectedByTimeWarp, key !== 'blind' && key !== 'confuse');
+  }
+
+  // 2. Applying each curse updates status, active, remainingTurns, and source
+  g.quaffPotion(13); // potion of blindness
+  g.quaffPotion(14); // potion of confusion
+  const tx = g.px + 1;
+  const ty = g.py;
+  const monId = g.currentLevel.mon[tx][ty] || 1;
+  g.currentLevel.mon[tx][ty] = monId;
+  g.specialAttack(11, tx, ty, MONSTERS[monId]); // monster gaze overrides confuse source
+  g.readScroll(6); // scroll of aggravate monster
+  g.readScroll(10); // scroll of haste monster
+  g.applyCurse('itching', 42, 'exploding chest itching powder');
+  g.useDrugOnFloor(OBJ.OHASH); // hashish -> hasteMonst, halfDam, clumsiness
+  g.quaffPotion(22); // poison potion -> halfDam
+
+  curses = g.getDiagnosticStats().curses;
+  assert.equal(curses.blind.status, 'active');
+  assert.equal(curses.blind.active, true);
+  assert.equal(curses.blind.remainingTurns, g.timers.blind);
+  assert.equal(curses.blind.source, 'potion of blindness');
+
+  assert.equal(curses.confuse.status, 'active');
+  assert.equal(curses.confuse.remainingTurns, g.timers.confuse);
+  assert.equal(curses.confuse.source, `${MONSTERS[monId].name} gaze`);
+
+  assert.equal(curses.aggravate.status, 'active');
+  assert.equal(curses.aggravate.remainingTurns, g.timers.aggravate);
+  assert.equal(curses.aggravate.source, 'scroll of aggravate monster');
+
+  assert.equal(curses.hasteMonst.status, 'active');
+  assert.equal(curses.hasteMonst.remainingTurns, g.timers.hasteMonst);
+  assert.equal(curses.hasteMonst.source, 'hashish');
+
+  assert.equal(curses.itching.status, 'active');
+  assert.equal(curses.itching.remainingTurns, g.timers.itching);
+  assert.equal(curses.itching.source, 'exploding chest itching powder');
+
+  assert.equal(curses.clumsiness.status, 'active');
+  assert.equal(curses.clumsiness.remainingTurns, g.timers.clumsiness);
+  assert.equal(curses.clumsiness.source, 'hashish');
+
+  assert.equal(curses.halfDam.status, 'active');
+  assert.equal(curses.halfDam.remainingTurns, g.timers.halfDam);
+  assert.equal(curses.halfDam.source, 'poison potion');
+
+  // 3. clearDiagnosticStats resets walkingSteps without clearing active curses
+  g.enterLevel(0, 33, 8, true);
+  g.moveDir(2);
+  assert.ok(g.getDiagnosticStats().walkingSteps >= 1);
+  g.clearDiagnosticStats();
+  const afterClear = g.getDiagnosticStats();
+  assert.equal(afterClear.walkingSteps, 0);
+  for (const key of expectedKeys) {
+    assert.equal(afterClear.curses[key].status, 'active');
+    assert.equal(afterClear.curses[key].remainingTurns, g.timers[key]);
+  }
+
+  // 4. saveGame / loadGame preserves curseSources, supports pre-curseSources saves, and defaults legacy saves to 'unknown'
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    assert.equal(g.saveGame(), true);
+    const reloaded = new UlarnGame();
+    assert.equal(reloaded.loadGame(), true);
+    assert.deepEqual(reloaded.getDiagnosticStats().curses, g.getDiagnosticStats().curses);
+
+    const slotKey = UlarnGame.getSlotKey(g.classId);
+    const preCurseSourcesPayload = JSON.parse(store.get(slotKey));
+    delete preCurseSourcesPayload.curseSources;
+    store.set(slotKey, JSON.stringify(preCurseSourcesPayload));
+    const preCurseSourcesLoaded = new UlarnGame();
+    assert.equal(preCurseSourcesLoaded.loadGame(), true);
+    const preCurses = preCurseSourcesLoaded.getDiagnosticStats().curses;
+    assert.equal(preCurses.halfDam.source, 'poison potion');
+    for (const key of expectedKeys.filter((k) => k !== 'halfDam')) {
+      assert.equal(preCurses[key].status, 'active');
+      assert.equal(preCurses[key].source, 'unknown');
+    }
+
+    delete preCurseSourcesPayload.sicknessSource;
+    store.set(slotKey, JSON.stringify(preCurseSourcesPayload));
+    const legacyLoaded = new UlarnGame();
+    assert.equal(legacyLoaded.loadGame(), true);
+    const legacyCurses = legacyLoaded.getDiagnosticStats().curses;
+    for (const key of expectedKeys) {
+      assert.equal(legacyCurses[key].status, 'active');
+      assert.equal(legacyCurses[key].source, 'unknown');
+    }
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+
+  // 5. executeSpell(10) (cbl) clears blind immediately; removeCurses + waitTurn clears all remaining curses
+  g.timers.confuse = 0; // Ensure spell cast doesn't fizzle from confusion
+  g.curseSources.confuse = null;
+  g.spellKnown[10] = true;
+  g.stats.level = 5;
+  g.stats.int = 99;
+  for (let attempt = 0; attempt < 20 && g.timers.blind > 0; attempt++) {
+    g.stats.spells = 10;
+    g.executeSpell(10);
+  }
+  curses = g.getDiagnosticStats().curses;
+  assert.equal(curses.blind.status, 'inactive');
+  assert.equal(curses.blind.active, false);
+  assert.equal(curses.blind.remainingTurns, 0);
+  assert.equal(curses.blind.source, null);
+
+  g.removeCurses();
+  g.waitTurn();
+  curses = g.getDiagnosticStats().curses;
+  for (const key of expectedKeys) {
+    assert.equal(curses[key].status, 'inactive');
+    assert.equal(curses[key].active, false);
+    assert.equal(curses[key].remainingTurns, 0);
+    assert.equal(curses[key].source, null);
+  }
+
+  // 6. Direct timer mutation reports source 'unknown' while active and null after expiring
+  g.timers.itching = 1;
+  assert.equal(g.getDiagnosticStats().curses.itching.status, 'active');
+  assert.equal(g.getDiagnosticStats().curses.itching.source, 'unknown');
+  g.waitTurn();
+  assert.equal(g.getDiagnosticStats().curses.itching.status, 'inactive');
+  assert.equal(g.getDiagnosticStats().curses.itching.source, null);
 });
 
 test('adjustTime matches original ULarn time_change[] semantics for time warp, college, and permanence', () => {

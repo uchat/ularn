@@ -29,6 +29,37 @@ const CURSE_KEYS = [
   'blind', 'confuse', 'aggravate', 'hasteMonst', 'itching', 'clumsiness', 'halfDam',
 ];
 
+const CURSE_META = {
+  blind: {
+    name: 'Blindness',
+    effect: 'Cannot see surroundings or read scrolls, books, or fortunes',
+  },
+  confuse: {
+    name: 'Confusion',
+    effect: '75% chance of random movement; aimed spells fizzle',
+  },
+  aggravate: {
+    name: 'Aggravate Monsters',
+    effect: 'Wakes monsters on the floor and makes them pursue you',
+  },
+  hasteMonst: {
+    name: 'Haste Monsters',
+    effect: 'Monsters move and act twice per turn',
+  },
+  itching: {
+    name: 'Itching',
+    effect: '50% chance per turn to tear off equipped armor and shield',
+  },
+  clumsiness: {
+    name: 'Clumsiness',
+    effect: '33% chance per turn to drop wielded weapon',
+  },
+  halfDam: {
+    name: 'Sickness (Half Damage)',
+    effect: 'Halves melee attack damage dealt to monsters',
+  },
+};
+
 const EXTEND_KEYS = [
   'protection', 'dexCount', 'strCount', 'charm', 'invis', 'cancellation',
   'hasteSelf', 'globe', 'scareMonst', 'holdMonst', 'timeStop',
@@ -50,6 +81,8 @@ const TIME_CHANGE_KEYS = [
   'fireResist', 'globe', 'spiritPro', 'undeadPro', 'halfDam', 'seeInvis',
   'itching', 'clumsiness', 'wtw',
 ];
+
+const TIME_CHANGE_KEY_SET = new Set(TIME_CHANGE_KEYS);
 
 export class UlarnGame {
   constructor() {
@@ -84,7 +117,7 @@ export class UlarnGame {
     this.diagnosticStats = {
       walkingSteps: 0,
     };
-    this.sicknessSource = null;
+    this.curseSources = Object.fromEntries(CURSE_KEYS.map((k) => [k, null]));
 
     // Player stats & counters
     this.stats = {
@@ -182,24 +215,53 @@ export class UlarnGame {
     return this.balanceMode === 'casual';
   }
 
-  /** Apply sickness (half-damage) turns and record its latest source. */
-  applySickness(turns, source) {
-    if (turns <= 0) return;
-    this.timers.halfDam += turns;
-    this.sicknessSource = source;
+  get sicknessSource() {
+    return this.curseSources.halfDam;
   }
 
-  /** Return a snapshot of diagnostic counters. */
+  set sicknessSource(val) {
+    this.curseSources.halfDam = val;
+  }
+
+  /** Apply curse turns for a CURSE_KEYS entry and record its latest source. */
+  applyCurse(key, turns, source) {
+    if (!CURSE_KEYS.includes(key) || turns <= 0) return;
+    this.timers[key] += turns;
+    this.curseSources[key] = source;
+  }
+
+  /** Apply sickness (half-damage) turns and record its latest source. */
+  applySickness(turns, source) {
+    this.applyCurse('halfDam', turns, source);
+  }
+
+  /** Return a snapshot of diagnostic counters and curse statuses. */
   getDiagnosticStats() {
-    const remainingTurns = Math.max(0, this.timers?.halfDam || 0);
-    const active = remainingTurns > 0;
+    const curses = {};
+    for (const key of CURSE_KEYS) {
+      const meta = CURSE_META[key];
+      const remainingTurns = Math.max(0, this.timers?.[key] || 0);
+      const active = remainingTurns > 0;
+      curses[key] = {
+        key,
+        name: meta.name,
+        status: active ? 'active' : 'inactive',
+        active,
+        remainingTurns,
+        source: active ? (this.curseSources?.[key] || 'unknown') : null,
+        effect: meta.effect,
+        affectedByTimeWarp: TIME_CHANGE_KEY_SET.has(key),
+      };
+    }
+    const { active, source, remainingTurns } = curses.halfDam;
     return {
       ...this.diagnosticStats,
       sickness: {
         active,
-        source: active ? (this.sicknessSource || 'unknown') : null,
+        source,
         remainingTurns,
       },
+      curses,
     };
   }
 
@@ -688,7 +750,7 @@ export class UlarnGame {
     const trap = lv.iarg[x][y];
     if (rnd(11) < 7) {
       if (trap === 6) {
-        this.timers.aggravate += rnd(400);
+        this.applyCurse('aggravate', rnd(400), 'trapped door alarm');
         this.addLog('An alarm shrieks from the door!', 'danger');
         this.emit('sfx', { name: 'alarm' });
       } else if (trap === 7 || trap === 8) {
@@ -1258,7 +1320,7 @@ export class UlarnGame {
   altarDesecrate() {
     if (rnd(100) < 60) {
       this.createMonsterNear(Math.min(MON_ID.DEMONPRINCE, makeMonst(this.level + 3, this.genocided) + 8), 'altar');
-      this.timers.aggravate += 2500;
+      this.applyCurse('aggravate', 2500, 'altar desecration');
       this.addLog('The gods are furious at your desecration!', 'danger');
     } else if (rnd(100) < 5) {
       this.raiseLevel();
@@ -1273,7 +1335,7 @@ export class UlarnGame {
   altarIgnore() {
     if (rnd(100) < 30) {
       this.createMonsterNear(makeMonst(this.level + 2, this.genocided), 'altar');
-      this.timers.aggravate += rnd(450);
+      this.applyCurse('aggravate', rnd(450), 'ignored altar');
       this.addLog('Your indifference angers the shrine!', 'warn');
     }
   }
@@ -1482,8 +1544,8 @@ export class UlarnGame {
         return;
       }
       const trap = rnd(10);
-      if (trap === 1) { this.timers.itching += rnd(1000) + 100; this.addLog('Itching powder covers your armor!', 'warn'); }
-      else if (trap === 2) { this.timers.clumsiness += rnd(1600) + 200; this.addLog('You lose hand-eye coordination!', 'warn'); }
+      if (trap === 1) { this.applyCurse('itching', rnd(1000) + 100, 'exploding chest itching powder'); this.addLog('Itching powder covers your armor!', 'warn'); }
+      else if (trap === 2) { this.applyCurse('clumsiness', rnd(1600) + 200, 'exploding chest trap'); this.addLog('You lose hand-eye coordination!', 'warn'); }
       else if (trap === 3) { this.applySickness(rnd(1600) + 200, 'exploding chest noxious cloud'); this.addLog('A noxious cloud makes you sick!', 'warn'); }
 
       this.clearFloor();
@@ -1540,15 +1602,15 @@ export class UlarnGame {
       s.con = Math.max(3, s.con - 2); s.dex = Math.max(3, s.dex - 2); s.str = Math.max(3, s.str - 2);
     } else if (obj === OBJ.OSHROOMS) {
       this.addLog('Things start to get real spacey...', 'magic');
-      this.timers.hasteMonst += rnd(75) + 25;
-      this.timers.confuse += 30 + rnd(10);
+      this.applyCurse('hasteMonst', rnd(75) + 25, 'shrooms');
+      this.applyCurse('confuse', 30 + rnd(10), 'shrooms');
       s.wis += 2; s.cha += 2;
     } else if (obj === OBJ.OACID) {
       this.addLog('Technicolor visions flood your mind!', 'magic');
-      this.timers.confuse += 30 + rnd(10);
+      this.applyCurse('confuse', 30 + rnd(10), 'acid');
       s.wis += 2; s.int += 2;
       this.timers.awareness += 1500;
-      this.timers.aggravate += 1500;
+      this.applyCurse('aggravate', 1500, 'acid');
       const lv = this.currentLevel;
       for (let y = 0; y < MAXY; y++) {
         for (let x = 0; x < MAXX; x++) {
@@ -1558,11 +1620,11 @@ export class UlarnGame {
       }
     } else if (obj === OBJ.OHASH) {
       this.addLog('You feel deeply mellow...', 'magic');
-      this.timers.hasteMonst += rnd(75) + 25;
+      this.applyCurse('hasteMonst', rnd(75) + 25, 'hashish');
       s.int += 2; s.wis += 2;
       s.con = Math.max(3, s.con - 2); s.dex = Math.max(3, s.dex - 2);
       this.applySickness(300 + rnd(200), 'hashish');
-      this.timers.clumsiness += rnd(1800) + 200;
+      this.applyCurse('clumsiness', rnd(1800) + 200, 'hashish');
     } else if (obj === OBJ.OCOKE) {
       this.addLog('Pure adrenaline surges through your veins!', 'magic');
       s.dex = Math.max(3, s.dex - 2); s.con = Math.max(3, s.con - 2); s.cha += 3;
@@ -1753,8 +1815,8 @@ export class UlarnGame {
         this.addLog('You stagger and forget the layout of this floor!', 'warn');
         break;
       case 12: this.addLog('It tastes like ordinary water.', 'muted'); break;
-      case 13: this.timers.blind += 500; this.addLog('A dark veil blinds your eyes!', 'danger'); break;
-      case 14: this.timers.confuse += 20 + rnd(9); this.addLog('Your head spins in confusion!', 'warn'); break;
+      case 13: this.applyCurse('blind', 500, 'potion of blindness'); this.addLog('A dark veil blinds your eyes!', 'danger'); break;
+      case 14: this.applyCurse('confuse', 20 + rnd(9), 'potion of confusion'); this.addLog('Your head spins in confusion!', 'warn'); break;
       case 15:
         if (this.timers.hero === 0) { s.str += 11; s.int += 11; s.wis += 11; s.con += 11; s.dex += 11; s.cha += 11; }
         this.timers.hero += 250;
@@ -1812,7 +1874,7 @@ export class UlarnGame {
       case 3: this.addLog('The parchment is blank.', 'muted'); break;
       case 4: this.createMonsterNear(makeMonst(this.level + 1, this.genocided), 'scroll'); break;
       case 5: this.dropSomethingNear(this.px, this.py, this.level); break;
-      case 6: this.timers.aggravate += 800; this.addLog('Monsters stir angrily across the floor!', 'warn'); break;
+      case 6: this.applyCurse('aggravate', 800, 'scroll of aggravate monster'); this.addLog('Monsters stir angrily across the floor!', 'warn'); break;
       case 7: { // time warp
         let delta = Math.trunc((rnd(1000) - 850) / 100);
         if (delta === 0) delta = 1;
@@ -1823,7 +1885,7 @@ export class UlarnGame {
       }
       case 8: this.teleportPlayer(false); break;
       case 9: this.timers.awareness += 1800; break;
-      case 10: this.timers.hasteMonst += rnd(55) + 12; this.addLog('Monsters accelerate!', 'warn'); break;
+      case 10: this.applyCurse('hasteMonst', rnd(55) + 12, 'scroll of haste monster'); this.addLog('Monsters accelerate!', 'warn'); break;
       case 11:
         for (let y = 0; y < MAXY; y++) for (let x = 0; x < MAXX; x++) {
           const m = this.currentLevel.mon[x][y];
@@ -2106,6 +2168,7 @@ export class UlarnGame {
       }
       case 10: // cbl
         this.timers.blind = 0;
+        this.curseSources.blind = null;
         this.addLog('Your sight is restored!', 'heal');
         break;
       case 11: // cre
@@ -3557,7 +3620,7 @@ export class UlarnGame {
         return false;
       }
       case 11: // confuse
-        this.timers.confuse += 10 + rnd(10);
+        this.applyCurse('confuse', 10 + rnd(10), `${mon.name} gaze`);
         this.addLog(`The ${mon.name}'s gaze confuses you!`, 'warn');
         this.emit('monsterPsionics', {
           fromX: x, fromY: y, toX: this.px, toY: this.py,
@@ -3819,16 +3882,24 @@ export class UlarnGame {
     if (t.giantStr > 0 && --t.giantStr <= 0) { s.strExtra -= 20; needRecalc = true; }
     if (t.globe > 0 && --t.globe <= 0) { s.moreDefenses -= 10; needRecalc = true; }
 
-    if (t.blind > 0 && --t.blind <= 0) this.addLog('Your blindness lifts!', 'info');
-    if (t.confuse > 0 && --t.confuse <= 0) this.addLog('You regain your senses.', 'info');
+    if (t.blind > 0 && --t.blind <= 0) {
+      this.curseSources.blind = null;
+      this.addLog('Your blindness lifts!', 'info');
+    }
+    if (t.confuse > 0 && --t.confuse <= 0) {
+      this.curseSources.confuse = null;
+      this.addLog('You regain your senses.', 'info');
+    }
     if (t.halfDam > 0 && --t.halfDam <= 0) {
-      this.sicknessSource = null;
+      this.curseSources.halfDam = null;
       this.addLog('Your nausea fades — full strength restored.', 'info');
     }
     if (t.seeInvis > 0 && !this.hasItem(OBJ.OAMULET) && --t.seeInvis <= 0) this.addLog('Your vision returns to normal.', 'muted');
 
     for (const k of ['charm', 'invis', 'cancellation', 'wtw', 'hasteSelf', 'aggravate', 'scareMonst', 'stealth', 'holdMonst', 'hasteMonst', 'fireResist', 'spiritPro', 'undeadPro']) {
-      if (t[k] > 0) t[k]--;
+      if (t[k] > 0 && --t[k] <= 0 && Object.hasOwn(this.curseSources, k)) {
+        this.curseSources[k] = null;
+      }
     }
     if (t.awareness > 0 && !this.passives.orb) t.awareness--;
 
@@ -3838,13 +3909,19 @@ export class UlarnGame {
         this.addLog('Maddening itching forces you to tear off your armor!', 'warn');
         needRecalc = true;
       }
-      if (--t.itching <= 0) this.addLog('The itching subsides.', 'info');
+      if (--t.itching <= 0) {
+        this.curseSources.itching = null;
+        this.addLog('The itching subsides.', 'info');
+      }
     }
     if (t.clumsiness > 0) {
       if (t.clumsiness > 1 && this.wield >= 0 && this.currentLevel.item[this.px][this.py] === 0 && rnd(100) < 33) {
         this.dropInventorySlot(this.wield, { endTurn: false });
       }
-      if (--t.clumsiness <= 0) this.addLog('You feel less clumsy.', 'info');
+      if (--t.clumsiness <= 0) {
+        this.curseSources.clumsiness = null;
+        this.addLog('You feel less clumsy.', 'info');
+      }
     }
 
     if (needRecalc) this.recalc();
@@ -4169,7 +4246,8 @@ export class UlarnGame {
         outstandingTaxes: this.outstandingTaxes,
         stats: this.stats,
         timers: this.timers,
-        sicknessSource: this.sicknessSource,
+        sicknessSource: this.curseSources.halfDam,
+        curseSources: { ...this.curseSources },
         passives: this.passives,
         worldFlags: this.worldFlags,
         genocided: [...this.genocided],
@@ -4253,7 +4331,19 @@ export class UlarnGame {
       for (const k of TIMED_KEYS) {
         if (typeof this.timers[k] !== 'number' || Number.isNaN(this.timers[k])) this.timers[k] = 0;
       }
-      this.sicknessSource = (this.timers.halfDam > 0 && typeof p.sicknessSource === 'string') ? p.sicknessSource : null;
+      const savedSources = (p.curseSources && typeof p.curseSources === 'object') ? p.curseSources : null;
+      this.curseSources = {};
+      for (const k of CURSE_KEYS) {
+        if (this.timers[k] <= 0) {
+          this.curseSources[k] = null;
+        } else if (savedSources && typeof savedSources[k] === 'string') {
+          this.curseSources[k] = savedSources[k];
+        } else if (k === 'halfDam' && typeof p.sicknessSource === 'string') {
+          this.curseSources[k] = p.sicknessSource;
+        } else {
+          this.curseSources[k] = null;
+        }
+      }
       this.passives = p.passives;
       this.worldFlags = p.worldFlags || {};
       this.genocided = new Set(p.genocided || []);
