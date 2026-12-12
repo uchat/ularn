@@ -1,8 +1,8 @@
 import { drawIsoDiamond, drawIsoBox, drawBuildingSign, drawPolygon } from '../primitives.js';
 import { OBJ, ARMOR_IDS, WEAPON_IDS, POWERFUL_WEAPON_IDS, GEM_IDS } from '../../engine/constants.js';
 
-export function drawGold(ctx, cx, cy, time) {
-  const bob = Math.sin(time * 4 + cx) * 1.2;
+export function drawGold(ctx, cx, cy, time, opts = {}) {
+  const bob = opts.staticPose ? 0 : Math.sin(time * 4 + cx) * 1.2;
   ctx.fillStyle = '#ca8a04';
   ctx.beginPath(); ctx.ellipse(cx, cy + 1, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#facc15';
@@ -11,8 +11,8 @@ export function drawGold(ctx, cx, cy, time) {
   ctx.beginPath(); ctx.arc(cx, cy - 5 + bob * 0.5, 3.8, 0, Math.PI * 2); ctx.fill();
 }
 
-export function drawPotion(ctx, cx, cy, arg, time) {
-  const bob = Math.sin(time * 3.5 + arg) * 2;
+export function drawPotion(ctx, cx, cy, arg, time, opts = {}) {
+  const bob = opts.staticPose ? 0 : Math.sin(time * 3.5 + arg) * 2;
   const py = cy - 6 + bob;
   const colors = ['#ec4899', '#ef4444', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6'];
   const col = arg === 21 ? '#fde047' : colors[arg % colors.length];
@@ -55,13 +55,13 @@ export function drawPotion(ctx, cx, cy, arg, time) {
   ctx.fill();
   ctx.restore();
 
-  if (arg === 21) {
+  if (arg === 21 && !opts.hideSign) {
     drawBuildingSign(ctx, cx, cy - 24, 'CURE!', 'rgba(133,77,14,0.9)', '#fef08a');
   }
 }
 
-export function drawScroll(ctx, cx, cy, time) {
-  const bob = Math.sin(time * 3 + cx) * 1.5;
+export function drawScroll(ctx, cx, cy, time, opts = {}) {
+  const bob = opts.staticPose ? 0 : Math.sin(time * 3 + cx) * 1.5;
   ctx.fillStyle = '#fef3c7';
   ctx.strokeStyle = '#92400e';
   ctx.lineWidth = 1.2;
@@ -72,8 +72,8 @@ export function drawScroll(ctx, cx, cy, time) {
   ctx.fillRect(cx - 1.5, cy - 10 + bob, 3, 9);
 }
 
-export function drawBook(ctx, cx, cy, time) {
-  const bob = Math.sin(time * 3 + cx) * 1.5;
+export function drawBook(ctx, cx, cy, time, opts = {}) {
+  const bob = opts.staticPose ? 0 : Math.sin(time * 3 + cx) * 1.5;
   drawIsoBox(ctx, cx, cy + bob * 0.5, 9, 5, 4, '#7c3aed', '#5b21b6', '#f8fafc', '#1e1b4b');
 }
 
@@ -134,8 +134,8 @@ export function drawCookie(ctx, cx, cy) {
   ctx.restore();
 }
 
-export function drawLarnEye(ctx, cx, cy, time) {
-  const bob = Math.sin(time * 4) * 3;
+export function drawLarnEye(ctx, cx, cy, time, opts = {}) {
+  const bob = opts.staticPose ? 0 : Math.sin(time * 4) * 3;
   ctx.save();
   ctx.shadowColor = '#38bdf8';
   ctx.shadowBlur = 12;
@@ -144,11 +144,13 @@ export function drawLarnEye(ctx, cx, cy, time) {
   ctx.fillStyle = '#fef08a';
   ctx.beginPath(); ctx.arc(cx, cy - 10 + bob, 3.5, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
-  drawBuildingSign(ctx, cx, cy - 24, 'EYE OF LARN', 'rgba(12,74,110,0.9)', '#bae6fd');
+  if (!opts.hideSign) {
+    drawBuildingSign(ctx, cx, cy - 24, 'EYE OF LARN', 'rgba(12,74,110,0.9)', '#bae6fd');
+  }
 }
 
-export function drawDrug(ctx, cx, cy, obj, time) {
-  const bob = Math.sin(time * 3.5 + obj) * 1.6;
+export function drawDrug(ctx, cx, cy, obj, time, opts = {}) {
+  const bob = opts.staticPose ? 0 : Math.sin(time * 3.5 + obj) * 1.6;
   const by = cy - 8 + bob;
   const isPouch = obj === OBJ.OHASH || obj === OBJ.OSHROOMS;
 
@@ -273,9 +275,9 @@ export function drawDrug(ctx, cx, cy, obj, time) {
   ctx.restore();
 }
 
-export function drawLanceOfDeath(ctx, cx, cy, time) {
-  const bob = Math.sin(time * 3.8) * 2;
-  const glow = 8 + Math.sin(time * 4) * 3;
+export function drawLanceOfDeath(ctx, cx, cy, time, opts = {}) {
+  const bob = opts.staticPose ? 0 : Math.sin(time * 3.8) * 2;
+  const glow = opts.staticPose ? 6 : 8 + Math.sin(time * 4) * 3;
 
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.34)';
@@ -350,9 +352,9 @@ export function drawLanceOfDeath(ctx, cx, cy, time) {
   ctx.restore();
 }
 
-export function drawOrb(ctx, cx, cy, obj, time) {
+export function drawOrb(ctx, cx, cy, obj, time, opts = {}) {
   const isDragon = obj === OBJ.OORBOFDRAGON;
-  const bob = Math.sin(time * 3.5 + obj) * 2;
+  const bob = opts.staticPose ? 0 : Math.sin(time * 3.5 + obj) * 2;
   const oy = cy - 9 + bob;
   const r = 6.5;
 
@@ -484,7 +486,7 @@ function drawPowerfulWeapon(ctx, cx, cy, bob) {
   ctx.restore();
 }
 
-function drawGem(ctx, cx, cy, obj, bob, time) {
+function drawGem(ctx, cx, cy, obj, bob, time, opts = {}) {
   const gy = cy - 8 + bob;
   const pal = obj === OBJ.ODIAMOND
     ? { base: '#e0f2fe', light: '#ffffff', dark: '#93c5fd', stroke: '#ffffff' }
@@ -519,7 +521,7 @@ function drawGem(ctx, cx, cy, obj, bob, time) {
   drawIsoDiamond(ctx, cx, gy, 7, 7, null, pal.stroke, 1);
 
   // Subtle periodic 4-point glint
-  const twinkle = Math.sin(time * 3.2 + obj * 1.9);
+  const twinkle = opts.staticPose ? 0 : Math.sin(time * 3.2 + obj * 1.9);
   if (twinkle > 0.55) {
     const s = (twinkle - 0.55) / 0.45;
     const r = 3.6 * s;
@@ -619,13 +621,13 @@ function drawArmor(ctx, cx, cy, obj, bob) {
   ctx.restore();
 }
 
-export function drawFallbackItem(ctx, cx, cy, obj, time) {
-  const bob = Math.sin(time * 3.5 + obj) * 2;
+export function drawFallbackItem(ctx, cx, cy, obj, time, opts = {}) {
+  const bob = opts.staticPose ? 0 : Math.sin(time * 3.5 + obj) * 2;
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath(); ctx.ellipse(cx, cy + 2, 8, 4, 0, 0, Math.PI * 2); ctx.fill();
 
   if (GEM_IDS.has(obj)) {
-    drawGem(ctx, cx, cy, obj, bob, time);
+    drawGem(ctx, cx, cy, obj, bob, time, opts);
   } else if (obj === OBJ.OSHIELD) {
     drawShield(ctx, cx, cy, bob);
   } else if (ARMOR_IDS.has(obj)) {

@@ -23,6 +23,8 @@ import {
   TOUCH_PAN_THRESHOLD_PX, TOUCH_HOLD_DELAY,
 } from '../src/touchGestures.js';
 import { TitleScene, clampTitlePanOffset, TITLE_PAN_BOUNDS } from '../src/render/titleScene.js';
+import { drawItemIcon, getItemIconFraming, ITEM_ICON_SIZE } from '../src/ui/itemIcon.js';
+import { drawPropOrBuilding } from '../src/render/tiles/drawTile.js';
 
 test('isometric projection round-trip accuracy', () => {
   for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
@@ -5784,5 +5786,103 @@ test('shouldConfirmUnload returns true only during active gameplay', () => {
     assert.equal(reloaded.shouldConfirmUnload(), false, 'victory screen does not prompt');
   } finally {
     globalThis.localStorage = prevStorage;
+  }
+});
+
+test('drawItemIcon renders collectible items with DPR scaling and suppresses floating signs', () => {
+  const texts = [];
+  const mockCtx = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: '',
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    shadowColor: '',
+    shadowBlur: 0,
+    globalAlpha: 1,
+    save() {},
+    restore() {},
+    setTransform() {},
+    clearRect() {},
+    translate() {},
+    scale() {},
+    rotate() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    ellipse() {},
+    bezierCurveTo() {},
+    quadraticCurveTo() {},
+    roundRect() {},
+    fillRect() {},
+    strokeRect() {},
+    fill() {},
+    stroke() {},
+    measureText(text) { return { width: String(text).length * 6 }; },
+    fillText(text) { texts.push(String(text)); },
+  };
+  const makeCanvas = () => ({
+    width: 0,
+    height: 0,
+    style: {},
+    getContext: (kind) => (kind === '2d' ? mockCtx : null),
+  });
+
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const prevWindow = globalThis.window;
+  try {
+    globalThis.window = { devicePixelRatio: 2 };
+    const sampleItems = [
+      [OBJ.OGOLDPILE, 0],
+      [OBJ.ODIAMOND, 0],
+      [OBJ.ORUBY, 0],
+      [OBJ.OEMERALD, 0],
+      [OBJ.OSAPPHIRE, 0],
+      [OBJ.OPLATE, 2],
+      [OBJ.OELVENCHAIN, 0],
+      [OBJ.OSHIELD, 1],
+      [OBJ.ODAGGER, 1],
+      [OBJ.OHAMMER, 0],
+      [OBJ.OLANCE, 0],
+      [OBJ.OPOTION, 3],
+      [OBJ.OPOTION, 21],
+      [OBJ.OSCROLL, 4],
+      [OBJ.OBOOK, 1],
+      [OBJ.OCOOKIE, 0],
+      [OBJ.ORINGOFEXTRA, 1],
+      [OBJ.OORB, 0],
+      [OBJ.OORBOFDRAGON, 0],
+      [OBJ.OSPEED, 0],
+      [OBJ.OSHROOMS, 0],
+      [OBJ.OLARNEYE, 0],
+      [OBJ.OAMULET, 0],
+    ];
+
+    for (const [obj, arg] of sampleItems) {
+      const canvas = makeCanvas();
+      const framing = getItemIconFraming(obj, ITEM_ICON_SIZE);
+      assert.ok(framing.scale > 0);
+      drawItemIcon(canvas, obj, arg);
+      assert.equal(canvas.width, ITEM_ICON_SIZE * 2);
+      assert.equal(canvas.height, ITEM_ICON_SIZE * 2);
+      assert.equal(canvas.style.width, `${ITEM_ICON_SIZE}px`);
+      assert.equal(canvas.style.height, `${ITEM_ICON_SIZE}px`);
+    }
+    assert.deepEqual(texts, [], 'Pack item icons must suppress floating signs like CURE! and EYE OF LARN');
+
+    // Default dungeon/gallery rendering without hideSign still draws floating signs
+    drawPropOrBuilding(mockCtx, 0, 0, OBJ.OPOTION, 21, 0, 'dungeon');
+    drawPropOrBuilding(mockCtx, 0, 0, OBJ.OLARNEYE, 0, 0, 'dungeon');
+    assert.deepEqual(texts, ['CURE!', 'EYE OF LARN']);
+  } finally {
+    if (hadWindow) {
+      globalThis.window = prevWindow;
+    } else {
+      delete globalThis.window;
+    }
   }
 });

@@ -75,23 +75,23 @@ const OBJ_RENDERERS = {
   [OBJ.ODARTRAP]: (ctx, cx, cy) => drawArrowTrap(ctx, cx, cy),
   [OBJ.OTELEPORTER]: (ctx, cx, cy, { time }) => drawTeleporter(ctx, cx, cy, time),
   [OBJ.OANNIHILATION]: (ctx, cx, cy, { time }) => drawAnnihilation(ctx, cx, cy, time),
-  [OBJ.OGOLDPILE]: (ctx, cx, cy, { time }) => drawGold(ctx, cx, cy, time),
-  [OBJ.ODGOLD]: (ctx, cx, cy, { time }) => drawGold(ctx, cx, cy, time),
-  [OBJ.OMAXGOLD]: (ctx, cx, cy, { time }) => drawGold(ctx, cx, cy, time),
-  [OBJ.OKGOLD]: (ctx, cx, cy, { time }) => drawGold(ctx, cx, cy, time),
-  [OBJ.OPOTION]: (ctx, cx, cy, { arg, time }) => drawPotion(ctx, cx, cy, arg, time),
-  [OBJ.OSCROLL]: (ctx, cx, cy, { time }) => drawScroll(ctx, cx, cy, time),
-  [OBJ.OBOOK]: (ctx, cx, cy, { time }) => drawBook(ctx, cx, cy, time),
+  [OBJ.OGOLDPILE]: (ctx, cx, cy, { time, opts }) => drawGold(ctx, cx, cy, time, opts),
+  [OBJ.ODGOLD]: (ctx, cx, cy, { time, opts }) => drawGold(ctx, cx, cy, time, opts),
+  [OBJ.OMAXGOLD]: (ctx, cx, cy, { time, opts }) => drawGold(ctx, cx, cy, time, opts),
+  [OBJ.OKGOLD]: (ctx, cx, cy, { time, opts }) => drawGold(ctx, cx, cy, time, opts),
+  [OBJ.OPOTION]: (ctx, cx, cy, { arg, time, opts }) => drawPotion(ctx, cx, cy, arg, time, opts),
+  [OBJ.OSCROLL]: (ctx, cx, cy, { time, opts }) => drawScroll(ctx, cx, cy, time, opts),
+  [OBJ.OBOOK]: (ctx, cx, cy, { time, opts }) => drawBook(ctx, cx, cy, time, opts),
   [OBJ.OCOOKIE]: (ctx, cx, cy) => drawCookie(ctx, cx, cy),
-  [OBJ.OLARNEYE]: (ctx, cx, cy, { time }) => drawLarnEye(ctx, cx, cy, time),
-  [OBJ.OSPEED]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
-  [OBJ.OACID]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
-  [OBJ.OHASH]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
-  [OBJ.OSHROOMS]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
-  [OBJ.OCOKE]: (ctx, cx, cy, { obj, time }) => drawDrug(ctx, cx, cy, obj, time),
-  [OBJ.OLANCE]: (ctx, cx, cy, { time }) => drawLanceOfDeath(ctx, cx, cy, time),
-  [OBJ.OORB]: (ctx, cx, cy, { obj, time }) => drawOrb(ctx, cx, cy, obj, time),
-  [OBJ.OORBOFDRAGON]: (ctx, cx, cy, { obj, time }) => drawOrb(ctx, cx, cy, obj, time),
+  [OBJ.OLARNEYE]: (ctx, cx, cy, { time, opts }) => drawLarnEye(ctx, cx, cy, time, opts),
+  [OBJ.OSPEED]: (ctx, cx, cy, { obj, time, opts }) => drawDrug(ctx, cx, cy, obj, time, opts),
+  [OBJ.OACID]: (ctx, cx, cy, { obj, time, opts }) => drawDrug(ctx, cx, cy, obj, time, opts),
+  [OBJ.OHASH]: (ctx, cx, cy, { obj, time, opts }) => drawDrug(ctx, cx, cy, obj, time, opts),
+  [OBJ.OSHROOMS]: (ctx, cx, cy, { obj, time, opts }) => drawDrug(ctx, cx, cy, obj, time, opts),
+  [OBJ.OCOKE]: (ctx, cx, cy, { obj, time, opts }) => drawDrug(ctx, cx, cy, obj, time, opts),
+  [OBJ.OLANCE]: (ctx, cx, cy, { time, opts }) => drawLanceOfDeath(ctx, cx, cy, time, opts),
+  [OBJ.OORB]: (ctx, cx, cy, { obj, time, opts }) => drawOrb(ctx, cx, cy, obj, time, opts),
+  [OBJ.OORBOFDRAGON]: (ctx, cx, cy, { obj, time, opts }) => drawOrb(ctx, cx, cy, obj, time, opts),
 };
 
 export function drawPropOrBuilding(ctx, cx, cy, obj, arg, time, biome, opts = {}) {
@@ -100,5 +100,5 @@ export function drawPropOrBuilding(ctx, cx, cy, obj, arg, time, biome, opts = {}
     render(ctx, cx, cy, { obj, arg, time, biome, opts });
     return;
   }
-  drawFallbackItem(ctx, cx, cy, obj, time);
+  drawFallbackItem(ctx, cx, cy, obj, time, opts);
 }

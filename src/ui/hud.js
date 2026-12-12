@@ -5,6 +5,7 @@ import {
 import { UlarnGame } from '../engine/game.js';
 import { pickRandomHeroName } from './heroNames.js';
 import { MonsterDiaryView } from './monsterDiaryView.js';
+import { drawItemIcon, ITEM_ICON_SIZE } from './itemIcon.js';
 
 export class UIController {
   constructor(game, renderer, callbacks) {
@@ -859,7 +860,6 @@ export class UIController {
       for (let i = 0; i < g.inventoryLimit; i++) {
         const it = g.iven[i];
         if (!it) continue;
-        const letter = String.fromCharCode(97 + i);
         const tags = [];
         if (g.wield === i) tags.push('<span class="eq-tag">WIELDED</span>');
         if (g.wear === i) tags.push('<span class="eq-tag">WORN</span>');
@@ -879,7 +879,10 @@ export class UIController {
 
         itemsHtml.push(`
           <div class="inv-row">
-            <div class="inv-label"><kbd>${letter}</kbd> ${escapeHtml(g.itemLabel(it.obj, it.arg))} ${tags.join(' ')}</div>
+            <div class="inv-label">
+              <canvas class="inv-icon" width="${ITEM_ICON_SIZE}" height="${ITEM_ICON_SIZE}" data-obj="${it.obj}" data-arg="${it.arg ?? 0}" aria-hidden="true"></canvas>
+              <span class="inv-name">${escapeHtml(g.itemLabel(it.obj, it.arg))}${tags.length ? ` ${tags.join(' ')}` : ''}</span>
+            </div>
             <div class="inv-btns">${btns.join('')}</div>
           </div>
         `);
@@ -894,6 +897,9 @@ export class UIController {
           ${itemsHtml.length ? itemsHtml.join('') : '<div class="empty-msg">Your pack is empty.</div>'}
         </div>
       `;
+      panel.querySelectorAll('canvas.inv-icon').forEach((canvas) => {
+        drawItemIcon(canvas, Number(canvas.dataset.obj), Number(canvas.dataset.arg));
+      });
       panel.querySelectorAll('.mini-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (this.cb.onBeforeAction && !this.cb.onBeforeAction()) return;
