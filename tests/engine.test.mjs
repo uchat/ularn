@@ -25,6 +25,7 @@ import {
 import { TitleScene, clampTitlePanOffset, TITLE_PAN_BOUNDS } from '../src/render/titleScene.js';
 import { drawItemIcon, getItemIconFraming, ITEM_ICON_SIZE } from '../src/ui/itemIcon.js';
 import { drawPropOrBuilding } from '../src/render/tiles/drawTile.js';
+import { drawHero } from '../src/render/hero/drawHero.js';
 
 test('isometric projection round-trip accuracy', () => {
   for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
@@ -507,13 +508,12 @@ test('door electric shock emits electricShock and shock sfx events and deals dam
   assert.ok(shocked, 'Door electric shock should trigger within 40 attempts (6/11 chance each)');
 });
 
-test('POWERFUL_WEAPON_IDS partitions the 6 powerful weapons cleanly from regular weapons and OLANCE', () => {
+test('POWERFUL_WEAPON_IDS partitions the 5 powerful weapons cleanly from regular weapons, OLANCE, and OSLAYER', () => {
   const expectedPowerful = [
     OBJ.OSWORD,
     OBJ.OSWORDofSLASHING,
     OBJ.OHAMMER,
     OBJ.OVORPAL,
-    OBJ.OSLAYER,
     OBJ.OPSTAFF,
   ];
   const expectedRegular = [
@@ -530,7 +530,10 @@ test('POWERFUL_WEAPON_IDS partitions the 6 powerful weapons cleanly from regular
     assert.ok(WEAPON_IDS.has(id));
     assert.ok(POWERFUL_WEAPON_IDS.has(id));
   }
+  assert.ok(WEAPON_IDS.has(OBJ.OLANCE));
   assert.ok(!POWERFUL_WEAPON_IDS.has(OBJ.OLANCE));
+  assert.ok(WEAPON_IDS.has(OBJ.OSLAYER));
+  assert.ok(!POWERFUL_WEAPON_IDS.has(OBJ.OSLAYER));
   for (const id of expectedRegular) {
     assert.ok(WEAPON_IDS.has(id));
     assert.ok(!POWERFUL_WEAPON_IDS.has(id));
@@ -5848,6 +5851,7 @@ test('drawItemIcon renders collectible items with DPR scaling and suppresses flo
       [OBJ.ODAGGER, 1],
       [OBJ.OHAMMER, 0],
       [OBJ.OLANCE, 0],
+      [OBJ.OSLAYER, 0],
       [OBJ.OPOTION, 3],
       [OBJ.OPOTION, 21],
       [OBJ.OSCROLL, 4],
@@ -5872,6 +5876,10 @@ test('drawItemIcon renders collectible items with DPR scaling and suppresses flo
       assert.equal(canvas.style.width, `${ITEM_ICON_SIZE}px`);
       assert.equal(canvas.style.height, `${ITEM_ICON_SIZE}px`);
     }
+    assert.deepEqual(
+      getItemIconFraming(OBJ.OSLAYER, ITEM_ICON_SIZE),
+      getItemIconFraming(OBJ.OLANCE, ITEM_ICON_SIZE),
+    );
     assert.deepEqual(texts, [], 'Pack item icons must suppress floating signs like CURE! and EYE OF LARN');
 
     // Default dungeon/gallery rendering without hideSign still draws floating signs
@@ -5884,5 +5892,96 @@ test('drawItemIcon renders collectible items with DPR scaling and suppresses flo
     } else {
       delete globalThis.window;
     }
+  }
+});
+
+test('OBJ.OSLAYER renders with bespoke arcane-violet glow on floor, in static icons, and when wielded by hero', () => {
+  function createTrackingCtx() {
+    const shadowColors = [];
+    const shadowBlurs = [];
+    const stateStack = [];
+    const ctx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: '',
+      lineJoin: '',
+      globalAlpha: 1,
+      _shadowColor: '',
+      _shadowBlur: 0,
+      get shadowColor() { return this._shadowColor; },
+      set shadowColor(v) { this._shadowColor = v; shadowColors.push(v); },
+      get shadowBlur() { return this._shadowBlur; },
+      set shadowBlur(v) { this._shadowBlur = v; shadowBlurs.push(v); },
+      save() {
+        stateStack.push({
+          fillStyle: this.fillStyle,
+          strokeStyle: this.strokeStyle,
+          lineWidth: this.lineWidth,
+          _shadowColor: this._shadowColor,
+          _shadowBlur: this._shadowBlur,
+        });
+      },
+      restore() {
+        const prev = stateStack.pop();
+        if (prev) {
+          this.fillStyle = prev.fillStyle;
+          this.strokeStyle = prev.strokeStyle;
+          this.lineWidth = prev.lineWidth;
+          this._shadowColor = prev._shadowColor;
+          this._shadowBlur = prev._shadowBlur;
+        }
+      },
+      setLineDash() {},
+      translate() {},
+      scale() {},
+      rotate() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      ellipse() {},
+      bezierCurveTo() {},
+      quadraticCurveTo() {},
+      roundRect() {},
+      fillRect() {},
+      strokeRect() {},
+      fill() {},
+      stroke() {},
+    };
+    return { ctx, shadowColors, shadowBlurs };
+  }
+
+  // Animated floor Slayer uses pulsing arcane-violet glow
+  const animFloor = createTrackingCtx();
+  drawPropOrBuilding(animFloor.ctx, 0, 0, OBJ.OSLAYER, 0, 0.4, 'dungeon');
+  assert.ok(animFloor.shadowColors.includes('#a855f7'));
+  assert.ok(animFloor.shadowBlurs.some((b) => b > 6));
+  assert.equal(animFloor.ctx.shadowBlur, 0);
+
+  // Static icon pose uses steady glow = 6
+  const staticFloor = createTrackingCtx();
+  drawPropOrBuilding(staticFloor.ctx, 0, 0, OBJ.OSLAYER, 0, 1.25, 'dungeon', { staticPose: true });
+  assert.ok(staticFloor.shadowColors.includes('#a855f7'));
+  assert.ok(staticFloor.shadowBlurs.includes(6));
+
+  // Regular/powerful fallback (e.g. Sunsword) leaves shadow glow unset
+  const swordFloor = createTrackingCtx();
+  drawPropOrBuilding(swordFloor.ctx, 0, 0, OBJ.OSWORD, 0, 1.25, 'dungeon');
+  assert.equal(swordFloor.shadowColors.length, 0);
+  assert.equal(swordFloor.shadowBlurs.length, 0);
+
+  // Hero wielding Slayer renders cleanly in Front and Back views with #a855f7 glow
+  for (const isBack of [false, true]) {
+    const heroRun = createTrackingCtx();
+    drawHero(heroRun.ctx, 0, 0, {
+      classDef: CHARACTER_CLASSES[0],
+      isBack,
+      wieldObj: OBJ.OSLAYER,
+      time: 0.5,
+    });
+    assert.ok(heroRun.shadowColors.includes('#a855f7'), `Expected Slayer glow in ${isBack ? 'Back' : 'Front'} view`);
+    assert.ok(heroRun.shadowBlurs.includes(5));
   }
 });

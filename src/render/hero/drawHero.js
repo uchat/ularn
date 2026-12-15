@@ -1157,6 +1157,125 @@ export function drawHero(ctx, sx, sy, opts) {
       ctx.stroke();
 
       ctx.restore();
+    } else if (wieldObj === OBJ.OSLAYER) {
+      ctx.save();
+      ctx.rotate(0.76);
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 5;
+
+      // Deep royal-violet wrapped grip & faceted gold diamond pommel behind hand
+      ctx.fillStyle = '#4c1d95';
+      ctx.fillRect(-1.25, -1.0, 2.5, 5.0);
+      ctx.fillStyle = '#7e22ce';
+      ctx.fillRect(-1.25, 1.0, 2.5, 1.0);
+
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#854d0e';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 3.6);
+      ctx.lineTo(1.9, 5.2);
+      ctx.lineTo(0, 6.8);
+      ctx.lineTo(-1.9, 5.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Broad, double-faceted silver-white greatsword blade with flared ricasso barbs
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(0, -22.5);
+      ctx.lineTo(-2.8, -18.0);
+      ctx.lineTo(-2.3, -9.2);
+      ctx.lineTo(-3.6, -6.2);
+      ctx.lineTo(-2.3, -2.6);
+      ctx.lineTo(0, -2.6);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.moveTo(0, -22.5);
+      ctx.lineTo(2.8, -18.0);
+      ctx.lineTo(2.3, -9.2);
+      ctx.lineTo(3.6, -6.2);
+      ctx.lineTo(2.3, -2.6);
+      ctx.lineTo(0, -2.6);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(0, -22.5);
+      ctx.lineTo(-2.8, -18.0);
+      ctx.lineTo(-2.3, -9.2);
+      ctx.lineTo(-3.6, -6.2);
+      ctx.lineTo(-2.3, -2.6);
+      ctx.lineTo(2.3, -2.6);
+      ctx.lineTo(3.6, -6.2);
+      ctx.lineTo(2.3, -9.2);
+      ctx.lineTo(2.8, -18.0);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Luminous arcane-violet fuller & tip spark
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(0, -3.2);
+      ctx.lineTo(0, -19.5);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f3e8ff';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -3.8);
+      ctx.lineTo(0, -18.8);
+      ctx.stroke();
+
+      ctx.fillStyle = '#e9d5ff';
+      ctx.beginPath();
+      ctx.arc(0, -21.0, 1.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Swept upturned winged gold crossguard
+      ctx.fillStyle = '#eab308';
+      ctx.strokeStyle = '#854d0e';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-6.5, -4.8);
+      ctx.lineTo(-3.0, -3.1);
+      ctx.lineTo(3.0, -3.1);
+      ctx.lineTo(6.5, -4.8);
+      ctx.lineTo(5.4, -1.8);
+      ctx.lineTo(2.1, -0.6);
+      ctx.lineTo(-2.1, -0.6);
+      ctx.lineTo(-5.4, -1.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp central amethyst diamond gem
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#a855f7';
+      ctx.strokeStyle = '#f3e8ff';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -3.9);
+      ctx.lineTo(1.7, -2.1);
+      ctx.lineTo(0, -0.3);
+      ctx.lineTo(-1.7, -2.1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-0.35, -2.6, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
     } else {
       ctx.save();
       ctx.rotate(0.76);
@@ -1164,7 +1283,6 @@ export function drawHero(ctx, sx, sy, opts) {
         [OBJ.OSWORD]: { blade: '#fde047', ridge: '#ffffff', glow: '#f59e0b', len: 19 },
         [OBJ.OSWORDofSLASHING]: { blade: '#6ee7b7', ridge: '#ecfdf5', glow: '#10b981', len: 19 },
         [OBJ.OVORPAL]: { blade: '#38bdf8', ridge: '#e0f2fe', glow: '#0ea5e9', len: 18 },
-        [OBJ.OSLAYER]: { blade: '#f43f5e', ridge: '#ffe4e6', glow: '#e11d48', len: 20 },
       };
 
       if (wieldObj === OBJ.OSPEAR) {

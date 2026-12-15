@@ -24,7 +24,7 @@ const STANDARD_HEIGHT_IDS = new Set([
 export function getItemIconFraming(obj, size = ITEM_ICON_SIZE) {
   const k = size / ITEM_ICON_SIZE;
 
-  if (obj === OBJ.OLANCE) return { cx: size * 0.54, cy: size * 0.80, scale: 0.86 * k };
+  if (obj === OBJ.OLANCE || obj === OBJ.OSLAYER) return { cx: size * 0.54, cy: size * 0.80, scale: 0.86 * k };
   if (obj === OBJ.OLARNEYE) return { cx: size * 0.50, cy: size * 0.84, scale: 1.00 * k };
   if (obj === OBJ.OSCROLL) return { cx: size * 0.50, cy: size * 0.72, scale: 1.20 * k };
   if (obj === OBJ.OBOOK) return { cx: size * 0.50, cy: size * 0.58, scale: 1.15 * k };

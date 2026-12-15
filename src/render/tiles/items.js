@@ -352,6 +352,136 @@ export function drawLanceOfDeath(ctx, cx, cy, time, opts = {}) {
   ctx.restore();
 }
 
+export function drawSlayer(ctx, cx, cy, time, opts = {}) {
+  const bob = opts.staticPose ? 0 : Math.sin(time * 3.8 + 1.1) * 2;
+  const glow = opts.staticPose ? 6 : 8 + Math.sin(time * 4) * 2.5;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 9, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.translate(cx, cy - 11 + bob);
+  ctx.rotate(-0.64);
+  ctx.shadowColor = '#a855f7';
+  ctx.shadowBlur = glow;
+
+  // Deep royal-violet wrapped grip & faceted gold diamond pommel
+  ctx.fillStyle = '#4c1d95';
+  ctx.fillRect(-1.35, 4.0, 2.7, 5.2);
+  ctx.fillStyle = '#7e22ce';
+  ctx.fillRect(-1.35, 6.0, 2.7, 1.1);
+
+  ctx.fillStyle = '#facc15';
+  ctx.strokeStyle = '#854d0e';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(0, 8.6);
+  ctx.lineTo(2.1, 10.6);
+  ctx.lineTo(0, 12.6);
+  ctx.lineTo(-2.1, 10.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Broad, double-faceted silver-white greatsword blade with flared ricasso barbs
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.moveTo(0, -17);
+  ctx.lineTo(-2.7, -12.8);
+  ctx.lineTo(-2.3, -4.5);
+  ctx.lineTo(-3.6, -1.8);
+  ctx.lineTo(-2.4, 2.0);
+  ctx.lineTo(0, 2.0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.moveTo(0, -17);
+  ctx.lineTo(2.7, -12.8);
+  ctx.lineTo(2.3, -4.5);
+  ctx.lineTo(3.6, -1.8);
+  ctx.lineTo(2.4, 2.0);
+  ctx.lineTo(0, 2.0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(0, -17);
+  ctx.lineTo(-2.7, -12.8);
+  ctx.lineTo(-2.3, -4.5);
+  ctx.lineTo(-3.6, -1.8);
+  ctx.lineTo(-2.4, 2.0);
+  ctx.lineTo(2.4, 2.0);
+  ctx.lineTo(3.6, -1.8);
+  ctx.lineTo(2.3, -4.5);
+  ctx.lineTo(2.7, -12.8);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Luminous arcane-violet fuller & tip spark
+  ctx.strokeStyle = '#a855f7';
+  ctx.lineWidth = 1.35;
+  ctx.beginPath();
+  ctx.moveTo(0, 1.2);
+  ctx.lineTo(0, -14.2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#f3e8ff';
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(0, 0.5);
+  ctx.lineTo(0, -13.5);
+  ctx.stroke();
+
+  ctx.fillStyle = '#e9d5ff';
+  ctx.beginPath();
+  ctx.arc(0, -15.6, 1.05, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Swept upturned winged gold crossguard
+  ctx.fillStyle = '#eab308';
+  ctx.strokeStyle = '#854d0e';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(-6.8, -0.4);
+  ctx.lineTo(-3.2, 1.4);
+  ctx.lineTo(3.2, 1.4);
+  ctx.lineTo(6.8, -0.4);
+  ctx.lineTo(5.6, 2.8);
+  ctx.lineTo(2.2, 4.2);
+  ctx.lineTo(-2.2, 4.2);
+  ctx.lineTo(-5.6, 2.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Crisp central amethyst diamond gem
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#a855f7';
+  ctx.strokeStyle = '#f3e8ff';
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(0, 0.4);
+  ctx.lineTo(1.9, 2.5);
+  ctx.lineTo(0, 4.6);
+  ctx.lineTo(-1.9, 2.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(-0.4, 1.9, 0.55, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 export function drawOrb(ctx, cx, cy, obj, time, opts = {}) {
   const isDragon = obj === OBJ.OORBOFDRAGON;
   const bob = opts.staticPose ? 0 : Math.sin(time * 3.5 + obj) * 2;

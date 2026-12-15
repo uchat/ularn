@@ -137,12 +137,16 @@ function cancelTouchGestures() {
   if (!holdRepeat.isActive) renderer.holdIndicator = null;
 }
 
+function clearWalkQueue() {
+  walkQueue = [];
+  renderer.previewPath = [];
+}
+
 function applyBeatEvents(events) {
   for (const ev of events) {
     if (ev.type === 'sfx') sound.play(ev.name);
     if (ev.type === 'playerDied') {
-      walkQueue = [];
-      renderer.previewPath = [];
+      clearWalkQueue();
       cancelHoldRepeat();
       cancelTouchGestures();
       ui.deferEndgameDialog = true;
@@ -192,8 +196,7 @@ function flushEventsAndSync() {
 
   // Defer Game Over dialog immediately if a later beat in this turn is lethal
   if (beats.slice(1).some((b) => b.events.some((ev) => ev.type === 'playerDied'))) {
-    walkQueue = [];
-    renderer.previewPath = [];
+    clearWalkQueue();
     cancelHoldRepeat();
     cancelTouchGestures();
     ui.deferEndgameDialog = true;
@@ -205,7 +208,7 @@ function flushEventsAndSync() {
 }
 
 function startNewRun(classId, name, difficulty, balanceMode) {
-  walkQueue = [];
+  clearWalkQueue();
   pendingBeats = [];
   isDragging = false;
   dragPointerId = null;
@@ -228,7 +231,7 @@ function startNewRun(classId, name, difficulty, balanceMode) {
 
 function loadSavedRun(classId) {
   if (!game.loadGame(classId)) return false;
-  walkQueue = [];
+  clearWalkQueue();
   pendingBeats = [];
   isDragging = false;
   dragPointerId = null;
@@ -286,7 +289,7 @@ const ui = new UIController(game, renderer, {
     }
   },
   onReturnToTitle() {
-    walkQueue = [];
+    clearWalkQueue();
     pendingBeats = [];
     isDragging = false;
     dragPointerId = null;
@@ -310,7 +313,7 @@ const ui = new UIController(game, renderer, {
     cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
-    walkQueue = [];
+    clearWalkQueue();
     game.waitTurn();
     flushEventsAndSync();
   },
@@ -319,7 +322,7 @@ const ui = new UIController(game, renderer, {
     cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
-    walkQueue = [];
+    clearWalkQueue();
     game.identifyTraps();
     flushEventsAndSync();
   },
@@ -328,7 +331,7 @@ const ui = new UIController(game, renderer, {
     cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
-    walkQueue = [];
+    clearWalkQueue();
     game.closeDoor();
     flushEventsAndSync();
   },
@@ -337,7 +340,7 @@ const ui = new UIController(game, renderer, {
     cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
-    walkQueue = [];
+    clearWalkQueue();
     game.selfTeleportCommand();
     flushEventsAndSync();
   },
@@ -349,7 +352,7 @@ const ui = new UIController(game, renderer, {
     cancelTouchGestures();
     flushPendingBeats();
     if (game.state !== 'playing') return;
-    walkQueue = [];
+    clearWalkQueue();
     game.resolvePrompt(key);
     flushEventsAndSync();
   },
@@ -458,7 +461,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
     if (game.pendingDirection) { game.cancelAim(); ui.sync(); return; }
     if (game.pendingModal || ui.activeDrawer) { ui.closeAllOverlays(); return; }
-    if (game.pendingPrompt) { game.pendingPrompt = null; ui.sync(); return; }
+    if (game.pendingPrompt) { clearWalkQueue(); game.pendingPrompt = null; ui.sync(); return; }
     return;
   }
 
@@ -477,7 +480,7 @@ window.addEventListener('keydown', (ev) => {
     const handled = game.resolvePrompt(ev.key);
     if (handled) {
       ev.preventDefault();
-      walkQueue = [];
+      clearWalkQueue();
       flushEventsAndSync();
       return;
     }
@@ -487,10 +490,10 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === 'i') { ui.toggleDrawer('inventory'); return; }
   if (ev.key === 'c') { ui.toggleDrawer('spells'); return; }
   if (ev.key === 'm' || ev.key === 'M') { ui.toggleDrawer('diary'); return; }
-  if (ev.key === 'C') { walkQueue = []; game.closeDoor(); flushEventsAndSync(); return; }
-  if (ev.key === '^') { walkQueue = []; game.identifyTraps(); flushEventsAndSync(); return; }
-  if (ev.key === '.') { walkQueue = []; game.waitTurn(); flushEventsAndSync(); return; }
-  if (ev.key === 'Z') { walkQueue = []; game.selfTeleportCommand(); flushEventsAndSync(); return; }
+  if (ev.key === 'C') { clearWalkQueue(); game.closeDoor(); flushEventsAndSync(); return; }
+  if (ev.key === '^') { clearWalkQueue(); game.identifyTraps(); flushEventsAndSync(); return; }
+  if (ev.key === '.') { clearWalkQueue(); game.waitTurn(); flushEventsAndSync(); return; }
+  if (ev.key === 'Z') { clearWalkQueue(); game.selfTeleportCommand(); flushEventsAndSync(); return; }
   if (ev.key === 'S') { game.saveGame(); ui.sync(); return; }
   if (ev.key === 'v' || ev.key === 'V') {
     renderer.cycleWallMode();
@@ -520,8 +523,7 @@ window.addEventListener('keydown', (ev) => {
   const dir = DIR_KEYS[ev.key];
   if (dir) {
     ev.preventDefault();
-    walkQueue = [];
-    renderer.previewPath = [];
+    clearWalkQueue();
     game.moveDir(dir);
     flushEventsAndSync();
   }
@@ -556,7 +558,7 @@ function executeTileInteraction(tile, { pointerId, pointerType, clientX, clientY
 
   // Click/tap on player's own tile -> wait (or re-trigger prompt), with optional hold-to-wait
   if (tile.x === game.px && tile.y === game.py) {
-    walkQueue = [];
+    clearWalkQueue();
     if (game.currentLevel.item[game.px][game.py]) {
       game.lookForObject();
       flushEventsAndSync();
@@ -584,7 +586,7 @@ function executeTileInteraction(tile, { pointerId, pointerType, clientX, clientY
   // Adjacent tile -> recenter and take immediate single step / melee attack (+ press-and-hold on monster)
   if (Math.abs(tile.x - game.px) <= 1 && Math.abs(tile.y - game.py) <= 1) {
     renderer.recenterCamera();
-    walkQueue = [];
+    clearWalkQueue();
     const dir = deltaToDirIndex(tile.x - game.px, tile.y - game.py);
     if (dir > 0) {
       const monId = game.currentLevel.mon[tile.x][tile.y];
@@ -622,6 +624,10 @@ function executeTileInteraction(tile, { pointerId, pointerType, clientX, clientY
     (x, y, monId) => game.isMonsterVisibleAt(x, y, monId),
   );
   if (path && path.length > 0) {
+    if (game.pendingPrompt) {
+      game.pendingPrompt = null;
+      ui.sync();
+    }
     renderer.recenterCamera();
     walkQueue = path;
     renderer.previewPath = path.slice();
@@ -974,7 +980,7 @@ function frame(ts) {
         renderer.setHoveredTile(tile, true);
         if (holdCandidate.mode === 'attack') {
           renderer.recenterCamera();
-          walkQueue = [];
+          clearWalkQueue();
           const preState = captureHoldPreState(game);
           game.moveDir(holdCandidate.dir);
           const events = flushEventsAndSync();
@@ -994,7 +1000,7 @@ function frame(ts) {
             startRepeating: true,
           });
         } else if (holdCandidate.mode === 'wait') {
-          walkQueue = [];
+          clearWalkQueue();
           const preState = captureHoldPreState(game);
           game.waitTurn();
           const events = flushEventsAndSync();
@@ -1044,8 +1050,7 @@ function frame(ts) {
         walkStepTimer = 0.145; // matches smooth stride tempo!
         // Stop auto-walk if blocked, didn't reach next tile (e.g. bumped hidden monster/door), took damage, changed floors, or stepped on an interactive prompt
         if (!moved || game.px !== next.x || game.py !== next.y || game.stats.hp < hpBefore || game.level !== lvBefore || game.pendingPrompt) {
-          walkQueue = [];
-          renderer.previewPath = [];
+          clearWalkQueue();
         }
       }
     }

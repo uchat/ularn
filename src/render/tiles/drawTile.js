@@ -36,6 +36,7 @@ import {
   drawLarnEye,
   drawDrug,
   drawLanceOfDeath,
+  drawSlayer,
   drawOrb,
   drawFallbackItem,
 } from './items.js';
@@ -90,6 +91,7 @@ const OBJ_RENDERERS = {
   [OBJ.OSHROOMS]: (ctx, cx, cy, { obj, time, opts }) => drawDrug(ctx, cx, cy, obj, time, opts),
   [OBJ.OCOKE]: (ctx, cx, cy, { obj, time, opts }) => drawDrug(ctx, cx, cy, obj, time, opts),
   [OBJ.OLANCE]: (ctx, cx, cy, { time, opts }) => drawLanceOfDeath(ctx, cx, cy, time, opts),
+  [OBJ.OSLAYER]: (ctx, cx, cy, { time, opts }) => drawSlayer(ctx, cx, cy, time, opts),
   [OBJ.OORB]: (ctx, cx, cy, { obj, time, opts }) => drawOrb(ctx, cx, cy, obj, time, opts),
   [OBJ.OORBOFDRAGON]: (ctx, cx, cy, { obj, time, opts }) => drawOrb(ctx, cx, cy, obj, time, opts),
 };
