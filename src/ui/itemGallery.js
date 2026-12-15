@@ -1,5 +1,6 @@
 import { OBJ, OBJECT_NAMES, BUILDING_IDS } from '../engine/constants.js';
 import { drawFloorTile, drawPropOrBuilding } from '../render/tiles/drawTile.js';
+import { ItemInfoModal } from './itemInfoModal.js';
 
 const EXCLUDED_IDS = new Set([
   ...BUILDING_IDS,
@@ -66,8 +67,26 @@ const CANVAS_H = 132;
 const ZOOM_OPTIONS = [1, 1.5, 2];
 
 let galleryDialog = null;
+let itemInfoModal = null;
 let rafId = null;
 let currentZoom = 1.5;
+
+function getItemInfoModal() {
+  if (itemInfoModal && itemInfoModal.dialog && document.body.contains(itemInfoModal.dialog)) {
+    return itemInfoModal;
+  }
+  let dialogEl = document.getElementById('item-info-dialog');
+  if (!dialogEl) {
+    dialogEl = document.createElement('dialog');
+    dialogEl.id = 'item-info-dialog';
+    dialogEl.className = 'info-dialog item-info-dialog';
+    dialogEl.setAttribute('aria-labelledby', 'item-info-title');
+    dialogEl.setAttribute('closedby', 'any');
+    document.body.appendChild(dialogEl);
+  }
+  itemInfoModal = new ItemInfoModal(dialogEl);
+  return itemInfoModal;
+}
 
 function ensureGalleryDialog() {
   if (galleryDialog && document.body.contains(galleryDialog)) {
@@ -91,7 +110,7 @@ function ensureGalleryDialog() {
   title.textContent = 'Item Designs Gallery';
   const subtitle = document.createElement('p');
   subtitle.className = 'gallery-subtitle';
-  subtitle.textContent = `${ITEM_ENTRIES.length} Collectible Floor Items & Artifacts`;
+  subtitle.textContent = `${ITEM_ENTRIES.length} Collectible Floor Items & Artifacts · Click any card for details`;
   titleWrap.append(title, subtitle);
 
   const controls = document.createElement('div');
@@ -122,8 +141,13 @@ function ensureGalleryDialog() {
   grid.className = 'gallery-grid';
 
   const cards = ITEM_ENTRIES.map((entry) => {
-    const card = document.createElement('div');
-    card.className = 'gallery-card';
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'gallery-card gallery-card-btn';
+    card.title = `Inspect ${entry.name}`;
+    card.addEventListener('click', () => {
+      getItemInfoModal().open(null, { obj: entry.obj, arg: entry.arg, source: 'gallery' });
+    });
 
     const canvas = document.createElement('canvas');
     canvas.className = 'gallery-canvas';
@@ -153,6 +177,7 @@ function ensureGalleryDialog() {
   });
 
   dialog.addEventListener('close', () => {
+    itemInfoModal?.close();
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;

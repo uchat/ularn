@@ -2,7 +2,7 @@
 
 This document catalogs all **24 scrolls (`ID 0`–`23`)** in **ULarn 2000**, verified directly against the game engine ([constants.js](file:///home/chat/repos/ularn/src/engine/constants.js), [game.js](file:///home/chat/repos/ularn/src/engine/game.js), [levelgen.js](file:///home/chat/repos/ularn/src/engine/levelgen.js), [renderer.js](file:///home/chat/repos/ularn/src/render/renderer.js), and [hud.js](file:///home/chat/repos/ularn/src/ui/hud.js)).
 
-Its purpose is to serve as the authoritative design reference for implementing a modern in-game scroll explanation / tooltip / codex feature so players can make informed tactical and economic decisions.
+Its purpose is to serve as the authoritative design reference for implementing a modern in-game **Item Info dialog** (opened from the Pack drawer and reusable in shops and floor prompts) so players can make informed tactical and economic decisions.
 
 ---
 
@@ -78,7 +78,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
 - **Strategic Advice:**
   - Always unequip your shield (if you want to upgrade body armor) or unequip your body armor (if you want to upgrade your shield) before reading, so the enchantment never lands on the wrong piece.
   - Wait until you acquire endgame armor (such as Plate Armor, Stainless Steel Plate, or Elven Chain) before spending enchant scrolls, and stop at `+9` unless willing to gamble.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Permanently grants +1 AC to your equipped armor or shield (chosen at random if both are worn). Safe up to +9; pushing to +10 or higher has a 90% chance to destroy the item.
 
 ---
@@ -94,7 +94,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - **Classic ULarn wield quirk:** `useInventorySlot(idx, 'wield')` allows wielding almost any inventory item other than potions, scrolls, or currently worn armor/shield. Because `enchantWeapon` enchants *any* wielded item, you can wield **Rings** (`Protection`, `Strength`, `Dexterity`, `Cleverness`, `Increase Damage`, `Regeneration`, `Extra Regeneration`, `Energy`) or the **Belt of Striking** (which grants **`+2 WC` per `+1` arg**) and enchant them! `adjustStatRing` updates stat rings immediately, and `recalc()` applies the rest.
 - **Strategic Advice:**
   - Save these for a top-tier weapon (Sword of Slashing, Vorpal Blade, Slayer, Hammer, Lance of Death) or exploit the classic ring/Belt of Striking wielding trick. Never push past `+9` unless you have a backup.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Permanently grants +1 enchantment bonus to your currently wielded item (weapons gain +1 WC; rings and belts can also be wielded to enchant them). Safe up to +9; +10 or higher carries a 90% shatter risk.
 
 ---
@@ -109,7 +109,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Most common scroll in `SCROLL_PROB` (`7.41%`).
 - **Strategic Advice:**
   - Best read near the center of an unexplored floor to map most of the level at once and spot vaults, stairs, or thrones without walking into traps.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Reveals a large 50×14 area of the dungeon map around you, exposing rooms, traps, stairs, and floor items (but not distant monsters).
 
 ---
@@ -122,7 +122,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Pure filler/dud scroll that dilutes unidentified scroll piles.
 - **Strategic Advice:**
   - Once identified (ideally via a Scroll of Identify), never waste a turn reading additional copies—sell them at the Trading Post for 20 gp each or drop them if pack space is tight.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > An empty sheet of parchment with no magical effect. Safe to drop or sell at the Trading Post for 20 gp.
 
 ---
@@ -137,7 +137,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Does not spawn monsters stronger than the `makeMonst` cap (clamped to `lev <= 12`).
 - **Strategic Advice:**
   - Reading unidentified scrolls at low HP is risky because of this scroll. Once identified, either sell copies for 200 gp or intentionally read them in a controlled spot to farm XP/loot drops.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Summons a monster appropriate for one floor deeper onto an adjacent open tile. Dangerous when low on HP, though useful for XP farming or worth 200 gp at the Trading Post.
 
 ---
@@ -154,7 +154,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - **Depth-dependent:** Reading it in Town (`level 0`) generates weak `level 0` loot (and some dagger/leather rolls can return empty `{ obj: 0 }`).
 - **Strategic Advice:**
   - Never read in Town. Carry spares to deep Dungeon/Volcano floors (`level 7+`) and stand where at least a few adjacent floor tiles are completely empty before reading.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Conjures a random piece of dungeon loot (scrolls, potions, gold, spellbooks, or gear—never unique artifacts) on an empty adjacent tile, with a small chance for bonus drops. Quality scales with current floor depth.
 
 ---
@@ -171,7 +171,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Duration is affected by **Time Warp (`ID 7`)** (`TIME_CHANGE_KEYS` includes `aggravate`).
 - **Strategic Advice:**
   - Avoid reading unknown scrolls on dangerous floors without a Remove Curse or escape plan. Once identified, sell at the Trading Post for 220 gp.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Curses you with Aggravate Monsters for 800 turns, alerting enemies in a wide 21×11 radius and negating Stealth. Can be cured with Remove Curse or Instant Healing.
 
 ---
@@ -194,7 +194,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Because hitting 0 mobuls left does not kill you until you enter Home (`TIMELIMIT`), a backward Time Warp can rescue a run that has gone overtime.
 - **Strategic Advice:**
   - Worth 1,000 gp at the Trading Post if you have plenty of time left. Keep one in reserve if running close to the 400-mobul deadline—or read while loaded with strong buffs (and zero curses) for a 75% chance to massively extend your buff timers.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Shifts elapsed game time: 75% chance to jump backward 1–8 mobuls (100–800 turns) and 25% chance to jump forward 1 mobul. Warping backward also extends most active buff—and curse—durations by the same amount.
 
 ---
@@ -215,7 +215,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Note: `positionPlayer()` ensures a safe landing tile on level transitions, and same-level warps call `positionPlayer()` to find a walkable tile if needed.
 - **Strategic Advice:**
   - Essential emergency escape from deadly surrounds or traps. Also usable in Volcano V1 (`~25%` chance to land in Town) or to skip ahead/back through dungeon floors.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Safely teleports you without rock-death risk, jumping ±2 floors in the Dungeon (or -1 to +2 in the Volcano, where below V1 returns to Town). Masks your floor indicator as "Floor ??" until you visit Town or the Level 8 Bank.
 
 ---
@@ -234,7 +234,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Not extended by **Spell Extension (`ID 18`)**.
 - **Strategic Advice:**
   - Pairs brilliantly with **Magic Mapping (`ID 15`)** or **Enlightenment (`ID 2`)**—once tiles are mapped, Awareness lets you track almost every monster on the floor in real time.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Grants Expanded Awareness for 1,800 turns (18 mobuls), widening your reveal and torchlight radii and showing monsters on all explored tiles. Does not reveal Invisible Stalkers or Demon Lords without their specific counter-items.
 
 ---
@@ -250,7 +250,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Treated as a curse in `CURSE_KEYS`, so it can be cleared with **Scroll of Remove Curse (`ID 20`)** or **Potion of Instant Healing (`ID 20`)**.
 - **Strategic Advice:**
   - Never read unidentified scrolls next to dangerous monsters. Sell identified copies at the Trading Post (40 gp) or discard them.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Curses the floor for 13–67 turns so monsters move and attack twice per turn. Can be cleansed with Remove Curse or Instant Healing.
 
 ---
@@ -264,7 +264,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Completely harmless if read when no monsters on the current floor are damaged (e.g., to identify a scroll safely on a cleared floor).
 - **Strategic Advice:**
   - Once identified, sell at the Trading Post for 60 gp or drop. When testing unidentified scrolls, do so when no injured high-HP enemy is on the floor.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Restores every monster on the current floor to full HP. Harmless if no enemies are wounded, but devastating during a tough fight.
 
 ---
@@ -281,7 +281,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - **No HUD badge:** `hud.js` does not currently display a buff pill for `spiritPro`.
 - **Strategic Advice:**
   - Save for mid-to-late Dungeon floors where Poltergeists and Spirit Nagas appear if you haven't found a Scarab of Negate Spirit yet; otherwise sell for 680 gp.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Grants Spirit Protection for 301–500 turns, halving damage taken from Poltergeists and Spirit Nagas. Does not stack with the Scarab of Negate Spirit.
 
 ---
@@ -299,7 +299,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - **No HUD badge:** `hud.js` does not currently display a buff pill for `undeadPro`.
 - **Strategic Advice:**
   - Very valuable if you lack a Cube of Undead Control when facing Wraiths or Vampires (preventing devastating level/HP drain). If you already carry the Cube, sell for 680 gp.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Grants Undead Protection for 301–500 turns, halving damage from Zombies, Wraiths, and Vampires and completely blocking Wraith and Vampire drain attacks. Does not stack with the Cube of Undead Control.
 
 ---
@@ -316,7 +316,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Not extended by **Spell Extension (`ID 18`)**.
 - **Strategic Advice:**
   - Great for sneaking past lethal rooms in the deep Dungeon or Volcano, or slipping through floors while carrying the Potion of Cure Dianthroritis. Avoid hitting sleeping monsters if you want to stay unnoticed.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Grants Stealth for 251–500 turns, preventing unalerted monsters from noticing or attacking you. Does not fool Rothes, Poltergeists, Vampires, enemies you strike, or monsters while Aggravate is active.
 
 ---
@@ -329,7 +329,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Reveals all walls, rooms, secret/vault layouts, traps, stairs, chests, altars, and floor items—but monsters outside your torchlight radius still remain hidden unless you also have **Expanded Awareness** or the **Orb of Enlightenment**.
 - **Strategic Advice:**
   - Best saved for large or dangerous deep floors (e.g., Dungeon 10–15 or Volcano V1–V5) to immediately locate stairs, secret vaults, and loot without wasting mobuls wandering dead ends.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Reveals the entire 67×17 layout of the current floor, exposing all rooms, stairs, traps, and floor items (monsters outside torchlight still require Awareness to see).
 
 ---
@@ -346,7 +346,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - **No HUD badge:** `hud.js` does not currently display a buff pill for `holdMonst`.
 - **Strategic Advice:**
   - Use to escape being cornered, walk safely past lethal packs, or buy time to heal/cast buffs. Do **not** attack any monster until you are ready for the freeze to end.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Freezes all monsters on the floor for 30 turns (can be doubled with Spell Extension). Warning: dealing damage to any monster immediately breaks the hold for all enemies!
 
 ---
@@ -361,7 +361,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Single-use per scroll, so using it while holding only 1–2 low-value gems wastes its huge multiplier.
 - **Strategic Advice:**
   - Hoard your high-value gems (Diamonds and Rubies especially) in your pack or store them until you have multiple gems, then read Gem Perfection before selling them at the **Bank** (never sell gems at the Trading Post!). Even buying the 10,000 gp copy from the DND Store turns a massive profit if you hold >10,000 gp worth of gems.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Doubles the carat value (up to 2,550) of every Diamond, Ruby, Emerald, and Sapphire in your pack—worth up to 255,000 gp each at the Bank. Does not affect the Eye of Larn.
 
 ---
@@ -389,7 +389,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
     - Any curses (`CURSE_KEYS`)
 - **Strategic Advice:**
   - Stack your key spell buffs first (`Protection`, `Invulnerability`, `Haste Self`, `Invisibility`, `Cancellation`, `Strength`, `Dexterity`, `Charm`, `Hold Monster`), then read **Spell Extension** to double all of them at once.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Doubles the remaining duration of active spell buffs (Protection, Haste Self, Invisibility, Invulnerability, Cancellation, Charm, Scare/Hold Monster, STR/DEX). Does not extend potion buffs, Stealth, Awareness, or curses.
 
 ---
@@ -403,7 +403,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Does not identify items lying on the floor.
 - **Strategic Advice:**
   - Hold onto unidentified scrolls and potions until your pack has several unknown types, then read Identify to learn them all safely at once—avoiding bad potions (Poison, Blindness, Forgetfulness, Sleep) and bad scrolls (Aggravate, Haste Monsters, Monster Healing), while unlocking Trading Post sales for junk items.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Permanently identifies every potion and scroll currently in your pack, eliminating guesswork and allowing identified items to be sold at the Trading Post.
 
 ---
@@ -424,7 +424,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Equipment in ULarn 2000 cannot become "cursed-stuck" to your body, so this scroll solely cleanses active status/curse timers.
 - **Strategic Advice:**
   - Keep at least one in your pack as cheap insurance against Itching, Clumsiness, Poison/Sickness, Aggravate Monsters, or Haste Monsters.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Immediately clears active curses and ailments: Confusion, Sickness (half damage), Itching, Clumsiness, Aggravate Monsters, and Haste Monsters. (Cannot be read while Blind.)
 
 ---
@@ -440,7 +440,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Tied with Life Protection as the rarest scroll in `SCROLL_PROB` (`1/81`, `1.23%`), and has the **highest sell price** of any scroll (**7,800 gp**).
 - **Strategic Advice:**
   - Save for desperate multi-threat surrounds or to chunk Demon Lords / Demon Prince / Lucifer in the Volcano (`V1–V5`)—or cash it in at the Trading Post for 7,800 gp if you're already dominating combat.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Ultra-rare scroll. Instantly obliterates all non-demon-lord monsters in the 3×3 area around you for full XP (warning: no loot or stolen items drop), and halves the current HP of Demon Lords and Lucifer.
 
 ---
@@ -464,7 +464,7 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - **Floor prompt quirk:** If read directly via `"Read Now"` from the floor (`scrollSlotIdx === undefined`) and cancelled with `Esc`, it cannot be returned to an inventory slot.
 - **Strategic Advice:**
   - Excellent for breaking into sealed treasure vaults, cracking Statues for Spellbooks, or piercing a corridor full of monsters. Always check for Mirrors or Demon Lords in the line of fire before shooting!
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Aim a piercing 150-power blast in any direction, damaging a line of enemies and shattering walls (above Volcano V3), closed doors, thrones (angering a Gnome King), or statues (revealing a spellbook). Beware: Mirrors and Lucifer always reflect the beam back at you!
 
 ---
@@ -483,23 +483,27 @@ Its purpose is to serve as the authoritative design reference for implementing a
   - Tied with Annihilation as the rarest scroll in the game (`1/81`, `1.23%`).
 - **Strategic Advice:**
   - Almost always read immediately upon identification—an extra life with full-HP resurrection is priceless in the deep Dungeon and Volcano. Only sell (6,000 gp) if you somehow desperately need gold in Town.
-- **Suggested In-Game Tooltip Copy:**
+- **Suggested Item Info Dialog Summary:**
   > Ultra-rare scroll. Grants a permanent, stackable Life Protection charge that automatically revives you at full HP upon lethal damage or fatal traps (does not prevent running out of the 400-mobul time limit).
 
 ---
 
 ## Design Notes for Future Modern In-Game Scroll Feature
 
-When designing the modern UI feature that explains scrolls to players, the research above highlights several important guidelines and edge cases:
+When designing the modern **Item Info dialog** feature that explains scrolls to players, the research above highlights several important guidelines and edge cases:
 
-1. **Gate descriptions behind identification (`game.scrollKnown[arg]`):**
+1. **Item Info Dialog UX & Entry Points:**
+   - **Pack drawer trigger:** In [hud.js](file:///home/chat/repos/ularn/src/ui/hud.js#L880-L888), make each item's `.inv-label` (30×30 icon + name + tags) a clickable/tappable button with a subtle `ⓘ` cue that opens the **Item Info dialog**. This gives a comfortable mobile tap target while keeping right-side action buttons (`Read` / `Drop`) uncluttered and safe from mis-taps.
+   - **Reusable overlay:** Render the dialog in a dedicated overlay layer above both `#side-drawer` and `#modal-backdrop` so the exact same component can also inspect items inside the **DND Store**, **Trading Post**, and **floor pickup prompts** without losing drawer/shop scroll state when closed.
+   - **Structured dialog layout:** Display a large item icon, category/risk badges, summary blurb, exact mechanics, live context-aware warnings (e.g., warning if equipped armor or wielded weapon is already `+9`), strategic tips, pack weight (`1 lb`), and Trading Post sell value.
+2. **Gate descriptions behind identification (`game.scrollKnown[arg]`):**
    - Only display full mechanical explanations and risk warnings once `scrollKnown[arg]` is `true` (and in the DND Store, where scrolls are already named).
-   - For unidentified scrolls (`scrollKnown[arg] === false`), show a clean unknown-scroll card explaining how identification works (reading, Scroll of Identify, or buying from the DND Store) rather than spoiling the hidden scroll type.
-2. **Surface critical risk warnings prominently:**
+   - For unidentified scrolls (`scrollKnown[arg] === false`), show a clean unknown-scroll dialog explaining how identification works (reading, Scroll of Identify, or buying from the DND Store) rather than spoiling the hidden scroll type.
+3. **Surface critical risk warnings prominently:**
    - **Shatter warnings** on `Enchant Armor` and `Enchant Weapon` when equipped/wielded gear is already at `+9` (or would hit `+10` with a 90% destruction chance).
    - **Rule-breaker warnings** on `Hold Monsters` (attacking any monster breaks the hold for all), `Pulverization` (Mirror / Lucifer / Demon reflection + V3–V5 wall immunity), `Annihilation` (no loot/stolen-item drops), and `Time Warp` (75% backward / 25% forward; backward also extends active curses).
    - **Clear Hazard / Curse tags** on `Aggravate Monsters`, `Haste Monsters`, `Monster Healing`, and `Create Monster` so players immediately see why they should sell or discard them instead of reading them by mistake.
-3. **HUD visibility gaps discovered during research:**
-   - `src/ui/hud.js` currently renders buff/debuff pills for `AWARE`, `STEALTH`, and `AGGRAVATE`, but has **no HUD indicators** for `hasteMonst`, `holdMonst`, `spiritPro`, `undeadPro`, or remaining `stats.lifeProt` charges. Adding pills for those alongside scroll tooltips would make scroll effects far clearer in combat.
-4. **Minor engine quirks to keep in mind if touching scroll UI later:**
+4. **HUD visibility gaps discovered during research:**
+   - `src/ui/hud.js` currently renders buff/debuff pills for `AWARE`, `STEALTH`, and `AGGRAVATE`, but has **no HUD indicators** for `hasteMonst`, `holdMonst`, `spiritPro`, `undeadPro`, or remaining `stats.lifeProt` charges. Adding pills for those alongside the Item Info dialog would make scroll effects far clearer in combat.
+5. **Minor engine quirks to keep in mind if touching scroll UI later:**
    - Floor `"Read Now"` (`game.js` line 1040) currently bypasses the `timeStop` check and omits `scrollSlotIdx` for Pulverization.

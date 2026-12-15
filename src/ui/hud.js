@@ -6,6 +6,7 @@ import { UlarnGame } from '../engine/game.js';
 import { pickRandomHeroName } from './heroNames.js';
 import { MonsterDiaryView } from './monsterDiaryView.js';
 import { drawItemIcon, ITEM_ICON_SIZE } from './itemIcon.js';
+import { ItemInfoModal } from './itemInfoModal.js';
 
 export class UIController {
   constructor(game, renderer, callbacks) {
@@ -14,6 +15,7 @@ export class UIController {
     this.cb = callbacks;
     this.activeDrawer = null; // 'inventory' | 'spells' | 'diary' | 'help' | 'scores' | null
     this.diaryView = new MonsterDiaryView();
+    this.itemInfoModal = new ItemInfoModal(document.getElementById('item-info-dialog'));
     this.selectedClassId = null;
     this.titleLaunching = false;
     this.modalMessage = '';
@@ -622,6 +624,7 @@ export class UIController {
   closeAllOverlays() {
     this.activeDrawer = null;
     this.diaryView.stopAnimation();
+    this.itemInfoModal?.close();
     this.closeTitleInfo();
     this.syncBottomBarHeight();
     this.closeMobilePopovers();
@@ -640,6 +643,7 @@ export class UIController {
     this.els.hud.classList.toggle('hidden', isTitle);
     if (isTitle) {
       this.diaryView.stopAnimation();
+      this.itemInfoModal?.close();
       this.resetStatTracking();
       this.clearLogToasts();
       this.closeMobilePopovers();
@@ -879,10 +883,11 @@ export class UIController {
 
         itemsHtml.push(`
           <div class="inv-row">
-            <div class="inv-label">
+            <button type="button" class="inv-label item-info-trigger" data-slot="${i}" title="Inspect item details">
               <canvas class="inv-icon" width="${ITEM_ICON_SIZE}" height="${ITEM_ICON_SIZE}" data-obj="${it.obj}" data-arg="${it.arg ?? 0}" aria-hidden="true"></canvas>
               <span class="inv-name">${escapeHtml(g.itemLabel(it.obj, it.arg))}${tags.length ? ` ${tags.join(' ')}` : ''}</span>
-            </div>
+              <span class="info-cue" aria-hidden="true">ⓘ</span>
+            </button>
             <div class="inv-btns">${btns.join('')}</div>
           </div>
         `);
@@ -899,6 +904,14 @@ export class UIController {
       `;
       panel.querySelectorAll('canvas.inv-icon').forEach((canvas) => {
         drawItemIcon(canvas, Number(canvas.dataset.obj), Number(canvas.dataset.arg));
+      });
+      panel.querySelectorAll('.item-info-trigger').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slotIdx = Number(btn.dataset.slot);
+          const item = g.iven[slotIdx];
+          if (!item) return;
+          this.itemInfoModal.open(g, { obj: item.obj, arg: item.arg, slotIdx, source: 'pack' });
+        });
       });
       panel.querySelectorAll('.mini-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1029,7 +1042,11 @@ export class UIController {
             : g.itemLabel(e.obj, e.arg);
           return `
             <div class="shop-row">
-              <div><b>${escapeHtml(label)}</b> <span class="qty">×${e.qty}</span></div>
+              <button type="button" class="shop-item-btn item-info-trigger" data-idx="${i}" title="Inspect item details">
+                <canvas class="inv-icon" width="${ITEM_ICON_SIZE}" height="${ITEM_ICON_SIZE}" data-obj="${e.obj}" data-arg="${e.arg ?? 0}" aria-hidden="true"></canvas>
+                <span class="inv-name"><b>${escapeHtml(label)}</b> <span class="qty">×${e.qty}</span></span>
+                <span class="info-cue" aria-hidden="true">ⓘ</span>
+              </button>
               <button class="mini-btn buy-btn" data-idx="${i}" ${g.stats.gold < cost ? 'disabled' : ''}>${cost.toLocaleString()} gp</button>
             </div>
           `;
@@ -1043,6 +1060,16 @@ export class UIController {
         ${msgBanner}
         <div class="modal-list two-col">${rows}</div>
       `;
+      box.querySelectorAll('canvas.inv-icon').forEach((canvas) => {
+        drawItemIcon(canvas, Number(canvas.dataset.obj), Number(canvas.dataset.arg));
+      });
+      box.querySelectorAll('.item-info-trigger').forEach((b) => {
+        b.addEventListener('click', () => {
+          const entry = g.dndStore[Number(b.dataset.idx)];
+          if (!entry) return;
+          this.itemInfoModal.open(g, { obj: entry.obj, arg: entry.arg, source: 'dnd', price: entry.price * 10 });
+        });
+      });
       box.querySelectorAll('.buy-btn').forEach((b) => {
         b.addEventListener('click', () => {
           this.modalMessage = g.buyDndItem(Number(b.dataset.idx));
@@ -1056,7 +1083,11 @@ export class UIController {
         if (val > 0) {
           gems.push(`
             <div class="shop-row">
-              <div><b>${escapeHtml(g.itemLabel(g.iven[i].obj, g.iven[i].arg))}</b></div>
+              <button type="button" class="shop-item-btn item-info-trigger" data-slot="${i}" title="Inspect item details">
+                <canvas class="inv-icon" width="${ITEM_ICON_SIZE}" height="${ITEM_ICON_SIZE}" data-obj="${g.iven[i].obj}" data-arg="${g.iven[i].arg ?? 0}" aria-hidden="true"></canvas>
+                <span class="inv-name"><b>${escapeHtml(g.itemLabel(g.iven[i].obj, g.iven[i].arg))}</b></span>
+                <span class="info-cue" aria-hidden="true">ⓘ</span>
+              </button>
               <button class="mini-btn sell-gem-btn" data-slot="${i}">Sell for ${val.toLocaleString()} gp</button>
             </div>
           `);
@@ -1082,6 +1113,17 @@ export class UIController {
         <h4 class="sub-head">Gemstone Appraisal</h4>
         <div class="modal-list">${gems.length ? gems.join('') : '<div class="empty-msg">You carry no gemstones or Eye of Larn to appraise.</div>'}</div>
       `;
+      box.querySelectorAll('canvas.inv-icon').forEach((canvas) => {
+        drawItemIcon(canvas, Number(canvas.dataset.obj), Number(canvas.dataset.arg));
+      });
+      box.querySelectorAll('.item-info-trigger').forEach((b) => {
+        b.addEventListener('click', () => {
+          const slotIdx = Number(b.dataset.slot);
+          const item = g.iven[slotIdx];
+          if (!item) return;
+          this.itemInfoModal.open(g, { obj: item.obj, arg: item.arg, slotIdx, source: 'bank' });
+        });
+      });
       const amtEl = box.querySelector('#bank-amt');
       amtEl.addEventListener('keydown', (e) => e.stopPropagation());
       box.querySelector('#bank-dep').addEventListener('click', () => { this.modalMessage = g.bankDeposit(Number(amtEl.value)); this.sync(); });
@@ -1126,7 +1168,11 @@ export class UIController {
         const val = g.getTradeValue(i);
         rows.push(`
           <div class="shop-row">
-            <div><b>${escapeHtml(g.itemLabel(g.iven[i].obj, g.iven[i].arg))}</b></div>
+            <button type="button" class="shop-item-btn item-info-trigger" data-slot="${i}" title="Inspect item details">
+              <canvas class="inv-icon" width="${ITEM_ICON_SIZE}" height="${ITEM_ICON_SIZE}" data-obj="${g.iven[i].obj}" data-arg="${g.iven[i].arg ?? 0}" aria-hidden="true"></canvas>
+              <span class="inv-name"><b>${escapeHtml(g.itemLabel(g.iven[i].obj, g.iven[i].arg))}</b></span>
+              <span class="info-cue" aria-hidden="true">ⓘ</span>
+            </button>
             <button class="mini-btn sell-trade-btn" data-slot="${i}" ${val <= 0 ? 'disabled' : ''}>
               ${val === -1 ? 'Unidentified' : val === -2 ? 'Soulbound' : val <= 0 ? 'Not Accepted' : `Sell ${val.toLocaleString()} gp`}
             </button>
@@ -1142,6 +1188,17 @@ export class UIController {
         ${msgBanner}
         <div class="modal-list">${rows.length ? rows.join('') : '<div class="empty-msg">You have nothing in your pack to sell.</div>'}</div>
       `;
+      box.querySelectorAll('canvas.inv-icon').forEach((canvas) => {
+        drawItemIcon(canvas, Number(canvas.dataset.obj), Number(canvas.dataset.arg));
+      });
+      box.querySelectorAll('.item-info-trigger').forEach((b) => {
+        b.addEventListener('click', () => {
+          const slotIdx = Number(b.dataset.slot);
+          const item = g.iven[slotIdx];
+          if (!item) return;
+          this.itemInfoModal.open(g, { obj: item.obj, arg: item.arg, slotIdx, source: 'trading' });
+        });
+      });
       box.querySelectorAll('.sell-trade-btn').forEach((b) => {
         b.addEventListener('click', () => { this.modalMessage = g.sellAtTradingPost(Number(b.dataset.slot)); this.sync(); });
       });
