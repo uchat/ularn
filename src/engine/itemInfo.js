@@ -44,7 +44,7 @@ const SCROLL_INFO = [
     summary: 'Permanently grants +1 enchantment bonus to your currently wielded item.',
     badges: [{ label: 'Upgrade', tone: 'good' }],
     details: [
-      'Adds +1 WC to your wielded weapon (or +1 arg if wielding a Belt of Striking or ring via engine command).',
+      'Adds +1 to your wielded weapon (or +1 enchantment to a wielded Belt of Striking).',
       'Has no effect if nothing is wielded.',
     ],
     warnings: ['Safe up to +9; enchanting to +10 or higher has a 90% chance to shatter the item permanently!'],
@@ -54,7 +54,7 @@ const SCROLL_INFO = [
     summary: 'Reveals a large 50×14 area of the dungeon map around you.',
     badges: [{ label: 'Mapping', tone: 'good' }],
     details: [
-      'Marks tiles as explored across x ∈ [px-25, px+24] and y ∈ [py-7, py+6].',
+      'Reveals a 50×14 tile area centered on your position.',
       'Exposes rooms, stairs, traps, fixtures, and floor items—but not monsters outside torchlight.',
     ],
     warnings: [],
@@ -71,7 +71,7 @@ const SCROLL_INFO = [
     summary: 'Summons a monster rolled for one floor deeper onto an adjacent open tile.',
     badges: [{ label: 'Hazard', tone: 'warn' }],
     details: [
-      'Spawns 1 non-genocided monster rolled at (current floor + 1) next to you.',
+      'Summons a monster from one floor deeper onto an open adjacent tile (skips extinct species).',
       'Does nothing if all 8 surrounding tiles are blocked or occupied.',
     ],
     warnings: ['Dangerous if read while wounded or surrounded.'],
@@ -82,7 +82,7 @@ const SCROLL_INFO = [
     badges: [{ label: 'Loot', tone: 'good' }],
     details: [
       'Drops an item from the standard dungeon loot table scaled to your current floor depth.',
-      'Has a ~6.9% (7/101) chainable chance to spawn additional items.',
+      'Has a small chance to chain and drop extra bonus items.',
       'Despite its name, it rolls standard loot (scrolls, potions, gold, books, gear), not unique artifacts.',
     ],
     warnings: ['Requires at least one empty adjacent floor tile, or the conjured item fails to place.'],
@@ -199,8 +199,8 @@ const SCROLL_INFO = [
     summary: 'Doubles the carat value (up to 2,550) of every Diamond, Ruby, Emerald, and Sapphire in your pack.',
     badges: [{ label: 'Economy', tone: 'good' }],
     details: [
-      'Doubles arg (capped at 2,550) on every gemstone in GEM_IDS currently in your inventory.',
-      'At the Bank, gems appraise at 100× arg (up to 255,000 gp per gem), vs. only 20× arg at the Trading Post.',
+      'Doubles the carat value (up to 2,550) of every Diamond, Ruby, Emerald, and Sapphire in your pack.',
+      'Gems sell for 5× more at the Bank than at the Trading Post (up to 255,000 gp per gem).',
     ],
     warnings: ['Does not affect The Eye of Larn.'],
     tips: ['Hoard multiple high-value gems before reading, then always sell gems at the Bank—never the Trading Post!'],
@@ -234,8 +234,8 @@ const SCROLL_INFO = [
     summary: 'Ultra-rare nuke: obliterates non-boss monsters in the 3×3 area around you and halves Demon Lord HP.',
     badges: [{ label: 'Ultra-Rare (1.2%)', tone: 'epic' }],
     details: [
-      'Instantly kills all non-demon-lord monsters (IDs 1–56, including Dragons & Nagas) in the 3×3 area for full XP.',
-      'Halves the current HP ((hp >> 1) + 1) of Demon Lords, the Demon Prince, and Lucifer.',
+      'Instantly kills all nearby monsters below Demon Lord rank (including Dragons and Spirit Nagas) for full XP.',
+      'Cuts the remaining HP of Demon Lords, the Demon Prince, and Lucifer roughly in half.',
     ],
     warnings: ['Monsters killed by Annihilation drop NO loot, gold, or stolen items (avoid using on a Leprechaun/Nymph holding your gear).'],
     tips: ['Save for desperate surrounds or Lucifer/Demon Prince fights—or sell for 7,800 gp if you need cash.'],
@@ -245,8 +245,8 @@ const SCROLL_INFO = [
     badges: [{ label: 'Attack / Dig Ray', tone: 'good' }],
     details: [
       'Enters 8-way aim mode (Esc cancels and refunds if read from pack; 1 turn when fired).',
-      'Pierces monsters, losing 3 + floor(difficulty/2) power per tile and monster HP absorbed.',
-      'Shatters stone walls (power ≥ 50+diff, above Volcano V3), closed doors (≥ 40), thrones (> 33, spawns Gnome King), and statues (> 44, drops a spellbook).',
+      'Pierces through monsters in a line, weakening with distance, difficulty, and enemy HP absorbed.',
+      'Shatters stone walls (above Volcano V3), closed doors, thrones (angering a Gnome King), and statues (revealing a spellbook) while the beam has enough power.',
     ],
     warnings: [
       'Mirrors and Lucifer ALWAYS reflect the beam back at you; Demon Lords have a 9% reflection chance!',
@@ -271,10 +271,10 @@ const SCROLL_INFO = [
 
 const POTION_INFO = [
   {
-    summary: 'Puts you to sleep for up to 12 − (CON ÷ 4) turns, leaving nearby monsters free to act.',
+    summary: 'Puts you to sleep for several turns, leaving nearby monsters free to act.',
     badges: [{ label: 'Hazard', tone: 'danger' }],
     details: [
-      'Incapacitates you for max(0, rnd(11) - floor(CON / 4) + 1) turns (0 turns at CON ≥ 48).',
+      'Higher Constitution shortens the sleep duration (completely resisted at very high CON).',
       'Monsters move/attack and random spawns continue ticking during sleep.',
     ],
     warnings: ['Lethal if drunk unidentified next to strong monsters.'],
@@ -284,8 +284,8 @@ const POTION_INFO = [
     summary: 'Restores 21–40 + Hero Level HP when wounded—or permanently raises Max HP by +1 at full HP!',
     badges: [{ label: 'Healing / +Max HP', tone: 'good' }],
     details: [
-      'If HP < Max HP: heals rnd(20) + 20 + level HP.',
-      'If HP === Max HP: permanently increases both Max HP and current HP by +1!',
+      'When wounded, restores 21–40 HP plus your hero level.',
+      'When already at full HP, permanently raises Max HP by +1.',
     ],
     warnings: ['Does not cleanse curses or Sickness (unlike Instant Healing).'],
     tips: ['Wait for natural regen to hit full HP before drinking spare bottles to farm permanent +1 Max HP.'],
@@ -294,7 +294,7 @@ const POTION_INFO = [
     summary: 'Immediately promotes you to the next hero level plus +1 bonus Max HP.',
     badges: [{ label: 'Level Up', tone: 'good' }],
     details: [
-      'Advances XP to the next SKILL_XP threshold, triggering full level-up HP/SP gains and rank advancement.',
+      'Advances you immediately to the next hero level with full HP, SP, and rank gains.',
       'Also grants +1 Max HP and +1 HP on top of the level-up.',
     ],
     warnings: [],
@@ -321,8 +321,7 @@ const POTION_INFO = [
     summary: 'Permanently increases base Strength by +1—or jumps straight to 12 if currently below 12!',
     badges: [{ label: '+STR', tone: 'good' }],
     details: [
-      'If base stats.str < 12, sets base STR directly to 12 (up to +9 STR for Rambo or +4 for Wizard/Elf/Rogue!).',
-      'Otherwise permanently adds +1 to base STR.',
+      'If your base Strength is below 12, raises it straight to 12 (otherwise adds +1).',
     ],
     warnings: [],
     tips: ['Essential early DND Store buy (1,500 gp) for low-STR classes like Wizard, Elf, Rogue, or Rambo.'],
@@ -339,7 +338,7 @@ const POTION_INFO = [
   {
     summary: 'Permanently lowers base Strength by 1 (minimum 3).',
     badges: [{ label: 'Hazard (-STR)', tone: 'danger' }],
-    details: ['Reduces stats.str by 1 permanently (floored at 3).'],
+    details: ['Permanently reduces base Strength by 1 (cannot drop below 3).'],
     warnings: ['Cannot be cured with Remove Curse or Instant Healing!'],
     tips: ['Never drink once identified; sell at the Trading Post for 60 gp.'],
   },
@@ -370,7 +369,7 @@ const POTION_INFO = [
     summary: 'Wipes your explored map memory of the current floor.',
     badges: [{ label: 'Hazard', tone: 'warn' }],
     details: [
-      'Resets know[x][y] = 0 across the entire current floor, leaving only your immediate surroundings visible.',
+      'Erases your explored map of the current floor, leaving only your immediate surroundings visible.',
       'Does not erase known spells, stats, or other floors.',
     ],
     warnings: [],
@@ -426,7 +425,7 @@ const POTION_INFO = [
     summary: 'Grants +21 bonus Strength for 700 turns—and leaves +1 Strength permanently when it expires!',
     badges: [{ label: 'Combat Buff + Perm +1 STR', tone: 'good' }],
     details: [
-      'If GIANT-STR is not active, adds +21 strExtra (+21 base melee damage per hit) for 700 turns.',
+      'Grants +21 bonus Strength for 700 turns (if not already active), greatly boosting melee damage.',
       'Upon expiring, only subtracts -20—permanently keeping +1 Strength!',
     ],
     warnings: [
@@ -448,16 +447,16 @@ const POTION_INFO = [
     summary: 'Reveals all gemstones, standard gold piles, and The Eye of Larn across the current floor.',
     badges: [{ label: 'Detection', tone: 'good' }],
     details: [
-      'Marks tiles containing Diamonds, Rubies, Emeralds, Sapphires, standard gold piles (OGOLDPILE/OMAXGOLD), and The Eye of Larn as explored.',
+      'Reveals gemstones, most gold piles, and The Eye of Larn across the current floor.',
     ],
-    warnings: ['Omits ODGOLD/OKGOLD gold piles (use Gold Detection for all gold).'],
+    warnings: ['Some smaller/special gold piles may only appear with Gold Detection.'],
     tips: ['Pop on Dungeon 15 to locate The Eye of Larn right away, or on deep floors to spot gem vaults.'],
   },
   {
     summary: 'Fully restores HP to maximum and cleanses all active curses and sickness.',
     badges: [{ label: 'Full Heal + Cleanse', tone: 'good' }],
     details: [
-      'Heals you to full hpMax and clears Blindness, Confusion, Sickness/Poison, Itching, Clumsiness, Aggravate, and Haste Monsters.',
+      'Restores you to full HP and clears Blindness, Confusion, Sickness/Poison, Itching, Clumsiness, Aggravate, and Haste Monsters.',
       'Unlike scrolls, potions can be drunk while Blind—making this a reliable cure for Blindness!',
     ],
     warnings: ['Does not grant +1 Max HP at full HP (unlike Potion of Healing).'],
@@ -468,7 +467,7 @@ const POTION_INFO = [
     badges: [{ label: 'Quest Win Item', tone: 'epic' }, { label: 'DO NOT DRINK', tone: 'danger' }],
     details: [
       'Always recognized from the start of the game; spawns only on Volcano V5 guarded by Lucifer.',
-      'Entering Your Home in Town while carrying it (with gtime ≤ 40,000) cures your daughter and wins the game!',
+      'Entering Your Home in Town while carrying it before 400 mobuls elapse cures your daughter and wins the game!',
     ],
     warnings: [
       'Drinking it consumes the potion with no benefit and permanently ruins your run!',
@@ -480,7 +479,7 @@ const POTION_INFO = [
     summary: 'Curses you with Sickness for 201–400 turns, halving all weapon and spell damage you deal.',
     badges: [{ label: 'Curse / Hazard', tone: 'danger' }],
     details: [
-      'Applies 201–400 turns of Sickness (halfDam), cutting melee and hitMon spell damage in half.',
+      'Applies 201–400 turns of Sickness, cutting all weapon and spell damage you deal in half.',
       'Does not drain HP over time.',
     ],
     warnings: ['Extended if you warp backward with a Scroll of Time Warp.'],
@@ -504,7 +503,7 @@ const RING_DETAILS = {
     bonusText: (arg) => `+${5 * (arg + 1)} HP/tick`,
     details: [
       'Works passively in your pack—no equip slot or 2-ring limit; stacks additively with all regeneration rings.',
-      'HP regen ticks every max(1, 22 + 2×difficulty − level) turns in Classic, or max(1, 14 + difficulty − level) in Casual.',
+      'HP regenerates periodically as turns pass—faster at higher hero levels and in Casual mode.',
       'Spawns only in DND Store (1 copy) and rarely on dungeon floors (0.66%/floor at +0).',
     ],
     tips: ['One of the best gold buys in the DND Store (10,000 gp), giving 6× baseline HP regen even unlabeled (+0).'],
@@ -514,7 +513,7 @@ const RING_DETAILS = {
     bonusText: (arg) => `+${arg + 1} HP/tick`,
     details: [
       'Works passively in your pack and stacks additively with baseline regen and other regeneration rings.',
-      'HP regen ticks every max(1, 22 + 2×difficulty − level) turns in Classic, or max(1, 14 + difficulty − level) in Casual.',
+      'HP regenerates periodically as turns pass—faster at higher hero levels and in Casual mode.',
     ],
     tips: ['Affordable early recovery boost (2,200 gp) before you can buy Extra Regeneration.'],
   },
@@ -532,8 +531,7 @@ const RING_DETAILS = {
     summary: (arg) => `Passive (works in pack): Grants +${arg + 1} Energy, speeding up Spell Point (SP) regeneration.`,
     bonusText: (arg) => `+${arg + 1} Energy`,
     details: [
-      'Classic SP interval: max(5, 100 + 4×(difficulty − level − Energy)) turns (−4 turns per point).',
-      'Casual SP interval: max(4, 50 + 2×(difficulty − level − Energy)) turns (−2 turns per point).',
+      'Reduces the turns needed to recover Spell Points (down to a minimum of 5 turns/SP in Classic, or 4 in Casual).',
       'Does not raise maximum SP.',
     ],
     tips: ['Sell surplus Energy Rings once your hero level + Energy reaches the 5-turn (Classic) or 4-turn (Casual) regen cap.'],
@@ -542,16 +540,16 @@ const RING_DETAILS = {
     summary: (arg) => `Passive (works in pack): Grants +${arg + 1} Dexterity.`,
     bonusText: (arg) => `+${arg + 1} DEX`,
     details: [
-      'Boosts melee hit chance (+5% per DEX in toHit), pit-trap avoidance (+9 margin per DEX), and safe carry weight climbing out of the Volcano (+5 lbs per DEX).',
+      'Improves melee accuracy, pit-trap avoidance, and how much weight you can safely carry out of the Volcano.',
       'Does not reduce monster melee damage (only AC does that).',
     ],
     tips: ['High priority for low-DEX brawlers (Ogre, Dwarf, Rambo) to land hits on armored enemies.'],
   },
   [OBJ.OSTRRING]: {
-    summary: (arg) => `Passive (works in pack): Grants +${arg + 1} bonus Strength (strExtra).`,
+    summary: (arg) => `Passive (works in pack): Grants +${arg + 1} bonus Strength.`,
     bonusText: (arg) => `+${arg + 1} STR`,
     details: [
-      'Adds directly 1:1 to base melee damage in fullHit() (twice as much damage per point as Weapon Class!) and scales Sleep/Web touch spell damage.',
+      'Directly increases melee damage (twice as impactful per point as Weapon Class) and boosts Sleep and Web spell damage.',
       'Raises safe pack weight thresholds in the Volcano shaft (+3 lbs down, +5 lbs up per STR).',
     ],
     tips: ['At 850 gp for +2 STR, the DND Store Ring of Strength +1 is the highest-value early damage buy!'],
@@ -569,7 +567,7 @@ const RING_DETAILS = {
     summary: (arg) => `Passive (works in pack): Grants +${arg + 1} Weapon Class (WC).`,
     bonusText: (arg) => `+${arg + 1} WC`,
     details: [
-      'Adds +(arg + 1) WC, contributing +0.5 max melee damage per WC (wc >> 1) and +1 accuracy per 4 WC.',
+      'Boosts melee damage and slightly improves accuracy; scales with enchantment level.',
       'Store-exclusive: the single copy in the DND Store is the only one in the game.',
     ],
     tips: ['Ring of Strength (+2 STR for 850 gp) and Belt of Striking (+2+ WC) give better damage per gold; buy this as late-game filler.'],
@@ -647,9 +645,9 @@ const WEAPON_EXTRA = {
   [OBJ.OLANCE]: {
     summary: 'Legendary lance: deals 10,000 damage/hit to standard foes, but drops to 300 damage vs. Demon Lords and Lucifer.',
     details: [
-      'Sets lanceDeath when wielded: fullHit() returns 10,000 against monsters below Demon Lord (IDs 1–56).',
+      'When wielded, deals massive lethal damage (10,000) on hit against all monsters below Demon Lord rank.',
       'Against Demon Lords, the Demon Prince, and Lucifer, damage per hit is capped at 300 ("merely tickles...").',
-      'Still requires passing the melee toHit accuracy roll!',
+      'Attacks can still miss—high DEX and level are needed to land hits reliably.',
     ],
     warnings: ['Rambo cannot sell his starting Lance of Death at the Trading Post.'],
     tips: ['Raise DEX and level so hits land reliably; switch to Slayer for Demon Lords and Lucifer.'],
@@ -665,7 +663,7 @@ const WEAPON_EXTRA = {
   [OBJ.OHAMMER]: {
     summary: 'Unique hammer with the highest base WC (35), granting +10 STR and +10 DEX in pack at the cost of -10 INT.',
     details: [
-      'Passively grants +10 STR (strExtra) and +10 DEX while in your pack.',
+      'Passively grants +10 STR and +10 DEX while in your pack.',
       'Imposes -10 INT (floored at 1) while carried; your original INT is restored when dropped or sold.',
     ],
     warnings: ['The -10 INT penalty severely hurts spell reliability while in your pack!'],
@@ -675,7 +673,6 @@ const WEAPON_EXTRA = {
     summary: 'Unique 1-lb blade with a 5% (1/20) chance per hit to instantly behead standard headed enemies.',
     details: [
       'On melee hit against a headed, beheadable monster (including Dragons!), 1-in-20 chance to kill it in one blow.',
-      'Omitted from packWeight(), so it weighs only 1 lb.',
     ],
     warnings: ['Water Lord, Spirit Naga, Demon Lords, Demon Prince, Lucifer, and headless monsters are immune to beheading.'],
     tips: ['Great lightweight Dragon-killer or 16,000 gp sale at the Trading Post.'],
@@ -709,8 +706,8 @@ const RELIC_INFO = {
     summary: 'Passive (works in pack): Reveals invisible Demon Lords, the Demon Prince, and Lucifer, and appraises for huge gold at the Bank.',
     details: [
       'Guaranteed drop on Dungeon 15 guarded by a Demon Prince.',
-      'Allows you to see Demon Lords (57–63), the Demon Prince (64), and Lucifer (65).',
-      'Appraises at the Bank for 250,000 − 700 × mobuls elapsed (minimum 50,000 gp).',
+      'Reveals invisible Demon Lords, the Demon Prince, and Lucifer.',
+      'Bank appraisal value starts at 250,000 gp and slowly decreases over time (minimum 50,000 gp).',
     ],
     warnings: [
       'Unsellable at the Trading Post and unaffected by Scroll of Gem Perfection.',
@@ -736,7 +733,7 @@ const RELIC_INFO = {
     badges: [{ label: 'Passive · Pack', tone: 'good' }],
     summary: 'Passive (works in pack): Triples (×3) all weapon and spell damage dealt to Dragons!',
     details: [
-      'Multiplies hitMon() damage by ×3 against White, Bronze, Green, Silver, Platinum, and Red Dragons.',
+      'Triples damage against all Dragon species (White, Bronze, Green, Silver, Platinum, and Red).',
       'Applies to both melee attacks and damage spells.',
     ],
     warnings: ['Multiple copies do not stack beyond ×3.'],
@@ -819,7 +816,7 @@ const RELIC_INFO = {
     summary: 'Drop on the floor and step on it to rub: can summon a Genie to teach you ANY spell!',
     details: [
       '25%–35% chance (scaling with level) to summon a friendly Genie offering any of the 39 spells.',
-      '10% chance an angry Genie blasts you for floor(HP/2) + 1 un-saveable damage (safe if HP ≥ 3).',
+      'Has a small chance to anger the Genie for heavy damage (about half your current HP; cannot be prevented by Life Protection).',
       'Otherwise nothing happens, with a 14% chance the lamp vanishes (allowing another to spawn later).',
     ],
     warnings: ['Cannot be rubbed from inside the Pack drawer—you must Drop it and step on it! Ensure HP ≥ 3 before rubbing.'],
@@ -831,7 +828,7 @@ const RELIC_INFO = {
     badges: [{ label: 'Passive · Pack', tone: 'good' }],
     summary: 'Passive (works in pack): Extends Invisibility (inv) spell duration and freezes See Invisible permanently.',
     details: [
-      'Adds (arg + 1) × 128 turns (+768 turns for the DND Store +5 copy) to every Invisibility (inv) spell cast.',
+      'Greatly extends the duration of every Invisibility (inv) spell you cast (scaling with enchantment level).',
       'Prevents an active Potion of See Invisible timer from ticking down while carried.',
     ],
     warnings: ['Does NOT make you passively invisible on its own—you still need to cast the Invisibility (inv) spell!'],
@@ -841,10 +838,10 @@ const RELIC_INFO = {
     title: 'Belt of Striking',
     category: 'Special Relic / Weapon',
     badges: [{ label: 'Passive · Pack', tone: 'good' }, { label: 'Can Dull (if Wielded)', tone: 'warn' }],
-    summary: 'Passive (works in pack): Grants +(2×arg + 2) Weapon Class just by carrying it; can also be wielded.',
+    summary: 'Passive (works in pack): Boosts Weapon Class just by carrying it; can also be wielded.',
     details: [
-      'Passively adds (arg × 2) + 2 WC simply by sitting in your pack (+2 WC at +0, +4 at +1, +20 at +9).',
-      'When wielded, adds 7 + arg WC on top of the passive bonus and can be enchanted with Scroll of Enchant Weapon.',
+      'Passively increases Weapon Class while in your pack (scales twice as fast as normal weapons when enchanted).',
+      'Can also be wielded for extra WC and enchanted with Scroll of Enchant Weapon.',
     ],
     warnings: ['Dullable if wielded! Keep it unwielded in your pack during combat (only wield momentarily to enchant).'],
     tips: ['Stacks across multiple belts and leaves your weapon hand free for Sunsword or Slayer!'],
@@ -1117,13 +1114,14 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
     ];
     appendTradeAndPriceStats(stats, { obj, arg, rambo, identified: true, price });
 
+    const details = [...meta.details];
     const warnings = [...meta.warnings];
     const tips = [...meta.tips];
     if (game?.stats) {
       if (arg === 1 && game.stats.hp === game.stats.hpMax) {
-        tips.unshift('You are at full HP right now—drinking this now will permanently add +1 Max HP!');
+        details.unshift('You are at full HP right now—drinking this now will permanently add +1 Max HP!');
       } else if (arg === 5 && game.stats.str < 12) {
-        tips.unshift(`Your base STR is ${game.stats.str} (< 12)—drinking now will jump base STR straight to 12!`);
+        details.unshift(`Your base STR is ${game.stats.str} (< 12)—drinking now will jump base STR straight to 12!`);
       } else if (arg === 15 && (game.timers?.hero || 0) > 0) {
         warnings.unshift('HERO is currently active! Wait until it expires before drinking, or you will miss the permanent +1 to all stats!');
       } else if (arg === 17 && (game.timers?.giantStr || 0) > 0) {
@@ -1139,7 +1137,7 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
       badges: [...meta.badges],
       summary: meta.summary,
       stats,
-      details: [...meta.details],
+      details,
       warnings,
       tips,
     };
@@ -1155,7 +1153,7 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
     const stats = [
       { label: 'Effective Bonus', value: r.bonusText(arg), tone: 'good' },
       { label: 'Weight', value: `${weight} lb` },
-      { label: 'Disenchant Risk', value: arg > 0 ? 'Vulnerable (+arg > 0)' : 'Immune (at +0)' },
+      { label: 'Disenchant Risk', value: arg > 0 ? 'Vulnerable (enchanted)' : 'Immune (base +0)' },
     ];
     appendTradeAndPriceStats(stats, { obj, arg, rambo, identified: true, price });
 
@@ -1245,7 +1243,7 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
         summary: 'Off-hand shield worn alongside body armor, absorbing Rust Monster hits first (down to -1 / 1 AC).',
         details: [
           'Equips in its own shield slot alongside body armor (+2 base AC + enchant).',
-          'If worn with arg > -1, Rust Monsters corrode the shield before touching body armor.',
+          'While unrusted (or above minimum AC), Rust Monsters corrode your shield before touching body armor.',
           'Cannot be worn while wielding a Two-Handed Sword.',
         ],
         tips: ['Acts as a cheap AC boost and rust buffer for expensive body armor.'],
@@ -1261,11 +1259,7 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
       summary: extra.summary,
       stats,
       details: extra.details || [
-        `Adds ${baseAc} base AC + enchantment (${arg >= 0 ? `+${arg}` : arg}) while worn.`,
-        rustImmune
-          ? 'Immune to Rust Monsters and acid corrosion.'
-          : `Can be corroded by Rust Monsters down to ${rustFloor} (minimum 1 effective AC).`,
-        '50% chance per turn to be torn off while cursed with Itching (remains in pack).',
+        'Can be forced off while cursed with Itching (remains in pack).',
       ],
       warnings,
       tips: [...extra.tips],
@@ -1349,11 +1343,11 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
 
     const extra = WEAPON_EXTRA[obj];
     const baseDetails = [
-      'Every +2 WC adds +1 max melee damage (and boosts Sleep/Web touch spells); every +4 WC adds +1 to-hit accuracy.',
-      dullable
-        ? 'Vulnerable to dulling against Rust Monsters, Disenchantresses, and Gelatinous Cubes (shatters at -10).'
-        : 'Positive +arg can dull down to +0, but never drops below +0 and can never disintegrate.',
+      'Higher Weapon Class increases melee damage, accuracy, and Sleep/Web spell damage.',
     ];
+    if (!dullable) {
+      baseDetails.push('Enchantment bonuses can still dull down to +0, but the weapon never goes negative or shatters.');
+    }
     return {
       obj, arg,
       title: formatName(obj, arg),
@@ -1422,7 +1416,7 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
         : `A precious gemstone worth ${bankVal.toLocaleString()} gp at the Bank (5× more than at the Trading Post!).`,
       stats,
       details: [
-        'Bank pays 100× carat rating; Trading Post pays only 20× carat rating.',
+        ...(isPreview ? [] : ['Sells for 5× more at the Bank than at the Trading Post.']),
         'Reading Scroll of Gem Perfection doubles carat value (capped at 2,550 = 255,000 gp at Bank).',
       ],
       warnings: ['Never sell gemstones at the Trading Post—always bring them to the Bank!'],
@@ -1445,7 +1439,6 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
       ],
       details: [
         'Used to buy gear at the DND Store, take attribute courses at the College, pay LRS taxes, or buy at McDope\'s Pad.',
-        'Carried gold adds floor(gold / 1,000) lbs to packWeight().',
       ],
       warnings: ['Leprechauns can steal up to half your carried gold unless you carry a Device of Theft-Prevention!'],
       tips: ['Deposit spare gold in the Bank of Ularn to protect it from Leprechauns and earn interest.'],
@@ -1489,8 +1482,8 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
       details: [
         isGalleryBook
           ? 'Higher-level floors yield deeper spellbooks capable of teaching endgame spells.'
-          : `Can teach spells up through spell index ${Math.max(0, Math.min(SPELLS.length - 1, maxIdx))} (${SPELLS[Math.max(0, Math.min(SPELLS.length - 1, maxIdx))]?.name || 'High Spell'}).`,
-        '10% chance (rnd(10) === 4) on read to permanently gain +1 INT.',
+          : `Can teach spells up to the tier of ${SPELLS[Math.max(0, Math.min(SPELLS.length - 1, maxIdx))]?.name || 'High Spell'}.`,
+        'Small chance (10%) on read to permanently gain +1 Intelligence.',
         'Cannot be read while Blind or while Time Stop is active.',
       ],
       warnings: ['Can roll a spell you already know (still gives the 10% +1 INT roll).'],

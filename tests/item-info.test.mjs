@@ -126,14 +126,14 @@ test('All 24 potions handle identification, Cure Dianthroritis always known, and
     }
   }
 
-  // Live full-HP Healing tip, low-STR Strength tip, active HERO / GIANT-STR warnings
+  // Live full-HP Healing detail, low-STR Strength detail, active HERO / GIANT-STR warnings
   g.stats.hp = g.stats.hpMax;
   const healFull = getItemInfo(g, { obj: OBJ.OPOTION, arg: 1, source: 'dnd' });
-  assert.ok(healFull.tips.some((t) => /\+1 Max HP/i.test(t)));
+  assert.ok(healFull.details.some((d) => /\+1 Max HP/i.test(d)));
 
   const wiz = newGame('b'); // STR 8 < 12
   const strPot = getItemInfo(wiz, { obj: OBJ.OPOTION, arg: 5, source: 'dnd' });
-  assert.ok(strPot.tips.some((t) => /jump base STR straight to 12/i.test(t)));
+  assert.ok(strPot.details.some((d) => /jump base STR straight to 12/i.test(d)));
 
   g.timers.hero = 100;
   g.timers.giantStr = 100;
@@ -228,6 +228,7 @@ test('Gallery mode (game=null, source=gallery) returns clean details for all gal
 
   const goldCard = getItemInfo(null, { obj: OBJ.OGOLDPILE, arg: 0, source: 'gallery' });
   assert.equal(goldCard.category, 'Currency');
+  assert.ok(goldCard.details.every((d) => !/packWeight|floor\(/i.test(d)));
 
   const urnCard = getItemInfo(null, { obj: OBJ.OURN, arg: 0, source: 'gallery' });
   assert.equal(urnCard.title, 'Golden Urn');
