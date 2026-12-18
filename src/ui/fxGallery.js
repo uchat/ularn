@@ -141,6 +141,7 @@ function prepareStage({ monId = selectedMonId, fixtureAtMon = 0, fixtureAtHero =
   const my = HERO_Y + off.dy;
 
   g.state = 'playing';
+  g.wizard = true;
   g.px = HERO_X;
   g.py = HERO_Y;
   g.stats.hpMax = 999;
@@ -152,8 +153,10 @@ function prepareStage({ monId = selectedMonId, fixtureAtMon = 0, fixtureAtHero =
   g.stats.xp = 100000;
   g.stats.lifeProt = 0;
   g.passives.noTheft = 0;
+  g.passives.eyeOfLarn = false;
   g.timers.fireResist = 0;
   g.timers.invis = 0;
+  g.timers.seeInvis = 0;
   g.timers.cancellation = 0;
   g.timers.undeadPro = 0;
   g.timers.blind = 0;
@@ -386,7 +389,7 @@ function ensureFxDialog() {
     const isArrow = selectedMonId === MON_ID.ELF;
     const { mx, my } = prepareStage({ monId: selectedMonId });
     const dmg = Math.max(4, mon.dam + mon.lv);
-    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg, monName: mon.name, monId: selectedMonId, ...(isArrow ? { style: 'arrow' } : {}) });
     sandboxGame.emit('sfx', { name: isArrow ? 'dart' : 'hurt' });
     sandboxGame.emit('floatingText', { x: HERO_X, y: HERO_Y, text: `-${dmg}`, color: '#ef4444' });
     sandboxGame.loseHp(dmg, { customFx: true });
@@ -397,7 +400,7 @@ function ensureFxDialog() {
     const mon = MONSTERS[selectedMonId];
     const isArrow = selectedMonId === MON_ID.ELF;
     const { mx, my } = prepareStage({ monId: selectedMonId });
-    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg: 0, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg: 0, monName: mon.name, monId: selectedMonId, ...(isArrow ? { style: 'arrow' } : {}) });
     if (isArrow) sandboxGame.emit('sfx', { name: 'dart' });
     flushSandboxEvents(`${formatMonsterName(mon.name)} Armor Block`, eventBar);
   });
@@ -406,12 +409,29 @@ function ensureFxDialog() {
     const mon = MONSTERS[selectedMonId];
     const isArrow = selectedMonId === MON_ID.ELF;
     const { mx, my } = prepareStage({ monId: selectedMonId });
-    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: false, dmg: 0, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: false, dmg: 0, monName: mon.name, monId: selectedMonId, ...(isArrow ? { style: 'arrow' } : {}) });
     if (isArrow) sandboxGame.emit('sfx', { name: 'dart' });
     flushSandboxEvents(`${formatMonsterName(mon.name)} ${isArrow ? 'Arrow Miss' : 'Melee Miss'}`, eventBar);
   });
 
-  monSelectRow.append(monSelect, meleeHitBtn, meleeBlockBtn, meleeMissBtn, specialBtn);
+  const invisAtkBtn = makeBtn('Invisible Attack', () => {
+    if (selectedMonId !== MON_ID.INVISIBLESTALKER && selectedMonId < MON_ID.DEMONLORD) {
+      selectedMonId = MON_ID.INVISIBLESTALKER;
+      monSelect.value = String(selectedMonId);
+      syncSelectedMonsterControls();
+    }
+    const mon = MONSTERS[selectedMonId];
+    const { mx, my } = prepareStage({ monId: selectedMonId });
+    sandboxGame.wizard = false;
+    const dmg = Math.max(4, mon.dam + mon.lv);
+    sandboxGame.emit('monsterAttack', { fromX: mx, fromY: my, toX: HERO_X, toY: HERO_Y, hit: true, dmg, monName: mon.name, monId: selectedMonId });
+    sandboxGame.emit('sfx', { name: 'hurt' });
+    sandboxGame.emit('floatingText', { x: HERO_X, y: HERO_Y, text: `-${dmg}`, color: '#ef4444' });
+    sandboxGame.loseHp(dmg, { customFx: true });
+    flushSandboxEvents(`${formatMonsterName(mon.name)} Invisible Attack`, eventBar);
+  });
+
+  monSelectRow.append(monSelect, meleeHitBtn, meleeBlockBtn, meleeMissBtn, invisAtkBtn, specialBtn);
 
   const presetRow = document.createElement('div');
   presetRow.className = 'fx-btn-row';

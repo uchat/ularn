@@ -323,6 +323,7 @@ export class UlarnGame {
     const id = Number(monId);
     const mon = Number.isInteger(id) && id > 0 ? MONSTERS[id] : null;
     if (!mon || !mon.name) return false;
+    const seenNow = !this.isMonsterInvisToPlayer(id);
     this.monsterDiarySeq++;
     const existing = this.monsterDiary[id];
     if (!existing) {
@@ -330,18 +331,43 @@ export class UlarnGame {
         kills: 1,
         firstOrder: this.monsterDiarySeq,
         lastOrder: this.monsterDiarySeq,
+        seen: seenNow,
       };
       this.monsterDiaryUnread = true;
       return true;
     }
     existing.kills = (Number(existing.kills) || 0) + 1;
     existing.lastOrder = this.monsterDiarySeq;
+    if (seenNow) existing.seen = true;
     return false;
   }
 
   /** Clear the unread indicator for newly discovered diary monsters. */
   markMonsterDiaryRead() {
     this.monsterDiaryUnread = false;
+  }
+
+  /** Upgrade unseen diary entries to seen if a live specimen is now visibly observed. */
+  updateSeenDiaryMonsters() {
+    const lv = this.currentLevel;
+    if (!lv) return;
+    let hasUnseen = false;
+    for (const rec of Object.values(this.monsterDiary)) {
+      if (rec?.seen === false) {
+        hasUnseen = true;
+        break;
+      }
+    }
+    if (!hasUnseen) return;
+
+    for (let x = 0; x < MAXX; x++) {
+      for (let y = 0; y < MAXY; y++) {
+        const m = lv.mon[x][y];
+        if (m > 0 && this.monsterDiary[m]?.seen === false && this.isMonsterVisibleAt(x, y, m)) {
+          this.monsterDiary[m].seen = true;
+        }
+      }
+    }
   }
 
   itemLabel(obj, arg = 0) {
@@ -396,6 +422,7 @@ export class UlarnGame {
         case OBJ.OENERGYRING: s.energy += it.arg + 1; break;
       }
     }
+    if (this.currentLevel) this.updateSeenDiaryMonsters();
   }
 
   packWeight() {
@@ -628,6 +655,7 @@ export class UlarnGame {
         lv.know[x][y] = 1;
       }
     }
+    this.updateSeenDiaryMonsters();
   }
 
   nearByMonst() {
@@ -732,6 +760,7 @@ export class UlarnGame {
     this.hitFlag = false;
     this.revealAround(this.px, this.py);
     this.regen();
+    this.updateSeenDiaryMonsters();
 
     if (this.timers.timeStop <= 0 && this.level > 0) {
       if (--this.rmst <= 0) {
@@ -3403,7 +3432,7 @@ export class UlarnGame {
 
     if (m < MON_ID.DEMONLORD && this.timers.invis > 0 && rnd(33) < 20) {
       this.addLog(`The ${mon.name} swings wildly at empty air!`, 'info');
-      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name, monId: m, ...(isArrow ? { style: 'arrow' } : {}) });
       if (isArrow) this.emit('sfx', { name: 'dart' });
       return;
     }
@@ -3438,7 +3467,7 @@ export class UlarnGame {
     if (dam + bias > s.ac || rnd(Math.max(1, s.ac)) === 1) {
       const realDmg = Math.max(0, dam - s.ac);
       didHit = true;
-      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: true, dmg: realDmg, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: true, dmg: realDmg, monName: mon.name, monId: m, ...(isArrow ? { style: 'arrow' } : {}) });
       if (realDmg > 0) {
         this.addLog(`The ${mon.name} hits you for ${realDmg} damage!`, 'danger');
         this.emit('sfx', { name: isArrow ? 'dart' : 'hurt' });
@@ -3450,7 +3479,7 @@ export class UlarnGame {
       }
     } else if (!didHit) {
       this.addLog(`The ${mon.name} misses you.`, 'muted');
-      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name, ...(isArrow ? { style: 'arrow' } : {}) });
+      this.emit('monsterAttack', { fromX: x, fromY: y, toX: this.px, toY: this.py, hit: false, dmg: 0, monName: mon.name, monId: m, ...(isArrow ? { style: 'arrow' } : {}) });
       if (isArrow) this.emit('sfx', { name: 'dart' });
     }
   }
@@ -3471,7 +3500,7 @@ export class UlarnGame {
     }
 
     const lunge = (strength = 1) => {
-      this.emit('monsterLunge', { fromX: x, fromY: y, toX: this.px, toY: this.py, att, monName: mon.name, strength });
+      this.emit('monsterLunge', { fromX: x, fromY: y, toX: this.px, toY: this.py, att, monName: mon.name, monId: m, strength });
     };
 
     switch (att) {
@@ -3782,6 +3811,13 @@ export class UlarnGame {
     });
   }
 
+  isMonsterInvisToPlayer(monId) {
+    if (this.wizard) return false;
+    if (monId === MON_ID.INVISIBLESTALKER && this.timers.seeInvis <= 0) return true;
+    if (monId >= MON_ID.DEMONLORD && !this.passives.eyeOfLarn) return true;
+    return false;
+  }
+
   isMonsterVisibleAt(x, y, monId = 0) {
     const lv = this.currentLevel;
     if (!lv) return false;
@@ -3789,8 +3825,7 @@ export class UlarnGame {
     if (!lv.know[x]?.[y]) return false;
 
     const m = monId || lv.mon[x]?.[y] || 0;
-    if (m === MON_ID.INVISIBLESTALKER && this.timers.seeInvis <= 0) return false;
-    if (m >= MON_ID.DEMONLORD && !this.passives.eyeOfLarn) return false;
+    if (this.isMonsterInvisToPlayer(m)) return false;
 
     if (this.level === 0 || this.timers.awareness > 0 || this.passives.orb) return true;
     const sightRadius = this.timers.blind > 0 ? 0 : 4;
@@ -4361,6 +4396,7 @@ export class UlarnGame {
             kills: Math.floor(kills),
             firstOrder,
             lastOrder,
+            seen: rec?.seen !== false,
           };
           if (lastOrder > maxDiaryOrder) maxDiaryOrder = lastOrder;
         }

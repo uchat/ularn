@@ -226,6 +226,7 @@ export function getMonsterDiaryEntries(monsterDiary, sortBy = 'recent', genocide
       kills,
       firstOrder: Number(rec?.firstOrder) || 0,
       lastOrder: Number(rec?.lastOrder) || 0,
+      seen: rec?.seen !== false,
       genocided: Boolean(genocided && genocided.has(id)),
     });
   }

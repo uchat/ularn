@@ -45,17 +45,98 @@ const HUGE_MONSTER_KINDS = new Set([
   'water_lord', 'gnome_king', 'umber_hulk', 'xorn', 'purple_worm', 'spirit_naga', 'shambling_mound',
 ]);
 
+export const INVIS_SILHOUETTE_COLOR = '#e2e8f0';
+export const INVIS_SILHOUETTE_PEAK_ALPHA = 0.5;
+export const INVIS_FLASH_DURATION = 0.5;
+
+const SIL_W = 72;
+const SIL_H = 76;
+const SIL_ORIGIN_X = 36;
+const SIL_ORIGIN_Y = 60;
+const SIL_SCALE = 2;
+
+let silhouetteScratch = null;
+
+function getSilhouetteScratch() {
+  if (silhouetteScratch) return silhouetteScratch;
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = SIL_W * SIL_SCALE;
+  canvas.height = SIL_H * SIL_SCALE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  silhouetteScratch = { canvas, ctx };
+  return silhouetteScratch;
+}
+
+/**
+ * Compute alpha envelope for a brief spectral flash on an invisible monster's attack.
+ * Ramps 0 -> 0.5 over 0..0.12, holds 0.5 for 0.12..0.30, and eases smoothly back to 0.
+ */
+export function computeInvisFlashAlpha(t) {
+  if (!Number.isFinite(t) || t <= 0 || t >= 1) return 0;
+  if (t <= 0.12) return INVIS_SILHOUETTE_PEAK_ALPHA * (t / 0.12);
+  if (t <= 0.30) return INVIS_SILHOUETTE_PEAK_ALPHA;
+  const u = (t - 0.30) / 0.70;
+  return INVIS_SILHOUETTE_PEAK_ALPHA * (1 - u) * (1 - u);
+}
+
 export function isHugeMonster(mon) {
   return Boolean(mon && HUGE_MONSTER_KINDS.has(mon.kind));
 }
 
 export function drawMonster(ctx, sx, sy, opts) {
-  const { mon, hp, maxHp, walkPhase = 0, walkAmt = 0, flipX = false, time = 0, hurtFlash = 0 } = opts;
+  const {
+    mon, hp, maxHp, walkPhase = 0, walkAmt = 0, flipX = false,
+    time = 0, hurtFlash = 0, silhouette = false,
+  } = opts;
   ctx.save();
   ctx.translate(sx, sy);
 
   const bob = Math.abs(Math.sin(walkPhase)) * 3.5 * walkAmt + Math.sin(time * 3.5 + mon.id) * 1.1;
   const stride = Math.sin(walkPhase) * 5 * walkAmt;
+  const renderKind = KIND_RENDERERS[mon.kind] || drawHumanoid;
+
+  if (silhouette) {
+    const silColor = typeof silhouette === 'object' ? (silhouette.color || INVIS_SILHOUETTE_COLOR) : INVIS_SILHOUETTE_COLOR;
+    const silAlpha = typeof silhouette === 'object' ? (silhouette.alpha ?? INVIS_SILHOUETTE_PEAK_ALPHA) : INVIS_SILHOUETTE_PEAK_ALPHA;
+    if (silAlpha <= 0) {
+      ctx.restore();
+      return;
+    }
+
+    const scratch = getSilhouetteScratch();
+    if (scratch) {
+      const { canvas, ctx: sctx } = scratch;
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.clearRect(0, 0, SIL_W * SIL_SCALE, SIL_H * SIL_SCALE);
+
+      sctx.save();
+      sctx.setTransform(SIL_SCALE, 0, 0, SIL_SCALE, SIL_ORIGIN_X * SIL_SCALE, SIL_ORIGIN_Y * SIL_SCALE);
+      if (flipX) sctx.scale(-1, 1);
+      renderKind(sctx, { mon, col: mon.color, bob, stride, walkPhase, walkAmt, time });
+      sctx.restore();
+
+      sctx.save();
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.globalCompositeOperation = 'source-in';
+      sctx.fillStyle = silColor;
+      sctx.fillRect(0, 0, SIL_W * SIL_SCALE, SIL_H * SIL_SCALE);
+      sctx.restore();
+
+      ctx.globalAlpha *= silAlpha;
+      ctx.drawImage(canvas, -SIL_ORIGIN_X, -SIL_ORIGIN_Y, SIL_W, SIL_H);
+    } else {
+      ctx.save();
+      ctx.globalAlpha *= silAlpha;
+      if (flipX) ctx.scale(-1, 1);
+      renderKind(ctx, { mon, col: silColor, bob, stride, walkPhase, walkAmt, time });
+      ctx.restore();
+    }
+
+    ctx.restore();
+    return;
+  }
 
   const isHuge = isHugeMonster(mon);
   ctx.fillStyle = 'rgba(0,0,0,0.42)';
@@ -67,7 +148,6 @@ export function drawMonster(ctx, sx, sy, opts) {
   if (flipX) ctx.scale(-1, 1);
 
   const col = hurtFlash > 0 ? '#ffffff' : mon.color;
-  const renderKind = KIND_RENDERERS[mon.kind] || drawHumanoid;
   renderKind(ctx, { mon, col, bob, stride, walkPhase, walkAmt, time });
 
   ctx.restore();

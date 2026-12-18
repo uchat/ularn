@@ -7,7 +7,10 @@ import {
 import { drawIsoDiamond } from './primitives.js';
 import { drawFloorTile, drawWallTile, drawPropOrBuilding, drawDungeonExit } from './tiles/drawTile.js';
 import { drawHero } from './hero/drawHero.js';
-import { drawMonster, isHugeMonster } from './monsters/drawMonster.js';
+import {
+  drawMonster, isHugeMonster,
+  INVIS_FLASH_DURATION, INVIS_SILHOUETTE_COLOR, computeInvisFlashAlpha,
+} from './monsters/drawMonster.js';
 import { FEATURES } from '../features.js';
 import { clampPanOffset } from '../touchGestures.js';
 
@@ -381,6 +384,7 @@ export class IsoRenderer {
         const toY = ev.toY ?? game.py;
         if (ev.style === 'arrow') {
           this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.14);
+          this.triggerInvisibleAttackFlash(game, ev.fromX, ev.fromY, toX, toY, ev.monId);
           this.spawnMonsterArrow(ev.fromX, ev.fromY, toX, toY, ev.hit, ev.dmg);
           if (ev.hit && ev.dmg > 0) {
             this.playerAnim.hurtFlash = 0.22;
@@ -393,6 +397,7 @@ export class IsoRenderer {
         } else {
           const strength = ev.hit ? (ev.dmg > 0 ? 1 : 0.72) : 0.62;
           this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, strength);
+          this.triggerInvisibleAttackFlash(game, ev.fromX, ev.fromY, toX, toY, ev.monId);
           if (ev.hit && ev.dmg > 0) {
             this.playerAnim.hurtFlash = 0.22;
             this.playerAnim.hurtFlashColor = '#ffffff';
@@ -403,12 +408,16 @@ export class IsoRenderer {
           }
         }
       } else if (ev.type === 'monsterLunge') {
-        this.triggerMonsterLunge(ev.fromX, ev.fromY, ev.toX ?? game.px, ev.toY ?? game.py, ev.strength ?? 1);
+        const toX = ev.toX ?? game.px;
+        const toY = ev.toY ?? game.py;
+        this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, ev.strength ?? 1);
+        this.triggerInvisibleAttackFlash(game, ev.fromX, ev.fromY, toX, toY, ev.monId);
       } else if (ev.type === 'monsterBreath') {
         const toX = ev.toX ?? game.px;
         const toY = ev.toY ?? game.py;
         if (!ev.noLunge) {
           this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.25);
+          this.triggerInvisibleAttackFlash(game, ev.fromX, ev.fromY, toX, toY, ev.monId);
         }
         if (!ev.resisted && ev.dmg > 0) {
           this.playerAnim.hurtFlash = ev.element === 'fire' ? 0.28 : 0.24;
@@ -425,6 +434,7 @@ export class IsoRenderer {
         const toY = ev.toY ?? game.py;
         const variant = ev.variant || 'psionic';
         this.triggerMonsterLunge(ev.fromX, ev.fromY, toX, toY, 0.15);
+        this.triggerInvisibleAttackFlash(game, ev.fromX, ev.fromY, toX, toY, ev.monId);
         if (variant === 'confuse') {
           this.playerAnim.hurtFlash = 0.2;
           this.playerAnim.hurtFlashColor = '#fef08a';
@@ -579,7 +589,7 @@ export class IsoRenderer {
     const mk = `${fromX},${fromY}`;
     const ma = this.monAnims.get(mk) || {
       fromX, fromY, gx: fromX, gy: fromY, toX: fromX, toY: fromY,
-      t: 1, walkPhase: 0, flipX: false, hurtFlash: 0,
+      t: 1, walkPhase: 0, flipX: false, hurtFlash: 0, invisFlashT: 0,
       lungeT: 0, lungeDx: 0, lungeDy: 0, lungeStrength: 1,
     };
     ma.flipX = deltaToFacing(dx, dy).flipX;
@@ -588,6 +598,24 @@ export class IsoRenderer {
     ma.lungeDx = dx / len;
     ma.lungeDy = dy / len;
     ma.lungeT = 0.001;
+    this.monAnims.set(mk, ma);
+  }
+
+  /** Briefly reveal an invisible attacking monster as a fading spectral silhouette. */
+  triggerInvisibleAttackFlash(game, fromX, fromY, toX, toY, monId = 0) {
+    const m = monId || game?.currentLevel?.mon[fromX]?.[fromY] || 0;
+    if (!game || !m || !game.isMonsterInvisToPlayer(m)) return;
+
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const mk = `${fromX},${fromY}`;
+    const ma = this.monAnims.get(mk) || {
+      fromX, fromY, gx: fromX, gy: fromY, toX: fromX, toY: fromY,
+      t: 1, walkPhase: 0, flipX: false, hurtFlash: 0, invisFlashT: 0,
+      lungeT: 0, lungeDx: 0, lungeDy: 0, lungeStrength: 1,
+    };
+    ma.flipX = deltaToFacing(dx, dy).flipX;
+    ma.invisFlashT = 0.001;
     this.monAnims.set(mk, ma);
   }
 
@@ -2559,11 +2587,15 @@ export class IsoRenderer {
         ma.gy = ma.toY;
       }
       if (ma.hurtFlash > 0) ma.hurtFlash = Math.max(0, ma.hurtFlash - dt);
+      if (ma.invisFlashT > 0) {
+        ma.invisFlashT = Math.min(1, ma.invisFlashT + dt / INVIS_FLASH_DURATION);
+        if (ma.invisFlashT >= 1) ma.invisFlashT = 0;
+      }
       if (ma.lungeT > 0) {
         ma.lungeT = Math.min(1, ma.lungeT + dt / 0.19);
         if (ma.lungeT >= 1) ma.lungeT = 0;
       }
-      if (ma.t >= 1 && ma.hurtFlash <= 0 && (ma.lungeT || 0) <= 0) {
+      if (ma.t >= 1 && ma.hurtFlash <= 0 && (ma.lungeT || 0) <= 0 && (ma.invisFlashT || 0) <= 0) {
         // Keep entry only while monster still exists on that tile
         const lv = game.currentLevel;
         if (!lv || !lv.mon[ma.toX]?.[ma.toY]) this.monAnims.delete(key);
@@ -3142,11 +3174,12 @@ export class IsoRenderer {
         const m = lv.mon[gx][gy];
         if (m && (lit || game.timers.awareness > 0 || game.passives.orb)) {
           // Check invisibility rules (Invisible Stalker, Demons without Eye of Larn)
-          let visible = true;
-          if (m === MON_ID.INVISIBLESTALKER && game.timers.seeInvis <= 0 && !game.wizard) visible = false;
-          if (m >= MON_ID.DEMONLORD && !game.passives.eyeOfLarn && !game.wizard) visible = false;
-          if (visible) {
-            const ma = this.monAnims.get(`${gx},${gy}`);
+          const visible = !game.isMonsterInvisToPlayer(m);
+          const ma = this.monAnims.get(`${gx},${gy}`);
+          const flashAlpha = !visible && ma && ma.invisFlashT > 0
+            ? computeInvisFlashAlpha(ma.invisFlashT)
+            : 0;
+          if (visible || flashAlpha > 0) {
             const monDef = MONSTERS[m];
             const isHuge = isHugeMonster(monDef);
             let mgx = ma ? ma.gx : gx;
@@ -3174,7 +3207,10 @@ export class IsoRenderer {
                   walkAmt: ma && ma.t < 1 ? 1 : 0.2,
                   flipX: ma ? ma.flipX : gx > game.px,
                   time: this.time,
-                  hurtFlash: ma ? ma.hurtFlash : 0,
+                  hurtFlash: visible && ma ? ma.hurtFlash : 0,
+                  ...(visible ? {} : {
+                    silhouette: { color: INVIS_SILHOUETTE_COLOR, alpha: flashAlpha },
+                  }),
                 });
               },
             });

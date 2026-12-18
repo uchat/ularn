@@ -945,6 +945,16 @@ kbd {
   border: 1px solid rgba(168, 85, 247, 0.4);
   flex-shrink: 0;
 }
+.diary-unseen-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(226, 232, 240, 0.14);
+  color: #e2e8f0;
+  border: 1px solid rgba(226, 232, 240, 0.34);
+  flex-shrink: 0;
+}
 .diary-kills-pill {
   font-family: ui-monospace, monospace;
   font-size: 11px;

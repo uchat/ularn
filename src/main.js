@@ -511,6 +511,7 @@ window.addEventListener('keydown', (ev) => {
       if (game.wizard) {
         const lv = game.currentLevel;
         for (let y = 0; y < MAXY; y++) for (let x = 0; x < MAXX; x++) lv.know[x][y] = 1;
+        game.updateSeenDiaryMonsters();
         game.addLog('Wizard Mode enabled! Entire floor revealed.', 'magic');
       } else {
         game.addLog('Wizard Mode disabled.', 'info');

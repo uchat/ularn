@@ -1,7 +1,10 @@
 import { MONSTERS } from '../engine/constants.js';
 import { getMonsterDiaryEntries } from '../engine/monsterDiary.js';
 import { drawFloorTile } from '../render/tiles/drawTile.js';
-import { drawMonster, isHugeMonster } from '../render/monsters/drawMonster.js';
+import {
+  drawMonster, isHugeMonster,
+  INVIS_SILHOUETTE_COLOR, INVIS_SILHOUETTE_PEAK_ALPHA,
+} from '../render/monsters/drawMonster.js';
 
 const SORT_OPTIONS = [
   { id: 'recent', label: 'Recent' },
@@ -15,7 +18,7 @@ const THUMB_H = 44;
 const PORTRAIT_W = 92;
 const PORTRAIT_H = 84;
 
-function drawStaticThumb(canvas, mon) {
+function drawStaticThumb(canvas, mon, { unseen = false } = {}) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(THUMB_W * dpr);
   canvas.height = Math.round(THUMB_H * dpr);
@@ -40,6 +43,9 @@ function drawStaticThumb(canvas, mon) {
     flipX: false,
     time: 0.4,
     hurtFlash: 0,
+    ...(unseen ? {
+      silhouette: { color: INVIS_SILHOUETTE_COLOR, alpha: INVIS_SILHOUETTE_PEAK_ALPHA },
+    } : {}),
   });
   ctx.restore();
 }
@@ -81,7 +87,7 @@ export class MonsterDiaryView {
         this.rafId = null;
         return;
       }
-      const { canvas, mon } = target;
+      const { canvas, mon, unseen } = target;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
         this.rafId = null;
@@ -126,6 +132,9 @@ export class MonsterDiaryView {
         flipX: false,
         time,
         hurtFlash: 0,
+        ...(unseen ? {
+          silhouette: { color: INVIS_SILHOUETTE_COLOR, alpha: INVIS_SILHOUETTE_PEAK_ALPHA },
+        } : {}),
       });
       ctx.restore();
 
@@ -146,7 +155,7 @@ export class MonsterDiaryView {
       this.expandedId = null;
     }
 
-    const entriesSig = entries.map((e) => `${e.id}:${e.kills}:${e.genocided ? 1 : 0}`).join(',');
+    const entriesSig = entries.map((e) => `${e.id}:${e.kills}:${e.genocided ? 1 : 0}:${e.seen ? 1 : 0}`).join(',');
     const renderKey = `${this.sortBy}|${this.expandedId ?? ''}|${entriesSig}`;
     if (panel.dataset.drawer === 'diary' && this.lastRenderKey === renderKey) {
       return;
@@ -240,7 +249,7 @@ export class MonsterDiaryView {
       thumb.className = 'diary-thumb';
       thumb.style.width = `${THUMB_W}px`;
       thumb.style.height = `${THUMB_H}px`;
-      drawStaticThumb(thumb, mon);
+      drawStaticThumb(thumb, mon, { unseen: !entry.seen });
 
       const main = document.createElement('div');
       main.className = 'diary-card-main';
@@ -250,6 +259,12 @@ export class MonsterDiaryView {
       const nameSpan = document.createElement('span');
       nameSpan.textContent = entry.name;
       titleRow.appendChild(nameSpan);
+      if (!entry.seen) {
+        const unseenTag = document.createElement('span');
+        unseenTag.className = 'diary-unseen-tag';
+        unseenTag.textContent = 'Unseen';
+        titleRow.appendChild(unseenTag);
+      }
       if (entry.genocided) {
         const genoTag = document.createElement('span');
         genoTag.className = 'diary-genocide-tag';
@@ -287,7 +302,7 @@ export class MonsterDiaryView {
         portrait.className = 'diary-portrait';
         portrait.style.width = `${PORTRAIT_W}px`;
         portrait.style.height = `${PORTRAIT_H}px`;
-        this.activePortrait = { canvas: portrait, mon };
+        this.activePortrait = { canvas: portrait, mon, unseen: !entry.seen };
 
         const statsGrid = document.createElement('div');
         statsGrid.className = 'diary-stats';
@@ -332,7 +347,7 @@ export class MonsterDiaryView {
 
         const foot = document.createElement('div');
         foot.className = 'diary-detail-foot';
-        foot.textContent = `Slain this session: ${entry.kills}${entry.genocided ? ' · Genocided' : ''}`;
+        foot.textContent = `Slain this session: ${entry.kills}${!entry.seen ? ' · Slain while unseen' : ''}${entry.genocided ? ' · Genocided' : ''}`;
 
         detail.append(top, abList, foot);
         card.appendChild(detail);

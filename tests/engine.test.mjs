@@ -26,6 +26,9 @@ import { TitleScene, clampTitlePanOffset, TITLE_PAN_BOUNDS } from '../src/render
 import { drawItemIcon, getItemIconFraming, ITEM_ICON_SIZE } from '../src/ui/itemIcon.js';
 import { drawPropOrBuilding } from '../src/render/tiles/drawTile.js';
 import { drawHero } from '../src/render/hero/drawHero.js';
+import {
+  computeInvisFlashAlpha, INVIS_FLASH_DURATION, INVIS_SILHOUETTE_PEAK_ALPHA,
+} from '../src/render/monsters/drawMonster.js';
 
 test('isometric projection round-trip accuracy', () => {
   for (const [gx, gy] of [[0, 0], [10, 5], [33, 12], [66, 16]]) {
@@ -5984,4 +5987,224 @@ test('OBJ.OSLAYER renders with bespoke arcane-violet glow on floor, in static ic
     assert.ok(heroRun.shadowColors.includes('#a855f7'), `Expected Slayer glow in ${isBack ? 'Back' : 'Front'} view`);
     assert.ok(heroRun.shadowBlurs.includes(5));
   }
+});
+
+test('isMonsterInvisToPlayer and monster attack events reflect visibility items and monId', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'InvisVisTester', 0);
+  g.enterLevel(1, 20, 8, true);
+
+  // Regular monster is always visible
+  assert.equal(g.isMonsterInvisToPlayer(MON_ID.ORC), false);
+
+  // Invisible Stalker: invisible unless seeInvis > 0, OAMULET (sets seeInvis > 0), or wizard
+  assert.equal(g.isMonsterInvisToPlayer(MON_ID.INVISIBLESTALKER), true);
+  g.timers.seeInvis = 10;
+  assert.equal(g.isMonsterInvisToPlayer(MON_ID.INVISIBLESTALKER), false);
+  g.timers.seeInvis = 0;
+  assert.equal(g.isMonsterInvisToPlayer(MON_ID.INVISIBLESTALKER), true);
+  g.wizard = true;
+  assert.equal(g.isMonsterInvisToPlayer(MON_ID.INVISIBLESTALKER), false);
+  g.wizard = false;
+
+  // Demon Lords / Demon Prince / Lucifer: invisible unless eyeOfLarn (OLARNEYE) or wizard
+  for (const demonId of [MON_ID.DEMONLORD, MON_ID.DEMONPRINCE, MON_ID.LUCIFER]) {
+    assert.equal(g.isMonsterInvisToPlayer(demonId), true);
+    g.passives.eyeOfLarn = true;
+    assert.equal(g.isMonsterInvisToPlayer(demonId), false);
+    g.passives.eyeOfLarn = false;
+    g.wizard = true;
+    assert.equal(g.isMonsterInvisToPlayer(demonId), false);
+    g.wizard = false;
+  }
+
+  // hitPlayer and specialAttack include monId in emitted events
+  const lv = g.currentLevel;
+  lv.mon[21][8] = MON_ID.INVISIBLESTALKER;
+  lv.hitp[21][8] = MONSTERS[MON_ID.INVISIBLESTALKER].hp;
+  g.stats.hp = 999;
+  g.stats.hpMax = 999;
+  g.consumeEvents();
+  g.hitPlayer(21, 8);
+  const atkEv = g.consumeEvents().find((e) => e.type === 'monsterAttack');
+  assert.ok(atkEv, 'Expected monsterAttack event from hitPlayer');
+  assert.equal(atkEv.monId, MON_ID.INVISIBLESTALKER);
+
+  lv.mon[21][8] = MON_ID.LUCIFER;
+  lv.hitp[21][8] = MONSTERS[MON_ID.LUCIFER].hp;
+  g.specialAttack(6, 21, 8, MONSTERS[MON_ID.LUCIFER]);
+  const lungeEv = g.consumeEvents().find((e) => e.type === 'monsterLunge');
+  assert.ok(lungeEv, 'Expected monsterLunge event from specialAttack');
+  assert.equal(lungeEv.monId, MON_ID.LUCIFER);
+});
+
+test('computeInvisFlashAlpha and IsoRenderer invisible attack flash lifecycle', () => {
+  // Alpha curve checks
+  assert.equal(computeInvisFlashAlpha(0), 0);
+  assert.equal(computeInvisFlashAlpha(-0.2), 0);
+  assert.equal(computeInvisFlashAlpha(1), 0);
+  assert.equal(computeInvisFlashAlpha(1.5), 0);
+  assert.ok(computeInvisFlashAlpha(0.06) > 0 && computeInvisFlashAlpha(0.06) < INVIS_SILHOUETTE_PEAK_ALPHA);
+  assert.equal(computeInvisFlashAlpha(0.12), INVIS_SILHOUETTE_PEAK_ALPHA);
+  assert.equal(computeInvisFlashAlpha(0.20), INVIS_SILHOUETTE_PEAK_ALPHA);
+  assert.equal(computeInvisFlashAlpha(0.30), INVIS_SILHOUETTE_PEAK_ALPHA);
+  assert.ok(computeInvisFlashAlpha(0.65) > 0 && computeInvisFlashAlpha(0.65) < INVIS_SILHOUETTE_PEAK_ALPHA);
+  assert.ok(computeInvisFlashAlpha(0.95) < computeInvisFlashAlpha(0.65));
+
+  const g = new UlarnGame();
+  g.startNewGame('f', 'InvisFxTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  const lv = g.currentLevel;
+  lv.know[21][8] = 1;
+
+  const mockCanvas = { getContext: () => ({}) };
+  const renderer = new IsoRenderer(mockCanvas, null, FEATURES);
+
+  // 1. Invisible Stalker attacking without seeInvis triggers invisFlashT, then decays to 0
+  lv.mon[21][8] = MON_ID.INVISIBLESTALKER;
+  renderer.processGameEvents([
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5, monId: MON_ID.INVISIBLESTALKER },
+  ], g);
+  const stalkerAnim = renderer.monAnims.get('21,8');
+  assert.ok(stalkerAnim && stalkerAnim.invisFlashT > 0, 'Expected invisible stalker attack to start invisFlashT');
+  renderer.update(INVIS_FLASH_DURATION * 0.4, g);
+  assert.ok(renderer.monAnims.get('21,8').invisFlashT > 0);
+  renderer.update(INVIS_FLASH_DURATION, g);
+  assert.equal(renderer.monAnims.get('21,8').invisFlashT, 0);
+
+  // 2. monsterMove must NOT transfer invisFlashT onto the destination tile
+  renderer.processGameEvents([
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5, monId: MON_ID.INVISIBLESTALKER },
+    { type: 'monsterMove', fromX: 21, fromY: 8, toX: 22, toY: 8 },
+  ], g);
+  assert.equal(renderer.monAnims.get('21,8'), undefined);
+  assert.equal(renderer.monAnims.get('22,8').invisFlashT, undefined);
+  renderer.monAnims.clear();
+
+  // 3. Demon Lord without Eye of Larn flashes on monsterAttack, monsterLunge, monsterBreath, and monsterPsionics
+  lv.mon[21][8] = MON_ID.DEMONLORD;
+  for (const ev of [
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 10, monId: MON_ID.DEMONLORD },
+    { type: 'monsterLunge', fromX: 21, fromY: 8, toX: 20, toY: 8, att: 6, monId: MON_ID.DEMONLORD },
+    { type: 'monsterBreath', fromX: 21, fromY: 8, toX: 20, toY: 8, element: 'fire', dmg: 10, monId: MON_ID.DEMONLORD },
+    { type: 'monsterPsionics', fromX: 21, fromY: 8, toX: 20, toY: 8, dmg: 10, monId: MON_ID.DEMONLORD },
+  ]) {
+    renderer.monAnims.clear();
+    renderer.processGameEvents([ev], g);
+    assert.ok(renderer.monAnims.get('21,8')?.invisFlashT > 0, `Expected ${ev.type} to trigger invisFlashT`);
+  }
+
+  // 4. Visibility items / wizard / regular monsters do NOT trigger invisFlashT
+  renderer.monAnims.clear();
+  g.passives.eyeOfLarn = true;
+  renderer.processGameEvents([
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 10, monId: MON_ID.DEMONLORD },
+  ], g);
+  assert.equal(renderer.monAnims.get('21,8')?.invisFlashT || 0, 0);
+  g.passives.eyeOfLarn = false;
+
+  lv.mon[21][8] = MON_ID.INVISIBLESTALKER;
+  g.timers.seeInvis = 50;
+  renderer.monAnims.clear();
+  renderer.processGameEvents([
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5, monId: MON_ID.INVISIBLESTALKER },
+  ], g);
+  assert.equal(renderer.monAnims.get('21,8')?.invisFlashT || 0, 0);
+  g.timers.seeInvis = 0;
+
+  g.wizard = true;
+  renderer.monAnims.clear();
+  renderer.processGameEvents([
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 5, monId: MON_ID.INVISIBLESTALKER },
+  ], g);
+  assert.equal(renderer.monAnims.get('21,8')?.invisFlashT || 0, 0);
+  g.wizard = false;
+
+  lv.mon[21][8] = MON_ID.ORC;
+  renderer.monAnims.clear();
+  renderer.processGameEvents([
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, hit: true, dmg: 2, monId: MON_ID.ORC },
+  ], g);
+  assert.equal(renderer.monAnims.get('21,8')?.invisFlashT || 0, 0);
+});
+
+test('Monster Diary tracks seen=false for unseen invisible kills and upgrades when seen visibly', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'DiaryInvisTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  const lv = g.currentLevel;
+  for (let x = 16; x <= 24; x++) {
+    for (let y = 4; y <= 12; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.item[x][y] = 0;
+    }
+  }
+  g.stats.dex = 50;
+
+  // 1. Killing Invisible Stalker without seeInvis records seen: false
+  lv.mon[21][8] = MON_ID.INVISIBLESTALKER;
+  lv.hitp[21][8] = 1;
+  g.hitMonster(21, 8);
+  assert.equal(g.monsterDiary[MON_ID.INVISIBLESTALKER].kills, 1);
+  assert.equal(g.monsterDiary[MON_ID.INVISIBLESTALKER].seen, false);
+  let entries = getMonsterDiaryEntries(g.monsterDiary);
+  assert.equal(entries.find((e) => e.id === MON_ID.INVISIBLESTALKER)?.seen, false);
+
+  // 2. Killing Demon Lord without Eye of Larn records seen: false
+  lv.mon[22][8] = MON_ID.DEMONLORD;
+  lv.hitp[22][8] = 1;
+  g.applySpellHit(22, 8, 50, { emitKillSfx: false });
+  assert.equal(g.monsterDiary[MON_ID.DEMONLORD].seen, false);
+
+  // 3. Killing normal monster records seen: true
+  lv.mon[21][9] = MON_ID.ORC;
+  lv.hitp[21][9] = 1;
+  g.hitMonster(21, 9);
+  assert.equal(g.monsterDiary[MON_ID.ORC].seen, true);
+
+  // 4. Save / Load preserves seen: false and defaults legacy entries without seen to true
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    assert.equal(g.saveGame(), true);
+    const reloaded = new UlarnGame();
+    assert.equal(reloaded.loadGame(), true);
+    assert.equal(reloaded.monsterDiary[MON_ID.INVISIBLESTALKER].seen, false);
+    assert.equal(reloaded.monsterDiary[MON_ID.DEMONLORD].seen, false);
+    assert.equal(reloaded.monsterDiary[MON_ID.ORC].seen, true);
+
+    const slotKey = UlarnGame.getSlotKey(g.classId);
+    const parsed = JSON.parse(store.get(slotKey));
+    delete parsed.monsterDiary[MON_ID.INVISIBLESTALKER].seen;
+    store.set(slotKey, JSON.stringify(parsed));
+    const legacyLoaded = new UlarnGame();
+    assert.equal(legacyLoaded.loadGame(), true);
+    assert.equal(legacyLoaded.monsterDiary[MON_ID.INVISIBLESTALKER].seen, true);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+
+  // 5. Spotting a live Demon Lord after gaining Eye of Larn upgrades seen -> true via recalc()
+  lv.know[22][8] = 1;
+  lv.mon[22][8] = MON_ID.DEMONLORD;
+  lv.hitp[22][8] = MONSTERS[MON_ID.DEMONLORD].hp;
+  g.takeItem(OBJ.OLARNEYE, 0);
+  assert.equal(g.passives.eyeOfLarn, true);
+  assert.equal(g.monsterDiary[MON_ID.DEMONLORD].seen, true);
+
+  // 6. Killing a second Invisible Stalker while seeInvis > 0 upgrades seen -> true
+  g.timers.seeInvis = 20;
+  lv.mon[21][8] = MON_ID.INVISIBLESTALKER;
+  lv.hitp[21][8] = 1;
+  g.hitMonster(21, 8);
+  assert.equal(g.monsterDiary[MON_ID.INVISIBLESTALKER].kills, 2);
+  assert.equal(g.monsterDiary[MON_ID.INVISIBLESTALKER].seen, true);
+  entries = getMonsterDiaryEntries(g.monsterDiary);
+  assert.equal(entries.find((e) => e.id === MON_ID.INVISIBLESTALKER)?.seen, true);
 });
