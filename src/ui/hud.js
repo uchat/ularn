@@ -6,6 +6,7 @@ import { UlarnGame } from '../engine/game.js';
 import { pickRandomHeroName } from './heroNames.js';
 import { MonsterDiaryView } from './monsterDiaryView.js';
 import { drawItemIcon, ITEM_ICON_SIZE } from './itemIcon.js';
+import { drawMonsterIcon, MONSTER_ICON_W, MONSTER_ICON_H } from './monsterIcon.js';
 import { ItemInfoModal } from './itemInfoModal.js';
 
 export class UIController {
@@ -1269,12 +1270,18 @@ export class UIController {
         b.addEventListener('click', () => { g.genieWishSpell(Number(b.dataset.idx)); this.sync(); });
       });
     } else if (modal === 'genocide') {
-      const rows = MONSTERS.slice(1, 57).map((m) => `
-        <div class="shop-row">
-          <div><b>${m.name}</b> <span class="qty">(LV ${m.lv})</span></div>
-          <button class="mini-btn gen-btn" data-id="${m.id}" ${g.genocided.has(m.id) ? 'disabled' : ''}>${g.genocided.has(m.id) ? 'Extinct' : 'Genocide'}</button>
+      const rows = MONSTERS.slice(1, 57).map((m) => {
+        const extinct = g.genocided.has(m.id);
+        return `
+        <div class="shop-row${extinct ? ' gen-row-extinct' : ''}">
+          <div class="inv-label">
+            <canvas class="monster-icon" width="${MONSTER_ICON_W}" height="${MONSTER_ICON_H}" data-mon-id="${m.id}" aria-hidden="true"></canvas>
+            <span class="inv-name"><b>${escapeHtml(m.name)}</b> <span class="qty">(LV ${m.lv})</span></span>
+          </div>
+          <button class="mini-btn gen-btn" data-id="${m.id}" ${extinct ? 'disabled' : ''}>${extinct ? 'Extinct' : 'Genocide'}</button>
         </div>
-      `).join('');
+      `;
+      }).join('');
       box.innerHTML = `
         <div class="modal-header">
           <h2>Cast Genocide</h2>
@@ -1283,6 +1290,10 @@ export class UIController {
         <p class="modal-note">Choose a monster species to erase from Ularn (forgets this spell and costs 1 INT). Close or press Esc to cancel.</p>
         <div class="modal-list two-col">${rows}</div>
       `;
+      box.querySelectorAll('canvas.monster-icon').forEach((canvas) => {
+        const mon = MONSTERS[Number(canvas.dataset.monId)];
+        if (mon) drawMonsterIcon(canvas, mon);
+      });
       box.querySelectorAll('.gen-btn').forEach((b) => {
         b.addEventListener('click', () => {
           g.genocideMonster(Number(b.dataset.id));

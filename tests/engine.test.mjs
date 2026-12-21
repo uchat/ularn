@@ -24,6 +24,7 @@ import {
 } from '../src/touchGestures.js';
 import { TitleScene, clampTitlePanOffset, TITLE_PAN_BOUNDS } from '../src/render/titleScene.js';
 import { drawItemIcon, getItemIconFraming, ITEM_ICON_SIZE } from '../src/ui/itemIcon.js';
+import { drawMonsterIcon, MONSTER_ICON_W, MONSTER_ICON_H } from '../src/ui/monsterIcon.js';
 import { drawPropOrBuilding } from '../src/render/tiles/drawTile.js';
 import { drawHero } from '../src/render/hero/drawHero.js';
 import {
@@ -6327,5 +6328,91 @@ test('Genocide spell defers costs until confirmed, refunds on cancel, clears met
     assert.equal(lv.mon[21][8], MON_ID.METAMORPH);
   } finally {
     Math.random = origRandom;
+  }
+});
+
+test('drawMonsterIcon renders normal and huge monsters with DPR scaling', () => {
+  const scales = [];
+  let drawCalls = 0;
+  const mockCtx = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: '',
+    lineJoin: '',
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    shadowColor: '',
+    shadowBlur: 0,
+    globalAlpha: 1,
+    save() {},
+    restore() {},
+    setTransform() {},
+    clearRect() {},
+    translate() {},
+    scale(sx) { scales.push(sx); },
+    rotate() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    ellipse() {},
+    bezierCurveTo() {},
+    quadraticCurveTo() {},
+    roundRect() {},
+    rect() {},
+    fillRect() { drawCalls++; },
+    strokeRect() { drawCalls++; },
+    fill() { drawCalls++; },
+    stroke() { drawCalls++; },
+    setLineDash() {},
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; },
+    measureText(text) { return { width: String(text).length * 6 }; },
+    fillText() { drawCalls++; },
+  };
+  const makeCanvas = () => ({
+    width: 0,
+    height: 0,
+    style: {},
+    getContext: (kind) => (kind === '2d' ? mockCtx : null),
+  });
+
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const prevWindow = globalThis.window;
+  try {
+    globalThis.window = { devicePixelRatio: 3 }; // clamped to 2
+
+    const normalCanvas = makeCanvas();
+    scales.length = 0;
+    drawCalls = 0;
+    drawMonsterIcon(normalCanvas, MONSTERS[MON_ID.ORC]);
+    assert.equal(normalCanvas.width, MONSTER_ICON_W * 2);
+    assert.equal(normalCanvas.height, MONSTER_ICON_H * 2);
+    assert.equal(normalCanvas.style.width, `${MONSTER_ICON_W}px`);
+    assert.equal(normalCanvas.style.height, `${MONSTER_ICON_H}px`);
+    assert.ok(drawCalls > 0);
+    const normalScale = scales[0];
+
+    const hugeCanvas = makeCanvas();
+    scales.length = 0;
+    drawCalls = 0;
+    drawMonsterIcon(hugeCanvas, MONSTERS[MON_ID.REDDRAGON]);
+    assert.ok(drawCalls > 0);
+    const hugeScale = scales[0];
+    assert.ok(hugeScale < normalScale, `huge scale (${hugeScale}) should be smaller than normal scale (${normalScale})`);
+
+    // Every genocidable monster (1..56) renders cleanly without throwing
+    for (const mon of MONSTERS.slice(1, 57)) {
+      const c = makeCanvas();
+      drawCalls = 0;
+      drawMonsterIcon(c, mon);
+      assert.ok(drawCalls > 0, `expected draw calls for ${mon.name}`);
+    }
+  } finally {
+    if (hadWindow) globalThis.window = prevWindow;
+    else delete globalThis.window;
   }
 });
