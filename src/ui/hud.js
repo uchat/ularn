@@ -629,7 +629,7 @@ export class UIController {
     this.syncBottomBarHeight();
     this.closeMobilePopovers();
     if (this.game.pendingModal) {
-      this.game.pendingModal = null;
+      this.game.dismissModal();
       this.modalMessage = '';
     }
     this.sync();
@@ -1280,15 +1280,20 @@ export class UIController {
           <h2>Cast Genocide</h2>
           <button class="close-x" id="modal-close">✕</button>
         </div>
+        <p class="modal-note">Choose a monster species to erase from Ularn (forgets this spell and costs 1 INT). Close or press Esc to cancel.</p>
         <div class="modal-list two-col">${rows}</div>
       `;
       box.querySelectorAll('.gen-btn').forEach((b) => {
-        b.addEventListener('click', () => { g.genocideMonster(Number(b.dataset.id)); this.sync(); });
+        b.addEventListener('click', () => {
+          g.genocideMonster(Number(b.dataset.id));
+          if (this.cb.onFlush) this.cb.onFlush();
+          else this.sync();
+        });
       });
     }
 
     const closeBtn = box.querySelector('#modal-close');
-    if (closeBtn) closeBtn.addEventListener('click', () => { g.pendingModal = null; this.modalMessage = ''; this.sync(); });
+    if (closeBtn) closeBtn.addEventListener('click', () => { g.dismissModal(); this.modalMessage = ''; this.sync(); });
   }
 }
 

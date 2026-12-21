@@ -91,6 +91,7 @@ export class UlarnGame {
     this.state = 'title'; // 'title' | 'playing' | 'dead' | 'won'
     this.pendingPrompt = null; // Interactive context prompt when standing on object/building
     this.pendingModal = null;  // 'dnd' | 'bank' | 'college' | 'home' | 'trading' | 'lrs' | 'pad' | 'genie' | 'genocide'
+    this._pendingGenocideSp = 0;
     this.pendingDirection = null; // { spellIdx, code, name } when awaiting a spell aim direction
     this.resetInternal('f', 'Adventurer', 0);
   }
@@ -205,6 +206,7 @@ export class UlarnGame {
     this.events = [];
     this.pendingPrompt = null;
     this.pendingModal = null;
+    this._pendingGenocideSp = 0;
     this.pendingDirection = null;
 
     this.recalc();
@@ -636,6 +638,12 @@ export class UlarnGame {
         if (this.genocided.has(lv.mon[x][y])) {
           lv.mon[x][y] = 0;
           lv.hitp[x][y] = 0;
+          if (lv.stealth) lv.stealth[x][y] = 0;
+          if (lv.stolen) lv.stolen[x][y] = [];
+          if (this.lastHitX === x && this.lastHitY === y) {
+            this.lastHitX = 0;
+            this.lastHitY = 0;
+          }
         }
       }
     }
@@ -2114,6 +2122,7 @@ export class UlarnGame {
 
   executeSpell(x, dir) {
     const sp = SPELLS[x];
+    const hadSp = this.stats.spells > 0;
     this.stats.spells = Math.max(0, this.stats.spells - 1);
     const s = this.stats;
     const [dx, dy] = DIR_OFF[dir] || [0, 0];
@@ -2141,8 +2150,10 @@ export class UlarnGame {
       return;
     }
 
-    this.emit('sfx', { name: 'spell' });
-    this.emit('spellCast', { code: sp.code, name: sp.name, color: sp.color || '#a855f7', fromX: this.px, fromY: this.py });
+    if (x !== 34) {
+      this.emit('sfx', { name: 'spell' });
+      this.emit('spellCast', { code: sp.code, name: sp.name, color: sp.color || '#a855f7', fromX: this.px, fromY: this.py });
+    }
 
     switch (x) {
       case 0: // pro
@@ -2351,8 +2362,7 @@ export class UlarnGame {
         this.spawnSphere(dir, rnd(20) + 11);
         break;
       case 34: // gen
-        this.spellKnown[34] = false;
-        this.loseInt();
+        this._pendingGenocideSp = hadSp ? 1 : 0;
         this.pendingModal = 'genocide';
         return;
       case 35: // sum
@@ -2642,9 +2652,11 @@ export class UlarnGame {
           }
         } else if (it === OBJ.OTHRONE) {
           lv.item[x][y] = OBJ.OTHRONE2;
-          lv.mon[x][y] = MON_ID.GNOMEKING;
-          lv.hitp[x][y] = MONSTERS[MON_ID.GNOMEKING].hp;
-          this.emitMonsterAppear(x, y, MON_ID.GNOMEKING, { source: 'throne' });
+          if (!this.genocided.has(MON_ID.GNOMEKING)) {
+            lv.mon[x][y] = MON_ID.GNOMEKING;
+            lv.hitp[x][y] = MONSTERS[MON_ID.GNOMEKING].hp;
+            this.emitMonsterAppear(x, y, MON_ID.GNOMEKING, { source: 'throne' });
+          }
           tiles.push({ x, y, kind: 'throne' });
         } else if (it === OBJ.OALTAR) {
           this.addLog('FOOL! Vaporizing next to an altar summons Demon Princes!', 'danger');
@@ -2690,6 +2702,7 @@ export class UlarnGame {
     for (let tries = 0; tries < 100 && this.genocided.has(nm); tries++) {
       nm = rnd(64);
     }
+    while (this.genocided.has(nm) && nm < 57) nm++;
     lv.mon[tx][ty] = nm;
     lv.hitp[tx][ty] = MONSTERS[nm].hp;
     const isInvisibleDemon = nm >= MON_ID.DEMONLORD && !this.passives.eyeOfLarn && !this.wizard;
@@ -2818,13 +2831,36 @@ export class UlarnGame {
     this.addLog('A terrifying Sphere of Annihilation tears open reality!', 'magic');
   }
 
-  genocideMonster(monId) {
-    if (monId > 0 && monId < 57) {
-      this.genocided.add(monId);
-      this.checkGenocide();
-      this.addLog(`There will be no more ${MONSTERS[monId].name}s in Ularn!`, 'magic');
+  dismissModal() {
+    if (!this.pendingModal) return;
+    if (this.pendingModal === 'genocide') {
+      this.stats.spells += this._pendingGenocideSp || 0;
+      this._pendingGenocideSp = 0;
+      this.addLog('Genocide spell cancelled.', 'muted');
     }
     this.pendingModal = null;
+  }
+
+  genocideMonster(monId) {
+    if (!(monId > 0 && monId < 57) || this.genocided.has(monId)) {
+      return false;
+    }
+    const fromSpell = this.pendingModal === 'genocide';
+    this.genocided.add(monId);
+    this.checkGenocide();
+    this.addLog(`There will be no more ${MONSTERS[monId].name}s in Ularn!`, 'magic');
+    this.pendingModal = null;
+    this._pendingGenocideSp = 0;
+    if (fromSpell) {
+      const sp = SPELLS[34];
+      this.spellKnown[34] = false;
+      this.loseInt();
+      this.emit('sfx', { name: 'spell' });
+      this.emit('spellCast', { code: sp.code, name: sp.name, color: sp.color || '#a855f7', fromX: this.px, fromY: this.py });
+      this.recalc();
+      this.finishTurn();
+    }
+    return true;
   }
 
   annihilateNearby() {
@@ -2993,10 +3029,16 @@ export class UlarnGame {
     }
 
     if (m === MON_ID.METAMORPH && lv.mon[x][y] === m && lv.hitp[x][y] < 25 && lv.hitp[x][y] > 0) {
-      const nm = MON_ID.BRONZEDRAGON + rund(9);
-      lv.mon[x][y] = nm;
-      this.addLog(`The metamorph shifts into a ${MONSTERS[nm].name}!`, 'danger');
-      this.emitMonsterAppear(x, y, nm, { source: 'metamorph' });
+      const candidates = [];
+      for (let id = MON_ID.BRONZEDRAGON; id <= MON_ID.BRONZEDRAGON + 8; id++) {
+        if (!this.genocided.has(id)) candidates.push(id);
+      }
+      if (candidates.length > 0) {
+        const nm = candidates[rund(candidates.length)];
+        lv.mon[x][y] = nm;
+        this.addLog(`The metamorph shifts into a ${MONSTERS[nm].name}!`, 'danger');
+        this.emitMonsterAppear(x, y, nm, { source: 'metamorph' });
+      }
     }
     const lemmingSplitChance = this.isCasualBalance ? 15 : 40;
     if (lv.mon[x][y] === MON_ID.LEMMING && rnd(100) <= lemmingSplitChance) {
@@ -3875,6 +3917,7 @@ export class UlarnGame {
     this.deathReason = reason;
     this.pendingPrompt = null;
     this.pendingModal = null;
+    this._pendingGenocideSp = 0;
     this.addLog(`Alas, you have perished (${reason}).`, 'danger');
     this.emit('playerDied', { x: this.px, y: this.py, reason });
     this.emit('sfx', { name: 'death' });
@@ -4428,6 +4471,7 @@ export class UlarnGame {
       this.state = 'playing';
       this.pendingPrompt = null;
       this.pendingModal = null;
+      this._pendingGenocideSp = 0;
       this.pendingDirection = null;
       this.log = [];
       this.addLog(`Restored saved adventure of ${this.playerName} on ${this.stats.teleFlag ? 'an unknown floor' : LEVEL_NAMES[this.level]}.`, 'important');

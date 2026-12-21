@@ -6208,3 +6208,124 @@ test('Monster Diary tracks seen=false for unseen invisible kills and upgrades wh
   entries = getMonsterDiaryEntries(g.monsterDiary);
   assert.equal(entries.find((e) => e.id === MON_ID.INVISIBLESTALKER)?.seen, true);
 });
+
+test('Genocide spell defers costs until confirmed, refunds on cancel, clears metadata, and skips genocided spawns', () => {
+  const g = new UlarnGame();
+  g.startNewGame('b', 'GenocideMage', 0);
+  g.enterLevel(1, 20, 8, false);
+  const lv = g.currentLevel;
+  for (let x = 1; x < MAXX - 1; x++) {
+    for (let y = 1; y < MAXY - 1; y++) {
+      lv.mon[x][y] = 0;
+      lv.hitp[x][y] = 0;
+      lv.stealth[x][y] = 0;
+      lv.stolen[x][y] = [];
+      if (x >= 18 && x <= 22 && y >= 6 && y <= 10) lv.item[x][y] = 0;
+    }
+  }
+
+  // Ensure sufficient level & INT to cast Genocide (spell index 34: clev*3+2 >= 34 => level >= 11)
+  g.stats.level = 12;
+  g.stats.int = 20;
+  g.stats.spells = 3;
+  g.stats.spellMax = 3;
+  g.spellKnown[34] = true;
+  g.gtime = 50;
+  g.consumeEvents();
+
+  const origRandom = Math.random;
+  try {
+    // 1. Casting gen opens modal without forgetting spell, losing INT, advancing gtime, or emitting spellCast/sfx
+    Math.random = () => 0.0; // rnd(23)=1 (!=7), rnd(18)=1 (<=20)
+    assert.equal(g.beginCastSpell(34), true);
+    assert.equal(g.pendingModal, 'genocide');
+    assert.equal(g.spellKnown[34], true);
+    assert.equal(g.stats.int, 20);
+    assert.equal(g.gtime, 50);
+    assert.equal(g.stats.spells, 2);
+    const openEvents = g.consumeEvents();
+    assert.equal(openEvents.some((e) => e.type === 'spellCast' && e.code === 'gen'), false);
+    assert.equal(openEvents.some((e) => e.type === 'sfx' && e.name === 'spell'), false);
+
+    // 2. dismissModal cancels cleanly and refunds SP only once
+    g.dismissModal();
+    assert.equal(g.pendingModal, null);
+    assert.equal(g.spellKnown[34], true);
+    assert.equal(g.stats.int, 20);
+    assert.equal(g.stats.spells, 3);
+    assert.equal(g.gtime, 50);
+    assert.ok(g.log.some((l) => l.text === 'Genocide spell cancelled.'));
+    g.dismissModal();
+    assert.equal(g.stats.spells, 3);
+
+    // 3. Confirming Genocide commits costs, emits spellCast/sfx, finishes turn, and wipes Orcs + metadata
+    lv.mon[21][8] = MON_ID.ORC;
+    lv.hitp[21][8] = MONSTERS[MON_ID.ORC].hp;
+    lv.stealth[21][8] = 1;
+    lv.stolen[21][8] = [{ obj: OBJ.OGOLDPILE, arg: 100 }];
+    g.lastHitX = 21;
+    g.lastHitY = 8;
+
+    assert.equal(g.beginCastSpell(34), true);
+    assert.equal(g.pendingModal, 'genocide');
+    assert.equal(g.genocideMonster(0), false);
+    assert.equal(g.genocideMonster(57), false);
+    assert.equal(g.pendingModal, 'genocide');
+
+    assert.equal(g.genocideMonster(MON_ID.ORC), true);
+    assert.equal(g.pendingModal, null);
+    assert.equal(g.genocided.has(MON_ID.ORC), true);
+    assert.equal(g.spellKnown[34], false);
+    assert.equal(g.stats.int, 19);
+    assert.equal(g.stats.spells, 2);
+    assert.ok(g.gtime > 50, 'Confirming Genocide spell must finish turn and advance gtime');
+    const confirmEvents = g.consumeEvents();
+    assert.ok(confirmEvents.some((e) => e.type === 'spellCast' && e.code === 'gen'));
+    assert.ok(confirmEvents.some((e) => e.type === 'sfx' && e.name === 'spell'));
+
+    // Already-genocided ID returns false
+    assert.equal(g.genocideMonster(MON_ID.ORC), false);
+
+    // 4. Stale tile/tracking metadata cleared by checkGenocide()
+    assert.equal(lv.mon[21][8], 0);
+    assert.equal(lv.hitp[21][8], 0);
+    assert.equal(lv.stealth[21][8], 0);
+    assert.deepEqual(lv.stolen[21][8], []);
+    assert.equal(g.lastHitX, 0);
+    assert.equal(g.lastHitY, 0);
+
+    // 5. vaporizeRock does not spawn genocided Gnome King from throne (still converts to OTHRONE2)
+    g.genocided.add(MON_ID.GNOMEKING);
+    lv.item[21][8] = OBJ.OTHRONE;
+    lv.mon[21][8] = 0;
+    lv.hitp[21][8] = 0;
+    g.vaporizeRock();
+    assert.equal(lv.item[21][8], OBJ.OTHRONE2);
+    assert.equal(lv.mon[21][8], 0);
+
+    // 6. hitMonster Metamorph shift skips genocided targets
+    for (let id = MON_ID.BRONZEDRAGON; id < MON_ID.BRONZEDRAGON + 8; id++) {
+      g.genocided.add(id);
+    }
+    g.stats.str = 3;
+    g.stats.strExtra = 0;
+    g.stats.dex = 50;
+    g.stats.moreDam = 0;
+    g.wield = -1;
+    lv.item[21][8] = 0;
+    lv.mon[21][8] = MON_ID.METAMORPH;
+    lv.hitp[21][8] = 10; // < 25 so Metamorph shifts on non-lethal hit
+    Math.random = () => 0.0; // guaranteed hit, minimal damage (1)
+    g.hitMonster(21, 8);
+    assert.equal(lv.mon[21][8], MON_ID.BRONZEDRAGON + 8); // REDDRAGON (56)
+
+    // When all 9 targets are genocided, Metamorph stays Metamorph
+    g.genocided.add(MON_ID.BRONZEDRAGON + 8);
+    lv.mon[21][8] = MON_ID.METAMORPH;
+    lv.hitp[21][8] = 10;
+    g.hitMonster(21, 8);
+    assert.equal(lv.mon[21][8], MON_ID.METAMORPH);
+  } finally {
+    Math.random = origRandom;
+  }
+});
