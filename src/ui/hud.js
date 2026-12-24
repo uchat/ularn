@@ -696,13 +696,18 @@ export class UIController {
     if (t.wtw > 0) buffs.push(['PHASE-WALL', 'buff-good']);
     if (t.timeStop > 0) buffs.push(['TIME-STOP', 'buff-good']);
     if (g.passives.eyeOfLarn) buffs.push(['EYE OF LARN', 'buff-epic']);
-    if (t.blind > 0) buffs.push(['BLIND', 'buff-bad']);
-    if (t.confuse > 0) buffs.push(['CONFUSED', 'buff-bad']);
-    if (t.halfDam > 0) buffs.push(['SICK', 'buff-bad']);
-    if (t.aggravate > 0) buffs.push(['AGGRAVATE', 'buff-bad']);
+    if (t.blind > 0) buffs.push(['BLIND', 'buff-bad', 'Cannot see surroundings or read scrolls, books, or fortunes']);
+    if (t.confuse > 0) buffs.push(['CONFUSED', 'buff-bad', '75% chance of random movement; aimed spells fizzle']);
+    if (t.halfDam > 0) buffs.push(['SICK', 'buff-bad', 'Halves melee attack damage dealt to monsters']);
+    if (t.aggravate > 0) buffs.push(['AGGRAVATE', 'buff-bad', 'Wakes monsters on the floor and makes them pursue you']);
+    if (t.hasteMonst > 0) buffs.push(['HASTE-MON', 'buff-bad', 'Monsters move and act twice per turn']);
+    if (t.itching > 0) buffs.push(['ITCHING', 'buff-bad', '50% chance per turn to tear off equipped armor and shield']);
+    if (t.clumsiness > 0) buffs.push(['CLUMSY', 'buff-bad', '33% chance per turn to drop wielded weapon']);
     if (g.wizard) buffs.push(['WIZARD', 'buff-epic']);
     if (g.balanceMode === 'casual') buffs.push(['CASUAL', 'buff-good']);
-    this.els.buffStrip.innerHTML = buffs.map(([lbl, cls]) => `<span class="buff-pill ${cls}">${lbl}</span>`).join('');
+    this.els.buffStrip.innerHTML = buffs
+      .map(([lbl, cls, tip]) => `<span class="buff-pill ${cls}"${tip ? ` title="${tip}"` : ''}>${lbl}</span>`)
+      .join('');
 
     // Bottom stats strip (preserve DOM nodes so CSS flash animations complete across turns)
     const curr = {
