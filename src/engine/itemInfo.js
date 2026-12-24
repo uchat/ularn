@@ -263,7 +263,6 @@ const SCROLL_INFO = [
     ],
     warnings: [
       'Does NOT save you if you run out of the 400-mobul time limit at Home.',
-      'No HUD badge currently shows remaining Life Protection charges.',
     ],
     tips: ['Almost always read immediately once identified—a full-HP extra life is priceless in the Volcano.'],
   },
@@ -1027,6 +1026,10 @@ export function getItemInfo(game, { obj, arg = 0, slotIdx = null, source = 'pack
       { label: 'Weight', value: `${weight} lb` },
     ];
     appendTradeAndPriceStats(stats, { obj, arg, rambo, identified: true, price });
+    if (arg === 23 && game) {
+      const charges = game.stats?.lifeProt || 0;
+      stats.push({ label: 'Active Charges', value: `${charges}`, tone: charges > 0 ? 'good' : undefined });
+    }
 
     const warnings = [...meta.warnings];
     if (arg === 0 && game) {

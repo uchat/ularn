@@ -885,3 +885,131 @@ test('Volcano V5 canned map spawns objects, Red Dragon genocide stops spawns, an
   }
   assert.ok(demonPrinces >= 2, `Revisiting V2 should spawn 2 Demon Princes, got ${demonPrinces}`);
 });
+
+test('Holy Altar donation matches original moreobj.c thresholds, cheapskate, meager, accepted, and wizard rules', () => {
+  const origRandom = Math.random;
+  try {
+    const countMonstersNear = (g) => {
+      const lv = g.currentLevel;
+      const mons = [];
+      for (let x = g.px - 1; x <= g.px + 1; x++) {
+        for (let y = g.py - 1; y <= g.py + 1; y++) {
+          if (lv.mon[x]?.[y]) mons.push(lv.mon[x][y]);
+        }
+      }
+      return mons;
+    };
+
+    const g = new UlarnGame();
+    g.startNewGame('f', 'AltarTester', 0);
+    g.enterLevel(1, 20, 8, true);
+    const lv = g.currentLevel;
+    clearArea(lv);
+    lv.item[g.px][g.py] = OBJ.OALTAR;
+    g.stats.gold = 1000;
+
+    // 1. Prompt 'm' opens altar modal; dismissModal restores Holy Altar prompt
+    g.promptAltar();
+    assert.equal(g.pendingPrompt?.title, 'Holy Altar');
+    assert.equal(g.resolvePrompt('m'), true);
+    assert.equal(g.pendingModal, 'altar');
+    g.dismissModal();
+    assert.equal(g.pendingModal, null);
+    assert.equal(g.pendingPrompt?.title, 'Holy Altar');
+
+    // 2. altarPray(true) with no amount opens modal
+    g.altarPray(true);
+    assert.equal(g.pendingModal, 'altar');
+
+    // 3. Invalid inputs return { ok: false } without spending gold or closing modal
+    assert.equal(g.altarDonate(-1).ok, false);
+    assert.equal(g.altarDonate(Number.NaN).ok, false);
+    assert.equal(g.altarDonate(1001).ok, false);
+    assert.equal(g.stats.gold, 1000);
+    assert.equal(g.pendingModal, 'altar');
+
+    // 4. Cheapskate: k < floor(gold/10) && rnd(60) < 30 && !wizard
+    // Does not spend gold, clears altar, spawns DEMONPRINCE, adds 1500 aggravate, closes modal
+    Math.random = () => 0.1; // rnd(60) = 7 < 30
+    const cheapRes = g.altarDonate(50);
+    assert.deepEqual(cheapRes, { ok: true, outcome: 'cheapskate' });
+    assert.equal(g.stats.gold, 1000, 'cheapskate must not subtract gold');
+    assert.equal(lv.item[g.px][g.py], 0, 'cheapskate clears altar');
+    assert.ok(countMonstersNear(g).includes(MON_ID.DEMONPRINCE), 'cheapskate spawns Demon Prince');
+    assert.equal(g.timers.aggravate, 1500);
+    assert.equal(g.pendingModal, null);
+
+    // 5. Meager (< 10% when rnd(60) >= 30): spends gold, keeps altar, spawns monster, adds 500 aggravate
+    clearArea(lv);
+    lv.item[g.px][g.py] = OBJ.OALTAR;
+    g.stats.gold = 1000;
+    g.timers.aggravate = 0;
+    g.pendingModal = 'altar';
+    Math.random = () => 0.8; // rnd(60) = 49 >= 30
+    const meagerPctRes = g.altarDonate(50);
+    assert.deepEqual(meagerPctRes, { ok: true, outcome: 'meager' });
+    assert.equal(g.stats.gold, 950);
+    assert.equal(lv.item[g.px][g.py], OBJ.OALTAR);
+    assert.equal(countMonstersNear(g).length, 1);
+    assert.equal(g.timers.aggravate, 500);
+    assert.equal(g.pendingModal, null);
+
+    // 6. Meager (< rnd(50)): carrying 30 gp, donating 30 gp with rnd(50) = 41 > 30
+    clearArea(lv);
+    lv.item[g.px][g.py] = OBJ.OALTAR;
+    g.stats.gold = 30;
+    g.timers.aggravate = 0;
+    g.pendingModal = 'altar';
+    Math.random = () => 0.8; // rnd(50) = 41 > 30
+    const meagerRndRes = g.altarDonate(30);
+    assert.deepEqual(meagerRndRes, { ok: true, outcome: 'meager' });
+    assert.equal(g.stats.gold, 0);
+    assert.equal(lv.item[g.px][g.py], OBJ.OALTAR);
+    assert.equal(countMonstersNear(g).length, 1);
+    assert.equal(g.timers.aggravate, 500);
+    assert.equal(g.pendingModal, null);
+
+    // 7. Accepted at exact 10% (gold = 1000, k = 100 >= 50)
+    clearArea(lv);
+    lv.item[g.px][g.py] = OBJ.OALTAR;
+    g.stats.gold = 1000;
+    g.timers.aggravate = 0;
+    g.timers.altPro = 0;
+    g.pendingModal = 'altar';
+    Math.random = () => 0.8; // rund(16) = 12 -> altarHear()
+    const okRes = g.altarDonate(100);
+    assert.deepEqual(okRes, { ok: true, outcome: 'accepted' });
+    assert.equal(g.stats.gold, 900);
+    assert.equal(lv.item[g.px][g.py], OBJ.OALTAR);
+    assert.equal(g.timers.aggravate, 0);
+    assert.equal(g.timers.altPro, 800);
+    assert.equal(countMonstersNear(g).length, 0);
+    assert.equal(g.pendingModal, null);
+
+    // 8. Wizard mode bypasses cheapskate and rnd(50), but still triggers meager on k < floor(gold/10)
+    clearArea(lv);
+    lv.item[g.px][g.py] = OBJ.OALTAR;
+    g.wizard = true;
+    g.stats.gold = 30;
+    g.timers.aggravate = 0;
+    g.timers.altPro = 0;
+    Math.random = () => 0.8; // rnd(50) = 41 > 30, rund(16) = 12 -> accepted because wizard
+    const wizRndRes = g.altarDonate(30);
+    assert.deepEqual(wizRndRes, { ok: true, outcome: 'accepted' });
+    assert.equal(g.timers.altPro, 800);
+    assert.equal(g.timers.aggravate, 0);
+
+    clearArea(lv);
+    lv.item[g.px][g.py] = OBJ.OALTAR;
+    g.stats.gold = 1000;
+    g.timers.aggravate = 0;
+    Math.random = () => 0.1; // rnd(60) = 7 < 30, bypassed by wizard -> falls through to k < tenPct meager
+    const wizPctRes = g.altarDonate(50);
+    assert.deepEqual(wizPctRes, { ok: true, outcome: 'meager' });
+    assert.equal(g.stats.gold, 950);
+    assert.equal(lv.item[g.px][g.py], OBJ.OALTAR);
+    assert.equal(g.timers.aggravate, 500);
+  } finally {
+    Math.random = origRandom;
+  }
+});

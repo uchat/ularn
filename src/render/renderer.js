@@ -515,6 +515,17 @@ export class IsoRenderer {
           this.spawnHoldPulse(ev.fromX ?? game.px, ev.fromY ?? game.py);
         } else if (ev.code === 'stp') {
           this.spawnTimeStop(ev.fromX ?? game.px, ev.fromY ?? game.py);
+        } else if (ev.code === 'lifeProt') {
+          this.spawnGlitterBurst({
+            target: 'hero',
+            gx: ev.fromX ?? game.px,
+            gy: ev.fromY ?? game.py,
+            isHuge: false,
+            subtle: false,
+            palette: ['#facc15', '#fde047', '#fef08a', '#fef9c3', '#ffffff', '#eab308'],
+            ringStroke: '#fde047',
+            ringFill: 'rgba(250, 204, 21, 0.28)',
+          });
         } else if (HERO_BUFF_SPELL_FX[ev.code]) {
           this.spawnHeroBuffGlitter(ev, game);
         }

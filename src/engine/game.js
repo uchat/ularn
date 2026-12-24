@@ -90,7 +90,7 @@ export class UlarnGame {
     this.log = [];
     this.state = 'title'; // 'title' | 'playing' | 'dead' | 'won'
     this.pendingPrompt = null; // Interactive context prompt when standing on object/building
-    this.pendingModal = null;  // 'dnd' | 'bank' | 'college' | 'home' | 'trading' | 'lrs' | 'pad' | 'genie' | 'genocide'
+    this.pendingModal = null;  // 'dnd' | 'bank' | 'college' | 'home' | 'trading' | 'lrs' | 'pad' | 'genie' | 'genocide' | 'altar'
     this._pendingGenocideSp = 0;
     this.pendingDirection = null; // { spellIdx, code, name } when awaiting a spell aim direction
     this.resetInternal('f', 'Adventurer', 0);
@@ -1079,12 +1079,7 @@ export class UlarnGame {
 
       case OBJ.OALTAR:
         if (this.nearByMonst()) return;
-        this.setPrompt('Holy Altar', 'A glowing stone altar hums with divine power.', [
-          { key: 'p', label: 'Just Pray', action: () => this.altarPray(false) },
-          { key: 'm', label: 'Donate 15% Gold', action: () => this.altarPray(true) },
-          { key: 'd', label: 'Desecrate', action: () => this.altarDesecrate() },
-          { key: 'i', label: 'Ignore', action: () => this.altarIgnore() },
-        ]);
+        this.promptAltar();
         return;
 
       case OBJ.OTHRONE:
@@ -1322,7 +1317,16 @@ export class UlarnGame {
     this.pendingModal = 'home';
   }
 
-  altarPray(donate) {
+  promptAltar() {
+    this.setPrompt('Holy Altar', 'A glowing stone altar hums with divine power.', [
+      { key: 'p', label: 'Just Pray', action: () => this.altarPray(false) },
+      { key: 'm', label: 'Donate Gold', action: () => { this.pendingModal = 'altar'; } },
+      { key: 'd', label: 'Desecrate', action: () => this.altarDesecrate() },
+      { key: 'i', label: 'Ignore', action: () => this.altarIgnore() },
+    ]);
+  }
+
+  altarPray(donate, amount) {
     if (!donate) {
       const p = rund(100);
       if (p < 12) { this.createMonsterNear(makeMonst(this.level + 2, this.genocided), 'altar'); this.addLog('A monster materializes beside the altar!', 'danger'); }
@@ -1332,18 +1336,58 @@ export class UlarnGame {
       else this.addLog('You pray silently. Nothing happens.', 'muted');
       return;
     }
-    const amt = Math.max(50, Math.floor(this.stats.gold * 0.15));
-    if (this.stats.gold < amt) {
-      this.addLog('You do not have enough gold to make a worthy donation (need at least 50 gp).', 'warn');
+    if (amount === undefined) {
+      this.pendingModal = 'altar';
       return;
     }
-    this.stats.gold -= amt;
-    this.addLog(`You donate ${amt} gold pieces at the altar.`, 'info');
+    return this.altarDonate(amount);
+  }
+
+  altarDonate(amount) {
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
+      return { ok: false, message: 'Enter a valid gold amount.' };
+    }
+    const k = Math.floor(amount);
+    if (k > this.stats.gold) {
+      return { ok: false, message: "You don't have that much!" };
+    }
+
+    const goldBefore = this.stats.gold;
+    const tenPct = Math.floor(goldBefore / 10);
+
+    // Original moreobj.c:58-65 — Cheapskate check BEFORE subtracting gold
+    if (k < tenPct && rnd(60) < 30 && !this.wizard) {
+      this.addLog('Cheapskate! The Gods are insulted by such a tiny offering!', 'danger');
+      this.clearFloor();
+      this.createMonsterNear(MON_ID.DEMONPRINCE, 'altar');
+      this.applyCurse('aggravate', 1500, 'cheapskate altar offering');
+      this.pendingModal = null;
+      this.recalc();
+      return { ok: true, outcome: 'cheapskate' };
+    }
+
+    this.stats.gold -= k;
+    this.addLog(`You donate ${k} gold pieces at the altar.`, 'info');
+
+    // Original moreobj.c:68-73 — Meager offering check (matches C precedence: || before &&)
+    if (k < tenPct || (k < rnd(50) && !this.wizard)) {
+      this.createMonsterNear(makeMonst(this.level + 2, this.genocided), 'altar');
+      this.applyCurse('aggravate', 500, 'meager altar offering');
+      this.addLog('The Gods are displeased with your meager offering!', 'danger');
+      this.pendingModal = null;
+      this.recalc();
+      return { ok: true, outcome: 'meager' };
+    }
+
     const p = rund(16);
     if (p < 4) this.addLog('A voice whispers: "Thank you."', 'magic');
     else if (p < 6) { this.enchantArmor(true); this.enchantArmor(true); }
     else if (p < 8) { this.enchantWeapon(true); this.enchantWeapon(true); }
     else this.altarHear();
+
+    this.pendingModal = null;
+    this.recalc();
+    return { ok: true, outcome: 'accepted' };
   }
 
   altarHear() {
@@ -1969,7 +2013,11 @@ export class UlarnGame {
         this.pendingDirection = { spellIdx: 22, code: 'pulv', name: 'Pulverization', isScrollRay: true, scrollSlotIdx };
         this.addLog('Choose a direction for the pulverization ray!', 'magic');
         break;
-      case 23: this.stats.lifeProt++; this.addLog('A golden shield of Life Protection guards your soul!', 'magic'); break;
+      case 23:
+        this.stats.lifeProt++;
+        this.addLog('A golden shield of Life Protection guards your soul!', 'magic');
+        this.emit('spellCast', { code: 'lifeProt', name: 'Life Protection', color: '#facc15', fromX: this.px, fromY: this.py });
+        break;
     }
     this.recalc();
   }
@@ -2837,6 +2885,12 @@ export class UlarnGame {
       this.stats.spells += this._pendingGenocideSp || 0;
       this._pendingGenocideSp = 0;
       this.addLog('Genocide spell cancelled.', 'muted');
+    } else if (this.pendingModal === 'altar') {
+      this.pendingModal = null;
+      if (this.currentLevel.item[this.px][this.py] === OBJ.OALTAR && !this.nearByMonst()) {
+        this.promptAltar();
+      }
+      return;
     }
     this.pendingModal = null;
   }

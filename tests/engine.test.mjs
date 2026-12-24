@@ -6416,3 +6416,48 @@ test('drawMonsterIcon renders normal and huge monsters with DPR scaling', () => 
     else delete globalThis.window;
   }
 });
+
+test('Scroll of Life Protection stacks charges, emits golden spellCast FX, sequences in Beat 1, and spawns glitter burst', () => {
+  const g = new UlarnGame();
+  g.startNewGame('f', 'LifeProtTester', 0);
+  g.enterLevel(1, 20, 8, true);
+  g.consumeEvents();
+
+  assert.equal(g.stats.lifeProt, 0);
+
+  // First read
+  g.readScroll(23);
+  const events1 = g.consumeEvents();
+  assert.equal(g.stats.lifeProt, 1);
+  const castEv = events1.find((e) => e.type === 'spellCast');
+  assert.ok(castEv, 'Expected spellCast event on readScroll(23)');
+  assert.equal(castEv.code, 'lifeProt');
+  assert.equal(castEv.color, '#facc15');
+  assert.equal(castEv.fromX, g.px);
+  assert.equal(castEv.fromY, g.py);
+  const magicSfx = events1.filter((e) => e.type === 'sfx' && e.name === 'magic');
+  assert.equal(magicSfx.length, 1, 'Expected exactly one magic SFX');
+
+  // Second read stacks charges
+  g.readScroll(23);
+  g.consumeEvents();
+  assert.equal(g.stats.lifeProt, 2);
+
+  // Sequences in Beat 1 ahead of Beat 2 monsterAttack
+  const beats = splitTurnEvents([
+    castEv,
+    { type: 'sfx', name: 'magic' },
+    { type: 'monsterAttack', fromX: 21, fromY: 8, toX: 20, toY: 8, dmg: 2, monName: 'orc' },
+  ]);
+  assert.ok(beats.length >= 2);
+  assert.ok(beats[0].events.some((e) => e.type === 'spellCast' && e.code === 'lifeProt'));
+
+  // IsoRenderer spawns golden glitter burst + ring on hero
+  const mockCanvas = { getContext: () => ({}) };
+  const renderer = new IsoRenderer(mockCanvas, null, FEATURES);
+  renderer.processGameEvents([castEv], g);
+  assert.equal(renderer.glitterBursts.length, 1);
+  assert.equal(renderer.glitterBursts[0].target, 'hero');
+  assert.equal(renderer.glitterBursts[0].ringStroke, '#fde047');
+  assert.ok(renderer.glitterBursts[0].ringFill.includes('250, 204, 21'));
+});

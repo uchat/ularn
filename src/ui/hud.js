@@ -696,6 +696,12 @@ export class UIController {
     if (t.wtw > 0) buffs.push(['PHASE-WALL', 'buff-good']);
     if (t.timeStop > 0) buffs.push(['TIME-STOP', 'buff-good']);
     if (g.passives.eyeOfLarn) buffs.push(['EYE OF LARN', 'buff-epic']);
+    if (g.stats.lifeProt > 0) {
+      const lp = g.stats.lifeProt;
+      const lbl = lp > 1 ? `LIFE-PROT ×${lp}` : 'LIFE-PROT';
+      const tip = `Revives you at full HP upon fatal harm (${lp} charge${lp === 1 ? '' : 's'} remaining; does not prevent Home time limit or Angry Genie)`;
+      buffs.push([lbl, 'buff-epic', tip]);
+    }
     if (t.blind > 0) buffs.push(['BLIND', 'buff-bad', 'Cannot see surroundings or read scrolls, books, or fortunes']);
     if (t.confuse > 0) buffs.push(['CONFUSED', 'buff-bad', '75% chance of random movement; aimed spells fizzle']);
     if (t.halfDam > 0) buffs.push(['SICK', 'buff-bad', 'Halves melee attack damage dealt to monsters']);
@@ -1029,7 +1035,8 @@ export class UIController {
       this.lastModalKey = null;
       return;
     }
-    if (this.lastModalKey !== modal) {
+    const isNewModal = this.lastModalKey !== modal;
+    if (isNewModal) {
       this.modalMessage = '';
       this.lastModalKey = modal;
     }
@@ -1306,6 +1313,66 @@ export class UIController {
           else this.sync();
         });
       });
+    } else if (modal === 'altar') {
+      const gold = g.stats.gold;
+      const defaultAmt = Math.min(gold, Math.max(50, Math.floor(gold / 10)));
+      box.innerHTML = `
+        <div class="modal-header">
+          <h2>Holy Altar — Make an Offering</h2>
+          <button class="close-x" id="modal-close">✕</button>
+        </div>
+        ${msgBanner}
+        <p class="modal-note">How much gold do you wish to donate to the altar?</p>
+        <div class="bank-balances">
+          <div>Carried Gold: <b>${gold.toLocaleString()} gp</b></div>
+        </div>
+        <div class="bank-controls">
+          <input id="altar-amt" type="number" min="0" max="${gold}" step="1" placeholder="Amount" value="${defaultAmt}" />
+          <button class="mini-btn" id="altar-donate-btn">Donate</button>
+          <button class="mini-btn" id="altar-cancel-btn">Back</button>
+        </div>
+      `;
+      const amtEl = box.querySelector('#altar-amt');
+      const submit = () => {
+        const raw = amtEl.value.trim();
+        const val = raw === '' ? NaN : Number(raw);
+        const res = g.altarDonate(val);
+        if (!res.ok) {
+          this.modalMessage = res.message;
+          this.sync();
+          return;
+        }
+        this.modalMessage = '';
+        if (this.cb.onFlush) this.cb.onFlush();
+        else this.sync();
+      };
+      amtEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          submit();
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          g.dismissModal();
+          this.modalMessage = '';
+          this.sync();
+          return;
+        }
+        e.stopPropagation();
+      });
+      box.querySelector('#altar-donate-btn').addEventListener('click', submit);
+      box.querySelector('#altar-cancel-btn').addEventListener('click', () => {
+        g.dismissModal();
+        this.modalMessage = '';
+        this.sync();
+      });
+      if (isNewModal && typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)')?.matches) {
+        amtEl.focus();
+        amtEl.select();
+      }
     }
 
     const closeBtn = box.querySelector('#modal-close');
